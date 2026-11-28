@@ -55,6 +55,24 @@ void main() {
     expect(h.value('y'), isNull);
   });
 
+  test('content-length accepts an int, a string or a list', () {
+    final ResponseHeaders h = ResponseHeaders(ResponseHeaders.empty());
+    h.set(HttpHeaders.contentLengthHeader, 3);
+    expect(h.contentLength, 3);
+    h.set(HttpHeaders.contentLengthHeader, '17');
+    expect(h.contentLength, 17);
+    // shelf_io sets every header from a List<String>
+    h.set(HttpHeaders.contentLengthHeader, <String>['42']);
+    expect(h.contentLength, 42);
+    h.add(HttpHeaders.contentLengthHeader, <Object>[7]);
+    expect(h.contentLength, 7);
+    expect(h[HttpHeaders.contentLengthHeader], <String>['7']);
+    expect(
+      () => h.set(HttpHeaders.contentLengthHeader, <String>['x']),
+      throwsFormatException,
+    );
+  });
+
   test('a line break in a content type is refused', () {
     final ResponseHeaders h = ResponseHeaders(ResponseHeaders.empty());
     for (ContentType bad in <ContentType>[
