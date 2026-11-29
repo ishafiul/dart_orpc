@@ -1,3 +1,8 @@
+## 0.1.0-dev.7
+
+ - **FIX**(rust_http): Find a waiting request's slot by its sequence (#132).
+ - **FEAT**(rust_http): Use the prebuilt native libraries from rust_http-native-526a35bcdba34f34 (#133).
+
 ## 0.1.0-dev.6
 
  - **FIX**(rust_http): Accept content-length as a list, as shelf_io sets it (#131).
