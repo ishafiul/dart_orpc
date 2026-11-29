@@ -447,6 +447,48 @@ fn answers_go_in_order_and_inflight_is_limited() {
     assert_eq!(bodies, want);
 }
 
+/// Sequence numbers count on the whole loop, so one connection's waiting
+/// requests need not be numbered one after another: the second of them
+/// still gets its answer.
+#[test]
+fn answers_reach_a_connection_whose_requests_are_not_numbered_in_a_row() {
+    let (mut core, port) = new_core(limits());
+    let mut inb = vec![0u8; 1 << 18];
+    let mut a = connect(port);
+    let mut b = connect(port);
+    accept(&mut core, &mut inb, 2);
+    a.write_all(b"GET /a1 HTTP/1.1\r\n\r\n").unwrap();
+    let mut got = collect(&mut core, &mut inb, 1);
+    // another connection takes the next number
+    b.write_all(b"GET /b1 HTTP/1.1\r\n\r\n").unwrap();
+    got.extend(collect(&mut core, &mut inb, 1));
+    // a's second request waits behind its first
+    a.write_all(b"GET /a2 HTTP/1.1\r\n\r\n").unwrap();
+    got.extend(collect(&mut core, &mut inb, 1));
+    let targets: Vec<&str> = got.iter().map(|r| r.target.as_str()).collect();
+    assert_eq!(targets, ["/a1", "/b1", "/a2"]);
+    let mut out = Vec::new();
+    for r in &got {
+        respond_with(&mut out, r.id, 200, 0, b"", r.target.as_bytes());
+    }
+    core.run_us(&out, &mut inb, 0).unwrap();
+    let mut text = String::new();
+    let mut buf = [0u8; 4096];
+    let end = Instant::now() + Duration::from_secs(2);
+    while !text.ends_with("/a2") && Instant::now() < end {
+        core.run_us(&[], &mut inb, 1000).unwrap();
+        a.set_read_timeout(Some(Duration::from_millis(20))).unwrap();
+        if let Ok(k) = a.read(&mut buf) {
+            text.push_str(&String::from_utf8_lossy(&buf[..k]));
+        }
+    }
+    assert!(text.contains("/a1HTTP/1.1"), "{text:?}");
+    assert!(text.ends_with("/a2"), "the second answer is lost: {text:?}");
+    let mut text_b = vec![0u8; 4096];
+    let k = b.read(&mut text_b).unwrap();
+    assert!(String::from_utf8_lossy(&text_b[..k]).ends_with("/b1"));
+}
+
 fn ws_client(port: u16, path: &str) -> WebSocket<StdStream> {
     let (ws, res) =
         tungstenite::client(format!("ws://127.0.0.1:{port}{path}"), connect(port)).unwrap();
