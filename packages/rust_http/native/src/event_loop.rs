@@ -931,10 +931,13 @@ impl EventLoop {
         let index = usize::try_from(id >> 32).ok()?;
         let sequence = (id & 0xffff_ffff) as u32;
         let connection = self.connections.get(index)?;
-        let first = connection.slots.front()?.sequence;
-        let position = sequence.wrapping_sub(first) as usize;
-        let slot = connection.slots.get(position)?;
-        (slot.sequence == sequence && !slot.answered).then_some((index, position))
+        // Sequences count on the whole loop, so a connection's slots are not
+        // numbered one after another: search (a connection has a few at most).
+        let position = connection
+            .slots
+            .iter()
+            .position(|slot| slot.sequence == sequence)?;
+        (!connection.slots[position].answered).then_some((index, position))
     }
 
     /// An answer for a request: whole, a WebSocket accept or streamed.
