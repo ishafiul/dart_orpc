@@ -1,3 +1,7 @@
+## 0.1.0-dev.6
+
+ - **FIX**(rust_http): Accept content-length as a list, as shelf_io sets it (#131).
+
 ## 0.1.0-dev.5
 
 > Note: This release has breaking changes.

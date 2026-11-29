@@ -3,6 +3,40 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-11-29
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`rust_http` - `v0.1.0-dev.6`](#rust_http---v010-dev6)
+ - [`dart_orpc_http` - `v0.1.0-dev.14`](#dart_orpc_http---v010-dev14)
+ - [`dart_orpc_websocket` - `v0.1.0-dev.14`](#dart_orpc_websocket---v010-dev14)
+ - [`dart_orpc` - `v0.1.0-dev.14`](#dart_orpc---v010-dev14)
+ - [`dart_orpc_logger` - `v0.1.0-dev.4`](#dart_orpc_logger---v010-dev4)
+
+Packages with dependency updates only:
+
+> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
+
+ - `dart_orpc_http` - `v0.1.0-dev.14`
+ - `dart_orpc_websocket` - `v0.1.0-dev.14`
+ - `dart_orpc` - `v0.1.0-dev.14`
+ - `dart_orpc_logger` - `v0.1.0-dev.4`
+
+---
+
+#### `rust_http` - `v0.1.0-dev.6`
+
+ - **FIX**(rust_http): Accept content-length as a list, as shelf_io sets it (#131).
+
+
 ## 2026-11-28
 
 ### Changes
