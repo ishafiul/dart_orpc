@@ -8,13 +8,13 @@ import 'prebuilt_release.dart';
 /// The release whose libraries match this package's Rust sources, or null
 /// when none has been published yet.
 const PrebuiltRelease? prebuiltRelease = PrebuiltRelease(
-  tag: 'rust_http-native-5bb39373f185b1b1',
-  fingerprint: '5bb39373f185b1b1776aad019bea3a15ddf9782b99765d37c5593b4fca469f44',
+  tag: 'rust_http-native-526a35bcdba34f34',
+  fingerprint: '526a35bcdba34f34ad52e8ed9c84f53eaca971d5b56cbea0d43ef9b5b0dbf0cd',
   sha256ByAsset: {
-      'linux-arm64-librust_http.so': 'b4f15cff41f38f0d9cdb2fafeda200bae68bf3e39c5a2378293bf940e257a263',
-      'linux-x64-librust_http.so': '8dd1e0b03c0484d7be9e8e64798437afe7be3454b94030f2844e09aaa47890ee',
-      'macos-arm64-librust_http.dylib': '98447e0167be9926dae8c42656971505cbd542e50d653e836fc84b3cc737cbfb',
-      'macos-x64-librust_http.dylib': '356881e07acbbca618a18e5cb328e0f6165202d7e3d611d8f44a522be2f4b5ce',
-      'windows-x64-rust_http.dll': '347b03b8243b3193dd89be7f1bf745be096024bd461d806e2cda5732a1707f28',
+      'linux-arm64-librust_http.so': 'c02fd7bec18021cc9d27e3019069ce2430afb9731ca0ca2112c28b0d502a652f',
+      'linux-x64-librust_http.so': '3b96fdea85d11c2372277fe847ea5cda729007e7dee2c00dc5da40c3d30a615a',
+      'macos-arm64-librust_http.dylib': 'dd18978ba3b12b26611f2a7278d2a759b0b8b8cda5265e7fe183e356f06812eb',
+      'macos-x64-librust_http.dylib': '95d25f59dfac48cdbcb894fc396c85dee961e111dea9d284cecfd7caf01edf12',
+      'windows-x64-rust_http.dll': '7c58105c54c0e1c0fa3d22abf5e7debd0bebee4e2288ddbeec26d00a9d555d7d',
   },
 );
