@@ -223,10 +223,16 @@ final class ResponseHeaders extends RustHttpHeaders {
     }
   }
 
-  /// `content-length` is kept as a number, like dart:io.
+  /// `content-length` is kept as a number, like dart:io. Like dart:io, a
+  /// list sets each value in turn: shelf passes `['17']`.
   bool _setsLength(String name, Object value) {
     if (name != HttpHeaders.contentLengthHeader) return false;
-    _contentLength = value is int ? value : int.parse(_text(value));
+    final Iterable<Object?> values = value is Iterable<Object?>
+        ? value
+        : <Object?>[value];
+    for (final Object? v in values) {
+      _contentLength = v is int ? v : int.parse(_text(v));
+    }
     return true;
   }
 

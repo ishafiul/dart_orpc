@@ -325,6 +325,23 @@ void runHttpServerContract({
         expect([for (final m in bodies) m[1]], ['/1', '/2', '/3']);
       });
 
+      test('take content-length as a list, as shelf_io sets it', () async {
+        handler = (request) {
+          request.response.headers.set(
+            HttpHeaders.contentLengthHeader,
+            <String>['5'],
+          );
+          request.response.write('hello');
+          unawaited(request.response.close());
+        };
+
+        final response = await send('GET', '/');
+
+        expect(response.statusCode, HttpStatus.ok);
+        expect(response.headers.contentLength, 5);
+        expect(utf8.decode(await readAll(response)), 'hello');
+      });
+
       test('close the connection when not persistent', () async {
         handler = (request) {
           request.response
