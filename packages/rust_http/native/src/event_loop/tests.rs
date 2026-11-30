@@ -1219,6 +1219,78 @@ fn keep_alive_connections_share_one_read_buffer() {
     assert_eq!(read_buf_capacity(&core), 0);
 }
 
+#[test]
+fn a_request_and_a_close_in_one_go_end_the_connection() {
+    // The bytes and the close can come in one event. The read takes the
+    // bytes and must still see the close, which no later event reports.
+    let (mut core, port) = new_core(limits());
+    let mut inb = vec![0u8; 1 << 18];
+    let mut s = connect(port);
+    s.write_all(b"GET /a HTTP/1.1\r\n\r\n").unwrap();
+    s.shutdown(std::net::Shutdown::Write).unwrap();
+    let got = collect(&mut core, &mut inb, 1);
+    assert_eq!(got.len(), 1);
+    let mut out = Vec::new();
+    respond_with(&mut out, got[0].id, 200, 0, b"", b"ok");
+    core.run_us(&out, &mut inb, 0).unwrap();
+    let end = Instant::now() + Duration::from_secs(2);
+    while !core.connections.is_empty() && Instant::now() < end {
+        core.run_us(&[], &mut inb, 1000).unwrap();
+    }
+    assert!(core.connections.is_empty(), "the connection stayed open");
+    let mut answer = Vec::new();
+    s.read_to_end(&mut answer).unwrap();
+    let answer = String::from_utf8_lossy(&answer);
+    assert!(answer.starts_with("HTTP/1.1 200 OK\r\n"), "{answer:?}");
+    assert!(answer.ends_with("\r\n\r\nok"), "{answer:?}");
+}
+
+#[test]
+fn part_of_a_request_and_a_close_end_the_connection() {
+    // No answer goes out here to make the loop read again: the read that
+    // takes the bytes must see the close itself.
+    let (mut core, port) = new_core(limits());
+    let mut inb = vec![0u8; 1 << 18];
+    let mut s = connect(port);
+    // First a whole request on the connection, so the bytes below come to
+    // a connection the loop already waits on, in one event.
+    s.write_all(b"GET /a HTTP/1.1\r\n\r\n").unwrap();
+    let got = collect(&mut core, &mut inb, 1);
+    assert_eq!(got.len(), 1);
+    let mut out = Vec::new();
+    respond_with(&mut out, got[0].id, 200, 0, b"", b"ok");
+    core.run_us(&out, &mut inb, 0).unwrap();
+    let mut answer = Vec::new();
+    let mut buf = [0u8; 1024];
+    while !answer.ends_with(b"ok") {
+        let read = s.read(&mut buf).unwrap();
+        assert!(read > 0, "closed before the answer");
+        answer.extend_from_slice(&buf[..read]);
+    }
+    for _ in 0..5 {
+        core.run_us(&[], &mut inb, 0).unwrap();
+    }
+    s.write_all(b"GET /b HTTP/1.1\r\nHo").unwrap();
+    s.shutdown(std::net::Shutdown::Write).unwrap();
+    std::thread::sleep(Duration::from_millis(50));
+    s.set_nonblocking(true).unwrap();
+    let end = Instant::now() + Duration::from_secs(2);
+    let closed = loop {
+        core.run_us(&[], &mut inb, 1000).unwrap();
+        match s.read(&mut buf) {
+            Ok(0) => break true,
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+            Err(_) => break true,
+        }
+        if Instant::now() > end {
+            break false;
+        }
+    };
+    assert!(closed, "the connection stayed open");
+    assert!(core.connections.is_empty());
+}
+
 #[cfg(unix)]
 mod unix_socket {
     use super::*;

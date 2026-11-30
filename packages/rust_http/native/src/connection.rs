@@ -129,6 +129,9 @@ pub struct Connection {
     pub shut: bool,
     /// The client closed its side.
     pub eof: bool,
+    /// An event reported the peer's close or an error. No later event
+    /// will, so [`Connection::read`] then reads on to the end.
+    pub read_closed: bool,
     /// Lingering close: when it started and the bytes dropped.
     pub linger: Option<(Instant, usize)>,
     /// When the last request came or answer went out: the idle time
@@ -201,6 +204,7 @@ impl Connection {
             switch_to_websocket: false,
             shut: false,
             eof: false,
+            read_closed: false,
             linger: None,
             idle_since: now,
             timer: None,
@@ -259,7 +263,20 @@ impl Connection {
                     self.eof = true;
                     return true;
                 }
-                Ok(read) => self.read_len += read,
+                Ok(read) => {
+                    let room = self.read_buf.len() - self.read_len;
+                    self.read_len += read;
+                    // A read that left room drained the socket. Reading
+                    // again only returns WouldBlock: one more syscall per
+                    // request. Edge-triggered events still report bytes
+                    // that arrive later, as tokio relies on too. Not on
+                    // Windows, where mio rearms on WouldBlock only, and
+                    // not after a close was reported, which no later
+                    // event repeats.
+                    if cfg!(not(windows)) && read < room && !self.read_closed {
+                        return true;
+                    }
+                }
                 // Mio rearms read notifications on WouldBlock on Windows.
                 Err(e) if e.kind() == ErrorKind::WouldBlock => return true,
                 Err(e) if e.kind() == ErrorKind::Interrupted => {}

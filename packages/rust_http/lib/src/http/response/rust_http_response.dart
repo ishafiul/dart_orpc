@@ -6,6 +6,7 @@ import '../answer_channel.dart';
 import '../headers/header_validation.dart';
 import '../headers/response_headers.dart';
 import 'body_buffer.dart';
+import 'encode_utf8.dart';
 import 'streamed_body.dart';
 
 /// [HttpResponse] of the Rust-backed server.
@@ -20,7 +21,7 @@ final class RustHttpResponse implements HttpResponse, AnswerSource {
     this._channel, {
     required this.requestId,
     required this.acceptEncoding,
-    required HttpConnectionInfo connectionInfo,
+    required HttpConnectionInfo Function() connectionInfo,
   }) : headers = ResponseHeaders(_channel.defaultResponseHeaders),
        _connectionInfo = connectionInfo;
 
@@ -28,7 +29,9 @@ final class RustHttpResponse implements HttpResponse, AnswerSource {
   static const int streamThreshold = 64 * 1024;
 
   final AnswerChannel _channel;
-  final HttpConnectionInfo _connectionInfo;
+
+  /// Read on demand: most handlers never ask, and the address costs.
+  final HttpConnectionInfo Function() _connectionInfo;
 
   @override
   final int requestId;
@@ -100,7 +103,7 @@ final class RustHttpResponse implements HttpResponse, AnswerSource {
   set persistentConnection(bool keep) => headers.persistentConnection = keep;
 
   @override
-  HttpConnectionInfo? get connectionInfo => _connectionInfo;
+  HttpConnectionInfo? get connectionInfo => _connectionInfo();
 
   @override
   Encoding get encoding {
@@ -136,7 +139,9 @@ final class RustHttpResponse implements HttpResponse, AnswerSource {
   @override
   void write(Object? object) {
     final text = '$object';
-    if (text.isNotEmpty) add(encoding.encode(text));
+    if (text.isEmpty) return;
+    final encoding = this.encoding;
+    add(identical(encoding, utf8) ? encodeUtf8(text) : encoding.encode(text));
   }
 
   @override

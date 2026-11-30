@@ -322,6 +322,9 @@ impl EventLoop {
                         event.is_readable() || event.is_read_closed() || event.is_error();
                     let paused = connection.paused
                         || connection.websocket.as_ref().is_some_and(|ws| ws.paused);
+                    if event.is_read_closed() || event.is_error() {
+                        self.connections[index].read_closed = true;
+                    }
                     if readable && !paused {
                         self.queue(index);
                     }
