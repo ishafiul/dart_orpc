@@ -17,7 +17,7 @@ void main() {
       channel,
       requestId: 7,
       acceptEncoding: null,
-      connectionInfo: _Info(),
+      connectionInfo: _Info.new,
     );
   });
 

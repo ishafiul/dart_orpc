@@ -70,7 +70,7 @@ final class RustHttpRequest extends Stream<Uint8List> implements HttpRequest {
     _channel,
     requestId: id,
     acceptEncoding: headers.value(HttpHeaders.acceptEncodingHeader),
-    connectionInfo: connectionInfo,
+    connectionInfo: () => connectionInfo,
   );
 
   /// Whether the response was sent or upgraded.
@@ -170,14 +170,34 @@ final class RustHttpRequest extends Stream<Uint8List> implements HttpRequest {
 
   /// The peer address. Rust reports IPv4 peers as IPv4-mapped IPv6;
   /// dart:io reports them as plain IPv4, so they are unmapped here.
+  ///
+  /// The last address is kept: requests mostly come from the same few
+  /// peers (a proxy, a load balancer), and `fromRawAddress` formats the
+  /// address text in native code each time.
   static InternetAddress _remoteAddress(Uint8List ip) {
+    final last = _lastIp;
+    if (last != null && _sameBytes(last, ip)) return _lastAddress!;
     var mapped = ip.length == 16 && ip[10] == 0xff && ip[11] == 0xff;
     for (var i = 0; mapped && i < 10; i++) {
       mapped = ip[i] == 0;
     }
-    return InternetAddress.fromRawAddress(
+    final address = InternetAddress.fromRawAddress(
       mapped ? Uint8List.sublistView(ip, 12) : ip,
     );
+    _lastIp = Uint8List.fromList(ip);
+    _lastAddress = address;
+    return address;
+  }
+
+  static Uint8List? _lastIp;
+  static InternetAddress? _lastAddress;
+
+  static bool _sameBytes(Uint8List a, Uint8List b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   /// A plain path skips the full parse; the result is the same.
@@ -190,26 +210,108 @@ final class RustHttpRequest extends Stream<Uint8List> implements HttpRequest {
     return plain ? Uri(path: target) : Uri.parse(target);
   }
 
+  /// Each `name=value` pair of the Cookie headers, trimmed, as a [Cookie].
+  /// A pair with invalid characters is skipped, like dart:io does.
+  ///
+  /// One pass over each header by index: no split, and a pair is checked
+  /// before any string is made for it. Checking first also spares the
+  /// FormatException `Cookie` throws, which costs more than the request.
   List<Cookie> _parseCookies() {
     final out = <Cookie>[];
     for (final header
         in headers[HttpHeaders.cookieHeader] ?? const <String>[]) {
-      for (final part in header.split(';')) {
-        final equals = part.indexOf('=');
-        if (equals <= 0) continue;
-        try {
-          out.add(
-            Cookie(
-              part.substring(0, equals).trim(),
-              part.substring(equals + 1).trim(),
-            ),
-          );
-        } on FormatException {
-          // Skip a cookie with invalid characters.
+      var start = 0;
+      while (start <= header.length) {
+        var end = header.indexOf(';', start);
+        if (end < 0) end = header.length;
+        final equals = header.indexOf('=', start);
+        if (equals > start && equals < end) {
+          var nameStart = start;
+          var nameEnd = equals;
+          while (nameStart < nameEnd && _isTrimmed(header, nameStart)) {
+            nameStart++;
+          }
+          while (nameEnd > nameStart && _isTrimmed(header, nameEnd - 1)) {
+            nameEnd--;
+          }
+          var valueStart = equals + 1;
+          var valueEnd = end;
+          while (valueStart < valueEnd && _isTrimmed(header, valueStart)) {
+            valueStart++;
+          }
+          while (valueEnd > valueStart && _isTrimmed(header, valueEnd - 1)) {
+            valueEnd--;
+          }
+          if (_isCookieName(header, nameStart, nameEnd) &&
+              _isCookieValue(header, valueStart, valueEnd)) {
+            out.add(
+              Cookie(
+                header.substring(nameStart, nameEnd),
+                header.substring(valueStart, valueEnd),
+              ),
+            );
+          }
         }
+        start = end + 1;
       }
     }
     return out;
+  }
+
+  /// Whether `String.trim` removes the code unit at [at] of [text].
+  static bool _isTrimmed(String text, int at) {
+    final c = text.codeUnitAt(at);
+    if (c <= 0x20) return c == 0x20 || (c >= 0x09 && c <= 0x0d);
+    if (c < 0x85) return false;
+    return c == 0x85 ||
+        c == 0xa0 ||
+        c == 0x1680 ||
+        (c >= 0x2000 && c <= 0x200a) ||
+        c == 0x2028 ||
+        c == 0x2029 ||
+        c == 0x202f ||
+        c == 0x205f ||
+        c == 0x3000 ||
+        c == 0xfeff;
+  }
+
+  /// Whether `Cookie` accepts `text[start..end]` as a name: a token, as
+  /// dart:io checks it.
+  static bool _isCookieName(String text, int start, int end) {
+    for (var i = start; i < end; i++) {
+      final c = text.codeUnitAt(i);
+      if (c <= 0x20 || c >= 0x7f || _cookieSeparators.contains(c)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static final Set<int> _cookieSeparators = r'()<>@,;:\"/[]?={}'.codeUnits
+      .toSet();
+
+  /// Whether `Cookie` accepts `text[start..end]` as a value: RFC 6265
+  /// cookie octets, optionally in double quotes, as dart:io checks it.
+  static bool _isCookieValue(String text, int start, int end) {
+    if (end - start >= 2 &&
+        text.codeUnitAt(start) == 0x22 &&
+        text.codeUnitAt(end - 1) == 0x22) {
+      start++;
+      end--;
+    }
+    for (var i = start; i < end; i++) {
+      final c = text.codeUnitAt(i);
+      // Visible ASCII except `"`, `,`, `;` and `\`.
+      if (c < 0x21 ||
+          c > 0x7e ||
+          c == 0x22 ||
+          c == 0x2c ||
+          c == 0x3b ||
+          c == 0x5c) {
+        return false;
+      }
+    }
+    return true;
   }
 }
 

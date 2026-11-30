@@ -109,6 +109,34 @@ void runHttpServerContract({
         });
       });
 
+      test('skip invalid cookies and trim the others', () async {
+        final seen = Completer<List<String>>();
+        handler = (request) {
+          seen.complete([
+            for (final c in request.cookies) '${c.name}=${c.value}',
+          ]);
+          unawaited(request.response.close());
+        };
+
+        await readAll(
+          await send(
+            'GET',
+            '/',
+            headers: {
+              'cookie': 'a=1; bad=x,y; q="quoted"; e=; spaced = v;tail=z',
+            },
+          ),
+        );
+
+        expect(await seen.future, [
+          'a=1',
+          'q="quoted"',
+          'e=',
+          'spaced=v',
+          'tail=z',
+        ]);
+      });
+
       test('deliver a body with its content length', () async {
         final body = List<int>.generate(1000, (i) => i % 256);
         handler = (request) async {

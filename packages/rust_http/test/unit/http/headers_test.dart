@@ -55,6 +55,32 @@ void main() {
     expect(h.value('y'), isNull);
   });
 
+  test('decoded headers keep order, repeats and uncommon names', () {
+    final RequestHeaders h = RequestHeaders(
+      _raw(<List<String>>[
+        <String>['user-agent', 'ua'],
+        <String>['x-custom', '1'],
+        <String>['cookie', 'a=1'],
+        <String>['x-custom', '2'],
+        <String>['cookie', 'b=2'],
+      ]),
+      http10: false,
+    );
+    // forEach decodes the block.
+    final List<String> seen = <String>[];
+    h.forEach((String name, List<String> values) {
+      seen.add('$name=${values.join('|')}');
+    });
+    expect(seen, <String>['user-agent=ua', 'x-custom=1|2', 'cookie=a=1|b=2']);
+    // Names built at run time are equal but not identical to the
+    // decoded ones.
+    String fresh(String name) => String.fromCharCodes(name.codeUnits);
+    expect(h[fresh('cookie')], <String>['a=1', 'b=2']);
+    expect(h[fresh('X-Custom')], <String>['1', '2']);
+    expect(h.value(fresh('user-agent')), 'ua');
+    expect(h[fresh('accept')], isNull);
+  });
+
   test('content-length accepts an int, a string or a list', () {
     final ResponseHeaders h = ResponseHeaders(ResponseHeaders.empty());
     h.set(HttpHeaders.contentLengthHeader, 3);
