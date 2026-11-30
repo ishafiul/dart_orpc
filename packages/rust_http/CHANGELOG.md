@@ -1,3 +1,8 @@
+## 0.1.0-dev.8
+
+ - **PERF**(rust_http): Faster request headers, cookies and reads (#134).
+ - **FEAT**(rust_http): Use the prebuilt native libraries from rust_http-native-70f928c6c4e1fbc9 (#135).
+
 ## 0.1.0-dev.7
 
  - **FIX**(rust_http): Find a waiting request's slot by its sequence (#132).

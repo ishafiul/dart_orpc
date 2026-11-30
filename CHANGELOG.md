@@ -15,6 +15,41 @@ Packages with breaking changes:
 
 Packages with other changes:
 
+ - [`rust_http` - `v0.1.0-dev.8`](#rust_http---v010-dev8)
+ - [`dart_orpc_http` - `v0.1.0-dev.16`](#dart_orpc_http---v010-dev16)
+ - [`dart_orpc_websocket` - `v0.1.0-dev.16`](#dart_orpc_websocket---v010-dev16)
+ - [`dart_orpc` - `v0.1.0-dev.16`](#dart_orpc---v010-dev16)
+ - [`dart_orpc_logger` - `v0.1.0-dev.6`](#dart_orpc_logger---v010-dev6)
+
+Packages with dependency updates only:
+
+> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
+
+ - `dart_orpc_http` - `v0.1.0-dev.16`
+ - `dart_orpc_websocket` - `v0.1.0-dev.16`
+ - `dart_orpc` - `v0.1.0-dev.16`
+ - `dart_orpc_logger` - `v0.1.0-dev.6`
+
+---
+
+#### `rust_http` - `v0.1.0-dev.8`
+
+ - **PERF**(rust_http): Faster request headers, cookies and reads (#134).
+ - **FEAT**(rust_http): Use the prebuilt native libraries from rust_http-native-70f928c6c4e1fbc9 (#135).
+
+
+## 2026-11-30
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
  - [`rust_http` - `v0.1.0-dev.7`](#rust_http---v010-dev7)
  - [`dart_orpc_http` - `v0.1.0-dev.15`](#dart_orpc_http---v010-dev15)
  - [`dart_orpc_websocket` - `v0.1.0-dev.15`](#dart_orpc_websocket---v010-dev15)
