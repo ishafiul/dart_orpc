@@ -6,13 +6,15 @@ import '../protocol/inbound_record.dart';
 import '../websocket/websocket_host.dart';
 import 'answer_channel.dart';
 import 'headers/request_headers.dart';
+import 'request_cookie.dart';
 import 'response/rust_http_response.dart';
 
 /// [HttpRequest] of the Rust-backed server.
 ///
 /// Buffered bodies arrive in one event. With streamed bodies, the stream
 /// reports chunks and native read errors as they arrive.
-final class RustHttpRequest extends Stream<Uint8List> implements HttpRequest {
+final class RustHttpRequest extends Stream<Uint8List>
+    implements HttpRequest, ResponseRequest {
   /// A request decoded from [record].
   RustHttpRequest(this._channel, this.webSocketHost, RequestRecord record)
     : id = record.id,
@@ -66,12 +68,11 @@ final class RustHttpRequest extends Stream<Uint8List> implements HttpRequest {
   late final Uri uri = _parseTarget(_target);
 
   @override
-  RustHttpResponse get response => _response ??= RustHttpResponse(
-    _channel,
-    requestId: id,
-    acceptEncoding: headers.value(HttpHeaders.acceptEncodingHeader),
-    connectionInfo: () => connectionInfo,
-  );
+  RustHttpResponse get response =>
+      _response ??= RustHttpResponse(_channel, this, requestId: id);
+
+  @override
+  String? get acceptEncoding => headers.value(HttpHeaders.acceptEncodingHeader);
 
   /// Whether the response was sent or upgraded.
   bool get isAnswered => _response?.isClosed ?? false;
@@ -201,14 +202,29 @@ final class RustHttpRequest extends Stream<Uint8List> implements HttpRequest {
   }
 
   /// A plain path skips the full parse; the result is the same.
+  ///
+  /// Recent targets are kept: a [Uri] cannot change, and an app gets the
+  /// same few paths over and over, so most requests reuse one. The cache
+  /// is emptied when full, so a scan of many paths cannot grow it.
   static Uri _parseTarget(String target) {
+    final known = _uris[target];
+    if (known != null) return known;
     final plain =
         target.startsWith('/') &&
         !target.startsWith('//') &&
         !target.contains('?') &&
         !target.contains('#');
-    return plain ? Uri(path: target) : Uri.parse(target);
+    final uri = plain ? Uri(path: target) : Uri.parse(target);
+    if (target.length <= _maxCachedTarget) {
+      if (_uris.length >= _maxCachedUris) _uris.clear();
+      _uris[target] = uri;
+    }
+    return uri;
   }
+
+  static const int _maxCachedUris = 256;
+  static const int _maxCachedTarget = 256;
+  static final Map<String, Uri> _uris = {};
 
   /// Each `name=value` pair of the Cookie headers, trimmed, as a [Cookie].
   /// A pair with invalid characters is skipped, like dart:io does.
@@ -216,6 +232,8 @@ final class RustHttpRequest extends Stream<Uint8List> implements HttpRequest {
   /// One pass over each header by index: no split, and a pair is checked
   /// before any string is made for it. Checking first also spares the
   /// FormatException `Cookie` throws, which costs more than the request.
+  /// Checked pairs become [RequestCookie]s, which skip the second check
+  /// `Cookie` would make and cut the value only when it is read.
   List<Cookie> _parseCookies() {
     final out = <Cookie>[];
     for (final header
@@ -245,9 +263,11 @@ final class RustHttpRequest extends Stream<Uint8List> implements HttpRequest {
           if (_isCookieName(header, nameStart, nameEnd) &&
               _isCookieValue(header, valueStart, valueEnd)) {
             out.add(
-              Cookie(
+              RequestCookie(
                 header.substring(nameStart, nameEnd),
-                header.substring(valueStart, valueEnd),
+                header,
+                valueStart,
+                valueEnd,
               ),
             );
           }
@@ -280,15 +300,10 @@ final class RustHttpRequest extends Stream<Uint8List> implements HttpRequest {
   static bool _isCookieName(String text, int start, int end) {
     for (var i = start; i < end; i++) {
       final c = text.codeUnitAt(i);
-      if (c <= 0x20 || c >= 0x7f || _cookieSeparators.contains(c)) {
-        return false;
-      }
+      if (c >= 0x80 || _cookieChars[c] & _nameChar == 0) return false;
     }
     return true;
   }
-
-  static final Set<int> _cookieSeparators = r'()<>@,;:\"/[]?={}'.codeUnits
-      .toSet();
 
   /// Whether `Cookie` accepts `text[start..end]` as a value: RFC 6265
   /// cookie octets, optionally in double quotes, as dart:io checks it.
@@ -301,18 +316,28 @@ final class RustHttpRequest extends Stream<Uint8List> implements HttpRequest {
     }
     for (var i = start; i < end; i++) {
       final c = text.codeUnitAt(i);
-      // Visible ASCII except `"`, `,`, `;` and `\`.
-      if (c < 0x21 ||
-          c > 0x7e ||
-          c == 0x22 ||
-          c == 0x2c ||
-          c == 0x3b ||
-          c == 0x5c) {
-        return false;
-      }
+      if (c >= 0x80 || _cookieChars[c] & _valueChar == 0) return false;
     }
     return true;
   }
+
+  static const int _nameChar = 1;
+  static const int _valueChar = 2;
+
+  /// For each ASCII code unit, whether `Cookie` accepts it in a name
+  /// ([_nameChar]: visible ASCII except the separators) and in a value
+  /// ([_valueChar]: visible ASCII except `"`, `,`, `;` and `\`).
+  static final Uint8List _cookieChars = () {
+    final chars = Uint8List(0x80);
+    const separators = r'()<>@,;:\"/[]?={}';
+    for (var c = 0x21; c < 0x7f; c++) {
+      if (!separators.codeUnits.contains(c)) chars[c] |= _nameChar;
+      if (c != 0x22 && c != 0x2c && c != 0x3b && c != 0x5c) {
+        chars[c] |= _valueChar;
+      }
+    }
+    return chars;
+  }();
 }
 
 /// A native HTTP error while reading a streamed request body.

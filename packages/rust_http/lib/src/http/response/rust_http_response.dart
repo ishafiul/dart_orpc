@@ -16,28 +16,24 @@ import 'streamed_body.dart';
 /// when [addStream] passes [streamThreshold] bytes, when [bufferOutput] is
 /// false, or on [flush].
 final class RustHttpResponse implements HttpResponse, AnswerSource {
-  /// The response to a request.
-  RustHttpResponse(
-    this._channel, {
-    required this.requestId,
-    required this.acceptEncoding,
-    required HttpConnectionInfo Function() connectionInfo,
-  }) : headers = ResponseHeaders(_channel.defaultResponseHeaders),
-       _connectionInfo = connectionInfo;
+  /// The response to the request [_request].
+  RustHttpResponse(this._channel, this._request, {required this.requestId})
+    : headers = ResponseHeaders(_channel.defaultResponseHeaders);
 
   /// [addStream] starts streaming once this many bytes are buffered.
   static const int streamThreshold = 64 * 1024;
 
   final AnswerChannel _channel;
 
-  /// Read on demand: most handlers never ask, and the address costs.
-  final HttpConnectionInfo Function() _connectionInfo;
+  /// Asked on demand: most handlers never read the connection, and only
+  /// automatic compression reads `accept-encoding`.
+  final ResponseRequest _request;
 
   @override
   final int requestId;
 
   @override
-  final String? acceptEncoding;
+  String? get acceptEncoding => _request.acceptEncoding;
 
   @override
   final ResponseHeaders headers;
@@ -103,7 +99,7 @@ final class RustHttpResponse implements HttpResponse, AnswerSource {
   set persistentConnection(bool keep) => headers.persistentConnection = keep;
 
   @override
-  HttpConnectionInfo? get connectionInfo => _connectionInfo();
+  HttpConnectionInfo? get connectionInfo => _request.connectionInfo;
 
   @override
   Encoding get encoding {
@@ -295,4 +291,13 @@ final class RustHttpResponse implements HttpResponse, AnswerSource {
       checkHeaderValue(cookie.toString());
     }
   }
+}
+
+/// What a response asks of its request.
+abstract interface class ResponseRequest {
+  /// The request's `accept-encoding`.
+  String? get acceptEncoding;
+
+  /// The request's connection.
+  HttpConnectionInfo get connectionInfo;
 }

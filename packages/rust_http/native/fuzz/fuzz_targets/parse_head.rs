@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use libfuzzer_sys::fuzz_target;
 use rust_http::http::head::{HeadParse, parse_request};
 use rust_http::limits::Limits;
+use rust_http::protocol::header_names;
 use rust_http::protocol::request_record::{HEAD_LEN, RecordHead, free_external_body};
 
 fuzz_target!(|data: &[u8]| {
@@ -29,7 +30,12 @@ fuzz_target!(|data: &[u8]| {
         assert!(matches!(request.parse(data), Ok(httparse::Status::Complete(_))));
         let method = request.method.unwrap_or_default().as_bytes();
         assert_eq!(&out[HEAD_LEN..HEAD_LEN + method.len()], method);
-        assert_eq!(head.headers_len as usize, request.headers.iter().map(|h| 4 + h.name.len() + h.value.len()).sum::<usize>());
+        // A known name is sent as an id, with no name bytes.
+        let name_len = |name: &str| match header_names::id_of(name.as_bytes()) {
+            Some(_) => 0,
+            None => name.len(),
+        };
+        assert_eq!(head.headers_len as usize, request.headers.iter().map(|h| 4 + name_len(h.name) + h.value.len()).sum::<usize>());
         free_external_body(&out);
     }
 });

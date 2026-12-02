@@ -1,17 +1,20 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'header_names.dart';
 import 'rust_http_headers.dart';
 
 /// Headers of a request, read from the header block Rust wrote.
 ///
 /// Each header in the block is `u16` name length, `u16` value length, the
-/// lowercase name, the value. A lookup scans the block for one name, so a
-/// handler that reads a few headers decodes no others; after
-/// [_maxScans] lookups, or on [forEach], the block is decoded once.
+/// lowercase name, the value. A known name (see [HeaderNames]) comes as
+/// `0x8000 | id` in place of its length, with no name bytes, so finding it
+/// compares two numbers. A lookup scans the block for one name, so a
+/// handler that reads a few headers decodes no others; after [_maxScans]
+/// lookups, or on [forEach], the block is decoded once.
 ///
 /// Decoded headers are two lists in block order, searched in order: a
-/// request has a few dozen names at most, and common names are constants,
+/// request has a few dozen names at most, and known names are constants,
 /// so a lookup is mostly identity checks. That is cheaper than building
 /// and hashing a map for every request.
 final class RequestHeaders extends RustHttpHeaders {
@@ -95,9 +98,17 @@ final class RequestHeaders extends RustHttpHeaders {
     final values = <List<String>>[];
     var at = 0;
     while (at + 4 <= b.length) {
-      final nameEnd = at + 4 + (b[at] | b[at + 1] << 8);
+      final nameField = b[at] | b[at + 1] << 8;
+      final String name;
+      final int nameEnd;
+      if (nameField & HeaderNames.known != 0) {
+        name = HeaderNames.names[nameField & ~HeaderNames.known];
+        nameEnd = at + 4;
+      } else {
+        nameEnd = at + 4 + nameField;
+        name = String.fromCharCodes(b, at + 4, nameEnd);
+      }
       final end = nameEnd + (b[at + 2] | b[at + 3] << 8);
-      final name = _name(b, at + 4, nameEnd);
       final value = String.fromCharCodes(b, nameEnd, end);
       final index = _indexOf(names, name);
       if (index < 0) {
@@ -112,78 +123,22 @@ final class RequestHeaders extends RustHttpHeaders {
     _values = values;
   }
 
-  /// The name at `b[start..end]`: a constant for a common header, so the
-  /// decode allocates no string for it and its hash is already known.
-  static String _name(Uint8List b, int start, int end) {
-    final length = end - start;
-    if (length < _commonByLength.length) {
-      for (final name in _commonByLength[length]) {
-        if (_matches(b, start, name)) return name;
-      }
-    }
-    return String.fromCharCodes(b, start, end);
-  }
-
-  /// Names browsers, proxies and API clients send, lowercase, by length.
-  static final List<List<String>> _commonByLength = () {
-    const names = [
-      'te',
-      'dnt',
-      'host',
-      'range',
-      'accept',
-      'cookie',
-      'origin',
-      'pragma',
-      'referer',
-      'upgrade',
-      'priority',
-      'x-real-ip',
-      'sec-ch-ua',
-      'connection',
-      'user-agent',
-      'traceparent',
-      'content-type',
-      'x-request-id',
-      'authorization',
-      'cache-control',
-      'if-none-match',
-      'content-length',
-      'sec-fetch-dest',
-      'sec-fetch-mode',
-      'sec-fetch-site',
-      'sec-fetch-user',
-      'accept-encoding',
-      'accept-language',
-      'x-forwarded-for',
-      'sec-ch-ua-mobile',
-      'x-forwarded-host',
-      'x-forwarded-proto',
-      'sec-websocket-key',
-      'transfer-encoding',
-      'if-modified-since',
-      'sec-ch-ua-platform',
-      'sec-websocket-version',
-      'sec-websocket-protocol',
-      'sec-websocket-extensions',
-      'upgrade-insecure-requests',
-    ];
-    final longest = names.fold(0, (m, n) => n.length > m ? n.length : m);
-    final out = List.generate(longest + 1, (_) => <String>[]);
-    for (final name in names) {
-      out[name.length].add(name);
-    }
-    return out;
-  }();
-
+  /// The values of [name] in block [b]. A known name is found by its id,
+  /// any other by its bytes.
   static List<String>? _scan(Uint8List b, String name) {
+    final id = HeaderNames.idOf(name);
+    final wanted = id < 0 ? -1 : HeaderNames.known | id;
     List<String>? out;
     var at = 0;
     while (at + 4 <= b.length) {
-      final nameLength = b[at] | b[at + 1] << 8;
-      final nameEnd = at + 4 + nameLength;
+      final nameField = b[at] | b[at + 1] << 8;
+      final nameEnd = nameField & HeaderNames.known != 0
+          ? at + 4
+          : at + 4 + nameField;
       final end = nameEnd + (b[at + 2] | b[at + 3] << 8);
-      if (nameLength == name.length && _matches(b, at + 4, name)) {
+      if (wanted >= 0
+          ? nameField == wanted
+          : nameField == name.length && _matches(b, at + 4, name)) {
         (out ??= []).add(String.fromCharCodes(b, nameEnd, end));
       }
       at = end;

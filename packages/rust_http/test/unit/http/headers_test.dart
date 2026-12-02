@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:rust_http/src/http/headers/header_names.dart';
 import 'package:rust_http/src/http/headers/request_headers.dart';
 import 'package:rust_http/src/http/headers/response_headers.dart';
 import 'package:test/test.dart';
@@ -79,6 +80,38 @@ void main() {
     expect(h[fresh('X-Custom')], <String>['1', '2']);
     expect(h.value(fresh('user-agent')), 'ua');
     expect(h[fresh('accept')], isNull);
+  });
+
+  test('known names match the Rust list, in order', () {
+    final String rust = File('native/src/protocol/header_names.rs')
+        .readAsStringSync();
+    final String list = rust.substring(
+      rust.indexOf('pub const NAMES'),
+      rust.indexOf('];', rust.indexOf('pub const NAMES')),
+    );
+    final List<String> names = RegExp(r'"([^"]+)"')
+        .allMatches(list)
+        .map((Match m) => m[1]!)
+        .toList();
+    expect(names, HeaderNames.names);
+  });
+
+  test('known and other names mix in one block', () {
+    final RequestHeaders h = RequestHeaders(
+      _raw(<List<String>>[
+        <String>['host', 'example.com'],
+        <String>['x-host', 'other'],
+        <String>['cookie', 'a=1'],
+        <String>['cookie', 'b=2'],
+      ]),
+      http10: false,
+    );
+    expect(h.value('host'), 'example.com');
+    expect(h['X-Host'], <String>['other']);
+    expect(h['cookie'], <String>['a=1', 'b=2']);
+    final List<String> names = <String>[];
+    h.forEach((String name, List<String> values) => names.add(name));
+    expect(names, <String>['host', 'x-host', 'cookie']);
   });
 
   test('content-length accepts an int, a string or a list', () {
@@ -176,12 +209,18 @@ void main() {
   });
 }
 
-/// the header block like Rust writes it
+/// the header block like Rust writes it: a known name as its id
 Uint8List _raw(List<List<String>> headers) {
   final BytesBuilder b = BytesBuilder();
   for (List<String> h in headers) {
-    final List<int> name = latin1.encode(h[0]);
     final List<int> value = latin1.encode(h[1]);
+    final int id = HeaderNames.idOf(h[0]);
+    if (id >= 0) {
+      final int field = HeaderNames.known | id;
+      b.add(<int>[field & 0xff, field >> 8, value.length, 0, ...value]);
+      continue;
+    }
+    final List<int> name = latin1.encode(h[0]);
     b.add(<int>[name.length, 0, value.length, 0, ...name, ...value]);
   }
   return b.takeBytes();

@@ -8,10 +8,12 @@
 //!
 //! Each header is `u16` name length, `u16` value length, the lowercase
 //! name, the value. The lengths let Dart find one header without decoding
-//! the others.
+//! the others. A known name (see [`super::header_names`]) is sent as
+//! `0x8000 | id` in place of its length, with no name bytes.
 
 use crate::native_memory::{EXTERNAL_BODY_LEN, ExternalBody};
 
+use super::header_names;
 use super::kinds::request_flags;
 use super::{read_u16, read_u32, read_u64};
 
@@ -121,11 +123,15 @@ impl RecordHead {
 /// Encoded size of a header block entry.
 #[must_use]
 pub fn header_entry_len(name: &str, value: &[u8]) -> usize {
-    4 + name.len() + value.len()
+    let name_len = match header_names::id_of(name.as_bytes()) {
+        Some(_) => 0,
+        None => name.len(),
+    };
+    4 + name_len + value.len()
 }
 
-/// Writes method, target and the header block into `out`. Header names
-/// are lowercased. Returns the bytes written.
+/// Writes method, target and the header block into `out`. Known header
+/// names become ids, the others are lowercased. Returns the bytes written.
 pub fn write_names(
     out: &mut [u8],
     method: &[u8],
@@ -139,13 +145,19 @@ pub fn write_names(
     at += target.len();
     for header in headers {
         let (name, value) = (header.name.as_bytes(), header.value);
-        out[at..at + 2].copy_from_slice(&to_u16(name.len()).to_le_bytes());
         out[at + 2..at + 4].copy_from_slice(&to_u16(value.len()).to_le_bytes());
-        at += 4;
-        for (dst, src) in out[at..at + name.len()].iter_mut().zip(name) {
-            *dst = src.to_ascii_lowercase();
+        if let Some(id) = header_names::id_of(name) {
+            let known = header_names::KNOWN | u16::from(id);
+            out[at..at + 2].copy_from_slice(&known.to_le_bytes());
+            at += 4;
+        } else {
+            out[at..at + 2].copy_from_slice(&to_u16(name.len()).to_le_bytes());
+            at += 4;
+            for (dst, src) in out[at..at + name.len()].iter_mut().zip(name) {
+                *dst = src.to_ascii_lowercase();
+            }
+            at += name.len();
         }
-        at += name.len();
         out[at..at + value.len()].copy_from_slice(value);
         at += value.len();
     }
@@ -247,6 +259,33 @@ mod tests {
         assert_eq!(&out[4..8], &[6, 0, 3, 0]);
         assert_eq!(&out[8..written], b"x-testYes");
         assert_eq!(written, 4 + header_entry_len("X-Test", b"Yes"));
+    }
+
+    #[test]
+    fn known_header_names_are_sent_as_ids() {
+        let headers = [
+            httparse::Header {
+                name: "User-Agent",
+                value: b"ua",
+            },
+            httparse::Header {
+                name: "X-Id",
+                value: b"7",
+            },
+        ];
+        let mut out = [0; 64];
+        let written = write_names(&mut out, b"GET", b"/", &headers);
+        // user-agent is id 2: 0x8002, then the value, no name bytes.
+        assert_eq!(&out[4..10], &[2, 0x80, 2, 0, b'u', b'a']);
+        assert_eq!(
+            &out[10..written],
+            &[4, 0, 1, 0, b'x', b'-', b'i', b'd', b'7']
+        );
+        let block: usize = headers
+            .iter()
+            .map(|h| header_entry_len(h.name, h.value))
+            .sum();
+        assert_eq!(written, 4 + block);
     }
 
     #[test]
