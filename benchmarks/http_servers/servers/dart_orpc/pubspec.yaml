@@ -1,0 +1,47 @@
+name: plaintext_dart_orpc_server
+description: dart_orpc plaintext server for the plaintext benchmark.
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  dart_orpc:
+    path: ../../../../packages/dart_orpc
+  freezed_annotation: ^3.1.0
+  json_annotation: ^4.12.0
+
+dependency_overrides:
+  dart_orpc_annotations:
+    path: ../../../../packages/dart_orpc_annotations
+  dart_orpc_client:
+    path: ../../../../packages/dart_orpc_client
+  dart_orpc_core:
+    path: ../../../../packages/dart_orpc_core
+  dart_orpc_http:
+    path: ../../../../packages/dart_orpc_http
+  dart_orpc_logger:
+    path: ../../../../packages/dart_orpc_logger
+  dart_orpc_luthor:
+    path: ../../../../packages/dart_orpc_luthor
+  dart_orpc_openapi:
+    path: ../../../../packages/dart_orpc_openapi
+  dart_orpc_websocket:
+    path: ../../../../packages/dart_orpc_websocket
+  rust_http:
+    path: ../../../../packages/rust_http
+
+dev_dependencies:
+  build_runner: ^2.16.2
+  dart_orpc_generator:
+    path: ../../../../packages/dart_orpc_generator
+  freezed: ^4.0.3
+  json_serializable: ^6.15.2
+  luthor_generator: ^1.1.0
+
+# Never a prebuilt download: rust_http's native library is built from this
+# checkout, so a pull request measures its own Rust code.
+hooks:
+  user_defines:
+    rust_http:
+      prebuilt: false

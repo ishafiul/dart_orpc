@@ -16,6 +16,28 @@ final class PlaintextRoute extends Route {
   }
 }
 
+/// What a page handler reads on a browser request: the user agent, the
+/// languages and the session cookie, answered as their sizes.
+final class HeadersRoute extends Route {
+  HeadersRoute();
+
+  @override
+  Result handleCall(Session session, Request request) {
+    final agent = request.headers.userAgent ?? '';
+    final languages = request.headers.acceptLanguage?.values.length ?? 0;
+    final cookie = request.headers.cookie?.cookies
+        .where((c) => c.name == 'session')
+        .firstOrNull
+        ?.value;
+    return Response.ok(
+      body: Body.fromString(
+        '${agent.length} $languages ${cookie?.length ?? 0}',
+        mimeType: MimeType.plainText,
+      ),
+    );
+  }
+}
+
 final class JsonRoute extends Route {
   JsonRoute();
 
