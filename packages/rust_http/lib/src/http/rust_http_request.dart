@@ -13,7 +13,8 @@ import 'response/rust_http_response.dart';
 ///
 /// Buffered bodies arrive in one event. With streamed bodies, the stream
 /// reports chunks and native read errors as they arrive.
-final class RustHttpRequest extends Stream<Uint8List> implements HttpRequest {
+final class RustHttpRequest extends Stream<Uint8List>
+    implements HttpRequest, ResponseRequest {
   /// A request decoded from [record].
   RustHttpRequest(this._channel, this.webSocketHost, RequestRecord record)
     : id = record.id,
@@ -67,12 +68,11 @@ final class RustHttpRequest extends Stream<Uint8List> implements HttpRequest {
   late final Uri uri = _parseTarget(_target);
 
   @override
-  RustHttpResponse get response => _response ??= RustHttpResponse(
-    _channel,
-    requestId: id,
-    acceptEncoding: () => headers.value(HttpHeaders.acceptEncodingHeader),
-    connectionInfo: () => connectionInfo,
-  );
+  RustHttpResponse get response =>
+      _response ??= RustHttpResponse(_channel, this, requestId: id);
+
+  @override
+  String? get acceptEncoding => headers.value(HttpHeaders.acceptEncodingHeader);
 
   /// Whether the response was sent or upgraded.
   bool get isAnswered => _response?.isClosed ?? false;

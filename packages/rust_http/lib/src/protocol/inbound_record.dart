@@ -113,7 +113,15 @@ final class InboundBatchReader {
   final ExternalBodyResolver externalBodies;
 
   /// The records of [batch], in order.
-  Iterable<InboundRecord> read(Uint8List batch) sync* {
+  List<InboundRecord> read(Uint8List batch) {
+    final records = <InboundRecord>[];
+    forEach(batch, records.add);
+    return records;
+  }
+
+  /// Calls [action] with each record of [batch], in order. Cheaper than
+  /// [read] for the server: no list and no iterator per batch.
+  void forEach(Uint8List batch, void Function(InboundRecord record) action) {
     final data = ByteData.sublistView(batch);
     var at = 0;
     while (at + inboundHeadLength <= batch.length) {
@@ -142,40 +150,48 @@ final class InboundBatchReader {
               data.getUint64(cursor + 8, Endian.little),
               data.getUint64(cursor + 16, Endian.little),
             )
+          : bodyLength == 0
+          ? _noBytes
           : Uint8List.sublistView(batch, cursor, cursor + bodyLength);
       at = cursor + bodyLength;
       switch (InboundKind.fromFlags(flags)) {
         case InboundKind.request:
-          yield RequestRecord(
-            id: id,
-            method: method,
-            target: target,
-            rawHeaders: headers,
-            body: body,
-            remoteIp: ip,
-            remotePort: port,
-            streamingBody: flags & RequestFlags.streamingBody != 0,
-            http10: flags & RequestFlags.http10 != 0,
-            isWebSocketUpgrade: flags & RequestFlags.webSocketUpgrade != 0,
+          action(
+            RequestRecord(
+              id: id,
+              method: method,
+              target: target,
+              rawHeaders: headers,
+              body: body,
+              remoteIp: ip,
+              remotePort: port,
+              streamingBody: flags & RequestFlags.streamingBody != 0,
+              http10: flags & RequestFlags.http10 != 0,
+              isWebSocketUpgrade: flags & RequestFlags.webSocketUpgrade != 0,
+            ),
           );
         case InboundKind.requestBody:
-          yield RequestBodyRecord(id, body, null);
+          action(RequestBodyRecord(id, body, null));
         case InboundKind.requestBodyEnd:
-          yield RequestBodyRecord(id, body, port);
+          action(RequestBodyRecord(id, body, port));
         case InboundKind.streamSent:
-          yield StreamProgressRecord(
-            id,
-            ByteData.sublistView(body).getUint64(0, Endian.little),
+          action(
+            StreamProgressRecord(
+              id,
+              ByteData.sublistView(body).getUint64(0, Endian.little),
+            ),
           );
         case InboundKind.streamGone:
-          yield StreamProgressRecord(id, null);
+          action(StreamProgressRecord(id, null));
         case final kind?:
-          yield WebSocketRecord(id, kind, port, body);
+          action(WebSocketRecord(id, kind, port, body));
         case null:
           break;
       }
     }
   }
+
+  static final Uint8List _noBytes = Uint8List(0);
 
   /// The common methods without a new String. Every byte is checked, so a
   /// method like `GOT` never turns into `GET`.

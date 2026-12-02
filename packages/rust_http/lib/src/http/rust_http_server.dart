@@ -314,41 +314,47 @@ final class RustHttpServer extends Stream<HttpRequest>
     _onBatch(batch.bytes);
   }
 
+  /// [_handleRecord] as one closure for every batch.
+  late final void Function(InboundRecord) _onRecord = _handleRecord;
+
+  /// WebSocket bytes Dart took in the current batch.
+  int _webSocketBytes = 0;
+
+  void _handleRecord(InboundRecord record) {
+    switch (record) {
+      case RequestRecord():
+        _open++;
+        final request = RustHttpRequest(this, this, record);
+        if (record.streamingBody) _requestBodies[record.id] = request;
+        _batch.add(request);
+        _requests.add(request);
+      case RequestBodyRecord(:final id, :final bytes, :final status):
+        if (status == null) {
+          _requestBodies[id]?.addBodyChunk(bytes);
+        } else {
+          _requestBodies.remove(id)?.endBody(status);
+        }
+      case StreamProgressRecord(:final id, :final sentBytes):
+        final stream = sentBytes == null ? _streams.remove(id) : _streams[id];
+        if (sentBytes == null) {
+          stream?.onClientGone();
+        } else {
+          stream?.onSent(sentBytes);
+        }
+      case WebSocketRecord(:final id, :final kind, :final closeCode):
+        if (kind != InboundKind.webSocketClosed) {
+          _webSocketBytes += record.payload.length;
+        }
+        _sockets[id]?.receive(kind, closeCode, record.payload);
+    }
+  }
+
   void _onBatch(List<int> bytes) {
     final batch = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
-    var webSocketBytes = 0;
+    _webSocketBytes = 0;
     _inBatch = true;
     try {
-      for (final record in _reader.read(batch)) {
-        switch (record) {
-          case RequestRecord():
-            _open++;
-            final request = RustHttpRequest(this, this, record);
-            if (record.streamingBody) _requestBodies[record.id] = request;
-            _batch.add(request);
-            _requests.add(request);
-          case RequestBodyRecord(:final id, :final bytes, :final status):
-            if (status == null) {
-              _requestBodies[id]?.addBodyChunk(bytes);
-            } else {
-              _requestBodies.remove(id)?.endBody(status);
-            }
-          case StreamProgressRecord(:final id, :final sentBytes):
-            final stream = sentBytes == null
-                ? _streams.remove(id)
-                : _streams[id];
-            if (sentBytes == null) {
-              stream?.onClientGone();
-            } else {
-              stream?.onSent(sentBytes);
-            }
-          case WebSocketRecord(:final id, :final kind, :final closeCode):
-            if (kind != InboundKind.webSocketClosed) {
-              webSocketBytes += record.payload.length;
-            }
-            _sockets[id]?.receive(kind, closeCode, record.payload);
-        }
-      }
+      _reader.forEach(batch, _onRecord);
     } finally {
       // A request still open after its batch (an async handler or a
       // stream) gets its own copy of its bytes, so it does not keep the
@@ -361,9 +367,9 @@ final class RustHttpServer extends Stream<HttpRequest>
       }
       _batch.clear();
       // Rust stops reading frames while Dart is too far behind.
-      if (webSocketBytes > 0) {
+      if (_webSocketBytes > 0) {
         sendWebSocketRecord(
-          webSocketBytes,
+          _webSocketBytes,
           OutboundKind.webSocketAck,
           0,
           const <int>[],

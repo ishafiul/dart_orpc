@@ -13,12 +13,7 @@ void main() {
 
   setUp(() {
     channel = _RecordingChannel();
-    response = RustHttpResponse(
-      channel,
-      requestId: 7,
-      acceptEncoding: () => null,
-      connectionInfo: _Info.new,
-    );
+    response = RustHttpResponse(channel, _Request(), requestId: 7);
   });
 
   test('a buffered body goes out whole on close', () async {
@@ -134,6 +129,14 @@ final class _RecordingChannel implements AnswerChannel {
   @override
   void endStream(int streamId, {required bool complete}) =>
       events.add('end $streamId ${complete ? 'complete' : 'cut'}');
+}
+
+final class _Request implements ResponseRequest {
+  @override
+  String? get acceptEncoding => null;
+
+  @override
+  HttpConnectionInfo get connectionInfo => _Info();
 }
 
 final class _Info implements HttpConnectionInfo {
