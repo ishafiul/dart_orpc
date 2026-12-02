@@ -1,3 +1,8 @@
+## 0.1.0-dev.9
+
+ - **PERF**(rust_http): Faster browser requests: cookies, header name ids, fewer objects (#137).
+ - **FEAT**(rust_http): Use the prebuilt native libraries from rust_http-native-e1237aac8bd34022 (#138).
+
 ## 0.1.0-dev.8
 
  - **PERF**(rust_http): Faster request headers, cookies and reads (#134).

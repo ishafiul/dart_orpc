@@ -3,6 +3,41 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-03
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`rust_http` - `v0.1.0-dev.9`](#rust_http---v010-dev9)
+ - [`dart_orpc_http` - `v0.1.0-dev.17`](#dart_orpc_http---v010-dev17)
+ - [`dart_orpc_websocket` - `v0.1.0-dev.17`](#dart_orpc_websocket---v010-dev17)
+ - [`dart_orpc` - `v0.1.0-dev.17`](#dart_orpc---v010-dev17)
+ - [`dart_orpc_logger` - `v0.1.0-dev.7`](#dart_orpc_logger---v010-dev7)
+
+Packages with dependency updates only:
+
+> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
+
+ - `dart_orpc_http` - `v0.1.0-dev.17`
+ - `dart_orpc_websocket` - `v0.1.0-dev.17`
+ - `dart_orpc` - `v0.1.0-dev.17`
+ - `dart_orpc_logger` - `v0.1.0-dev.7`
+
+---
+
+#### `rust_http` - `v0.1.0-dev.9`
+
+ - **PERF**(rust_http): Faster browser requests: cookies, header name ids, fewer objects (#137).
+ - **FEAT**(rust_http): Use the prebuilt native libraries from rust_http-native-e1237aac8bd34022 (#138).
+
+
 ## 2026-11-30
 
 ### Changes
