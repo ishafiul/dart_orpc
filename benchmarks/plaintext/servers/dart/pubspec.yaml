@@ -1,0 +1,14 @@
+name: plaintext_dart_servers
+description: rust_http, Relic and Shelf plaintext servers for the plaintext benchmark.
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  relic: ^2.0.1
+  relic_native: ^2.0.1
+  rust_http:
+    path: ../../../../packages/rust_http
+  shelf: ^1.4.3
+  shelf_router: ^1.1.4

@@ -1,0 +1,80 @@
+name: Plaintext benchmark
+
+# Runs benchmarks/plaintext: rust_http, Relic 2, hyper, Deno, dart_orpc,
+# Serverpod and Shelf answer GET /plaintext on one CPU while oha loads them
+# from the runner's other CPUs. All servers run on the same runner, in
+# rotation, so their numbers can be compared. A pull request that changes
+# the benchmark runs it with the defaults.
+
+on:
+  pull_request:
+    paths:
+      - benchmarks/plaintext/**
+      - .github/workflows/benchmark.yml
+  workflow_dispatch:
+    inputs:
+      servers:
+        description: Servers to run, separated by spaces
+        default: rust_http relic hyper deno dart_orpc serverpod shelf
+      rounds:
+        description: Rounds; each round runs every server once
+        default: "5"
+      duration:
+        description: Measured seconds per run
+        default: "8"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plaintext-benchmark
+  cancel-in-progress: false
+
+jobs:
+  plaintext:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Install oha
+        run: |
+          curl -fsSL -o /usr/local/bin/oha \
+            https://github.com/hatoo/oha/releases/download/v1.17.0/oha-linux-amd64
+          chmod +x /usr/local/bin/oha
+      - name: Build the servers
+        run: benchmarks/plaintext/build.sh
+      - name: Run the benchmark
+        env:
+          SERVERS: ${{ inputs.servers }}
+          ROUNDS: ${{ inputs.rounds }}
+          DURATION: ${{ inputs.duration }}
+        run: benchmarks/plaintext/run.sh
+      - name: Write the summary
+        if: always()
+        env:
+          ROUNDS: ${{ inputs.rounds }}
+        run: |
+          results=benchmarks/plaintext/results
+          {
+            echo "## Plaintext, 1 CPU, ${ROUNDS:-5} rounds"
+            echo
+            [ -f "$results/summary.md" ] && cat "$results/summary.md"
+            echo
+            echo "- Runner: $(nproc) CPUs, $(lscpu | sed -n 's/^Model name: *//p')"
+            echo "- $(dart --version 2>&1)"
+            echo "- $(deno --version | head -n 1)"
+            echo "- hyper $(grep -A1 '^name = "hyper"$' benchmarks/plaintext/servers/hyper/Cargo.lock | sed -n 's/version = //p' | tr -d '"')"
+            echo "- $(oha --version)"
+            echo "- Commit ${GITHUB_SHA}"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: plaintext-benchmark
+          path: benchmarks/plaintext/results

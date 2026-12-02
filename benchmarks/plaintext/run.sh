@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Runs the plaintext benchmark against the servers built by build.sh.
+#
+# Each server answers GET /plaintext on port 18098. On Linux the server is
+# pinned to CPU 0 and oha to the other CPUs, so the load generator never
+# competes with the server. Every round runs each server once, in rotation,
+# so a change in machine load affects them all alike.
+#
+#   SERVERS   servers to run, in order (default: all)
+#   ROUNDS    rounds (default: 5)
+#   DURATION  measured seconds per run (default: 8)
+#   WARMUP    warm-up seconds before each run (default: 2)
+#   CONNECTIONS  oha connections (default: 64)
+set -euo pipefail
+cd "$(dirname "$0")"
+here=$PWD
+build=$here/build
+results=${RESULTS:-$here/results}
+servers=(${SERVERS:-rust_http relic hyper deno dart_orpc serverpod shelf})
+rounds=${ROUNDS:-5}
+duration=${DURATION:-8}
+warmup=${WARMUP:-2}
+connections=${CONNECTIONS:-64}
+url=http://127.0.0.1:18098/plaintext
+
+mkdir -p "$results/raw"
+server_cpu=() load_cpu=()
+if command -v taskset >/dev/null && (($(nproc) > 1)); then
+  server_cpu=(taskset -c 0)
+  load_cpu=(taskset -c "1-$(($(nproc) - 1))")
+fi
+
+start() {
+  case $1 in
+    rust_http | relic | shelf) exec ${server_cpu[@]+"${server_cpu[@]}"} "$build/dart/bundle/bin/serve" "$1" ;;
+    dart_orpc) exec ${server_cpu[@]+"${server_cpu[@]}"} "$build/dart_orpc/bundle/bin/serve" ;;
+    hyper) exec ${server_cpu[@]+"${server_cpu[@]}"} "$build/hyper/release/plaintext_hyper" ;;
+    deno) exec ${server_cpu[@]+"${server_cpu[@]}"} deno run --allow-net "$here/servers/deno/server.ts" ;;
+    serverpod)
+      cd "$here/../apps/serverpod_benchmark/serverpod_benchmark_server"
+      export SERVERPOD_WEB_SERVER_PORT=18098 SERVERPOD_WEB_SERVER_PUBLIC_PORT=18098
+      export SERVERPOD_API_SERVER_PORT=18084 SERVERPOD_API_SERVER_PUBLIC_PORT=18084
+      export SERVERPOD_INSIGHTS_SERVER_PORT=18086 SERVERPOD_INSIGHTS_SERVER_PUBLIC_PORT=18086
+      for s in API WEB INSIGHTS; do
+        export "SERVERPOD_${s}_SERVER_PUBLIC_HOST=127.0.0.1" "SERVERPOD_${s}_SERVER_PUBLIC_SCHEME=http"
+      done
+      export SERVERPOD_SESSION_CONSOLE_LOG_ENABLED=false SERVERPOD_SESSION_PERSISTENT_LOG_ENABLED=false
+      exec ${server_cpu[@]+"${server_cpu[@]}"} "$build/serverpod/bundle/bin/main" --mode production
+      ;;
+    *) echo "unknown server: $1" >&2 && exit 2 ;;
+  esac
+}
+
+wait_free() {
+  for _ in $(seq 100); do
+    curl -s -o /dev/null "$url" || return 0
+    sleep 0.1
+  done
+  echo "port 18098 is still in use" >&2 && exit 1
+}
+
+printf 'server\tround\trps\tp50_ms\tp99_ms\tbad\n' > "$results/runs.tsv"
+for round in $(seq "$rounds"); do
+  for server in "${servers[@]}"; do
+    wait_free
+    (start "$server") > "$results/raw/$server-$round.log" 2>&1 &
+    pid=$!
+    ok=
+    for _ in $(seq 300); do
+      if [[ $(curl -s -o /dev/null -w '%{http_code}' "$url") == 200 ]]; then
+        ok=1 && break
+      fi
+      sleep 0.1
+    done
+    if [[ -z $ok ]]; then
+      cat "$results/raw/$server-$round.log" >&2
+      echo "$server did not answer GET /plaintext" >&2 && exit 1
+    fi
+    ${load_cpu[@]+"${load_cpu[@]}"} oha --no-tui -c "$connections" -z "${warmup}s" "$url" > /dev/null
+    ${load_cpu[@]+"${load_cpu[@]}"} oha --no-tui --output-format json -c "$connections" -z "${duration}s" "$url" \
+      > "$results/raw/$server-$round.json"
+    kill -TERM "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    python3 -I "$here/tool/row.py" "$results/raw/$server-$round.json" "$server" "$round" >> "$results/runs.tsv"
+    echo "round $round: $(tail -n 1 "$results/runs.tsv")"
+  done
+done
+python3 -I "$here/tool/summary.py" "$results/runs.tsv" > "$results/summary.md"
+cat "$results/summary.md"
