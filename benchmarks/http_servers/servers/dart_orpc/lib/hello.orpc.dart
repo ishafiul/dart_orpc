@@ -45,6 +45,20 @@ RpcProcedureRegistry _$createHelloModuleProcedureRegistryFromContainer(
 
       handler: (context, input) => container.helloController.plaintext(context),
     ),
+    RpcUnaryProcedure<Null, MessageDto>(
+      method: 'hello.headers',
+      decodeInput: (rawInput) =>
+          expectNoRpcInput(rawInput, context: 'RPC method "hello.headers"'),
+      encodeOutput: (output) => encodeRpcOutputJsonWithLuthor<MessageDto>(
+        output: output,
+        method: 'hello.headers',
+        toJson: (output) => output.toJson(),
+        validateJson: $MessageDtoSchema.validate,
+      ),
+      metadata: metadataRegistry['hello.headers']!,
+
+      handler: (context, input) => container.helloController.headers(context),
+    ),
   ]);
 }
 
@@ -87,6 +101,20 @@ RestRouteRegistry _$createHelloModuleRestRouteRegistryFromContainer(
       },
       metadata: metadataRegistry['hello.plaintext']!,
     ),
+    RestUnaryRoute(
+      method: 'GET',
+      path: '/headers',
+      handler: (context, request, pathParameters) {
+        final output = container.helloController.headers(context);
+        return encodeRpcOutputJsonWithLuthor<MessageDto>(
+          output: output,
+          method: 'hello.headers',
+          toJson: (output) => output.toJson(),
+          validateJson: $MessageDtoSchema.validate,
+        );
+      },
+      metadata: metadataRegistry['hello.headers']!,
+    ),
   ]);
 }
 
@@ -105,6 +133,13 @@ final ProcedureMetadataRegistry _$helloModuleProcedureMetadata =
         controllerNamespace: 'hello',
         methodName: 'plaintext',
         path: RestProcedureMetadata(method: 'GET', path: '/plaintext'),
+        outputTypeCode: 'MessageDto',
+      ),
+      const ProcedureMetadata(
+        rpcMethod: 'hello.headers',
+        controllerNamespace: 'hello',
+        methodName: 'headers',
+        path: RestProcedureMetadata(method: 'GET', path: '/headers'),
         outputTypeCode: 'MessageDto',
       ),
     ]);
@@ -283,6 +318,20 @@ class HelloClient {
       decode: (json) => MessageDto.fromJson(
         Map<String, dynamic>.from(
           expectJsonObject(json, context: 'RPC response for "hello.plaintext"'),
+        ),
+      ),
+    );
+  }
+
+  Future<MessageDto> headers() {
+    return RpcCaller(
+      _transports.requireUnary('hello.headers'),
+    ).call<MessageDto>(
+      method: 'hello.headers',
+      options: null,
+      decode: (json) => MessageDto.fromJson(
+        Map<String, dynamic>.from(
+          expectJsonObject(json, context: 'RPC response for "hello.headers"'),
         ),
       ),
     );

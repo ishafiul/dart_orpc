@@ -1,22 +1,36 @@
-name: Plaintext benchmark
+name: HTTP benchmark
 
-# Runs benchmarks/plaintext: rust_http, Relic 2, hyper, Deno, dart_orpc,
-# Serverpod and Shelf answer GET /plaintext on two CPUs while oha loads them
-# from the runner's other CPUs. All servers run on the same runner, in
-# rotation, so their numbers can be compared. A pull request that changes
-# the benchmark runs it with the defaults. The results go to the run page and
-# to a comment on the pull request.
+# Runs benchmarks/http_servers: rust_http, Relic 2, hyper, Deno, dart_orpc,
+# Serverpod and Shelf answer on two CPUs while oha loads them from the
+# runner's other CPUs, once with no headers (plaintext) and once with a
+# browser's headers and cookies (headers). All servers run on the same
+# runner, in rotation, so their numbers can be compared.
+#
+# rust_http and dart_orpc are built from the checkout; rust_http_pub is the
+# newest rust_http release, so a pull request shows its change before it is
+# published. A pull request that changes the servers or the benchmark runs
+# it with the defaults. The results go to the run page and to a comment on
+# the pull request.
 
 on:
   pull_request:
     paths:
-      - benchmarks/plaintext/**
-      - .github/workflows/benchmark.yml
+      - packages/rust_http/**
+      - packages/dart_orpc/**
+      - packages/dart_orpc_core/**
+      - packages/dart_orpc_http/**
+      - packages/dart_orpc_luthor/**
+      - benchmarks/http_servers/**
+      - benchmarks/apps/serverpod_benchmark/**
+      - .github/workflows/http_benchmark.yml
   workflow_dispatch:
     inputs:
       servers:
         description: Servers to run, separated by spaces
-        default: rust_http relic hyper deno dart_orpc serverpod shelf
+        default: rust_http rust_http_pub relic hyper deno dart_orpc serverpod shelf
+      workloads:
+        description: Workloads to run, separated by spaces
+        default: plaintext headers
       rounds:
         description: Rounds; each round runs every server once
         default: "5"
@@ -29,11 +43,11 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: plaintext-benchmark
+  group: http-benchmark-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  plaintext:
+  benchmark:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -50,13 +64,14 @@ jobs:
             https://github.com/hatoo/oha/releases/download/v1.17.0/oha-linux-amd64
           chmod +x /usr/local/bin/oha
       - name: Build the servers
-        run: benchmarks/plaintext/build.sh
+        run: benchmarks/http_servers/build.sh
       - name: Run the benchmark
         env:
           SERVERS: ${{ inputs.servers }}
+          WORKLOADS: ${{ inputs.workloads }}
           ROUNDS: ${{ inputs.rounds }}
           DURATION: ${{ inputs.duration }}
-        run: benchmarks/plaintext/run.sh
+        run: benchmarks/http_servers/run.sh
       - name: Write the summary
         if: always()
         env:
@@ -64,12 +79,12 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          results=benchmarks/plaintext/results
+          results=benchmarks/http_servers/results
           {
-            echo "<!-- plaintext-benchmark -->"
-            echo "## Plaintext benchmark"
+            echo "<!-- http-benchmark -->"
+            echo "## HTTP benchmark"
             echo
-            echo "\`GET /plaintext\`, one isolate or thread pinned to 2 CPUs, \`oha -c 64\` on the others, mean of ${ROUNDS:-5} rounds."
+            echo "One isolate or thread pinned to 2 CPUs, \`oha -c 64\` on the others, mean of ${ROUNDS:-5} rounds. **plaintext**: \`GET /plaintext\`, no headers. **headers**: \`GET /headers\` with a browser's headers and cookies. \`rust_http\` is this commit; \`rust_http_pub\` is rust_http $(cat benchmarks/http_servers/build/rust_http_pub_version.txt 2>/dev/null) from pub.dev."
             echo
             if [ -f "$results/summary.md" ]; then
               cat "$results/summary.md"
@@ -78,7 +93,7 @@ jobs:
             fi
             echo
             echo "- CPUs: $(cat "$results/cpus.txt" 2>/dev/null || echo unknown), of $(nproc): $(lscpu | sed -n 's/^Model name: *//p')"
-            echo "- $(dart --version 2>&1), $(deno --version | head -n 1), hyper $(grep -A1 '^name = "hyper"$' benchmarks/plaintext/servers/hyper/Cargo.lock | sed -n 's/version = //p' | tr -d '"'), $(oha --version)"
+            echo "- $(dart --version 2>&1), $(deno --version | head -n 1), hyper $(grep -A1 '^name = "hyper"$' benchmarks/http_servers/servers/hyper/Cargo.lock | sed -n 's/version = //p' | tr -d '"'), $(oha --version)"
             echo "- Commit $SHA, [run]($RUN_URL)"
           } > "$RUNNER_TEMP/benchmark.md"
           cat "$RUNNER_TEMP/benchmark.md" >> "$GITHUB_STEP_SUMMARY"
@@ -99,7 +114,7 @@ jobs:
           fi
           # Update the earlier benchmark comment, or add one.
           id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
-            --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- plaintext-benchmark -->")))][-1].id // empty')
+            --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- http-benchmark -->")))][-1].id // empty')
           if [ -n "$id" ]; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F "body=@$RUNNER_TEMP/benchmark.md" > /dev/null
           else
@@ -108,5 +123,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: plaintext-benchmark
-          path: benchmarks/plaintext/results
+          name: http-benchmark
+          path: benchmarks/http_servers/results

@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
-# Runs the plaintext benchmark against the servers built by build.sh.
+# Runs the HTTP benchmark against the servers built by build.sh.
 #
-# Each server answers GET /plaintext on port 18098. On Linux the server is
+# Workloads:
+#   plaintext  GET /plaintext with no headers: the server's own cost.
+#   headers    GET /headers with a Chrome request's headers and cookies
+#              (tool/browser_headers.txt); the handler reads the user agent,
+#              the languages and the session cookie.
+#
+# Each server answers on port 18098. On Linux the server is
 # pinned to SERVER_CPUS CPUs and oha to the others, so the load generator
 # never competes with the server. Hyperthreads of one core go to the same
 # side. Two CPUs leave a dart:io server's socket thread room to run beside
 # the isolate, as it would in production. Every round runs each server once,
 # in rotation, so a change in machine load affects them all alike.
 #
+#   WORKLOADS workloads to run (default: plaintext headers)
 #   SERVERS   servers to run, in order (default: all)
 #   SERVER_CPUS  CPUs for the server (default: 2)
 #   ROUNDS    rounds (default: 5)
@@ -19,12 +26,18 @@ cd "$(dirname "$0")"
 here=$PWD
 build=$here/build
 results=${RESULTS:-$here/results}
-servers=(${SERVERS:-rust_http relic hyper deno dart_orpc serverpod shelf})
+servers=(${SERVERS:-rust_http rust_http_pub relic hyper deno dart_orpc serverpod shelf})
+workloads=(${WORKLOADS:-plaintext headers})
 rounds=${ROUNDS:-5}
 duration=${DURATION:-8}
 warmup=${WARMUP:-2}
 connections=${CONNECTIONS:-64}
-url=http://127.0.0.1:18098/plaintext
+base=http://127.0.0.1:18098
+url=$base/plaintext
+browser=()
+while IFS= read -r line; do
+  [[ -n $line ]] && browser+=(-H "$line")
+done < "$here/tool/browser_headers.txt"
 
 mkdir -p "$results/raw"
 server_cpus=${SERVER_CPUS:-2}
@@ -44,9 +57,10 @@ echo "$cpus"
 
 start() {
   case $1 in
+    rust_http_pub) exec ${server_cpu[@]+"${server_cpu[@]}"} "$build/dart_pub/bundle/bin/serve" rust_http ;;
     rust_http | relic | shelf) exec ${server_cpu[@]+"${server_cpu[@]}"} "$build/dart/bundle/bin/serve" "$1" ;;
     dart_orpc) exec ${server_cpu[@]+"${server_cpu[@]}"} "$build/dart_orpc/bundle/bin/serve" ;;
-    hyper) exec ${server_cpu[@]+"${server_cpu[@]}"} "$build/hyper/release/plaintext_hyper" ;;
+    hyper) exec ${server_cpu[@]+"${server_cpu[@]}"} "$build/hyper/release/hyper_server" ;;
     deno) exec ${server_cpu[@]+"${server_cpu[@]}"} deno run --allow-net "$here/servers/deno/server.ts" ;;
     serverpod)
       cd "$here/../apps/serverpod_benchmark/serverpod_benchmark_server"
@@ -71,7 +85,7 @@ wait_free() {
   echo "port 18098 is still in use" >&2 && exit 1
 }
 
-printf 'server\tround\trps\tp50_ms\tp99_ms\tbad\n' > "$results/runs.tsv"
+printf 'workload\tserver\tround\trps\tp50_ms\tp99_ms\tbad\n' > "$results/runs.tsv"
 for round in $(seq "$rounds"); do
   for server in "${servers[@]}"; do
     wait_free
@@ -88,13 +102,19 @@ for round in $(seq "$rounds"); do
       cat "$results/raw/$server-$round.log" >&2
       echo "$server did not answer GET /plaintext" >&2 && exit 1
     fi
-    ${load_cpu[@]+"${load_cpu[@]}"} oha --no-tui -c "$connections" -z "${warmup}s" "$url" > /dev/null
-    ${load_cpu[@]+"${load_cpu[@]}"} oha --no-tui --output-format json -c "$connections" -z "${duration}s" "$url" \
-      > "$results/raw/$server-$round.json"
+    for workload in "${workloads[@]}"; do
+      headers=()
+      [[ $workload == headers ]] && headers=("${browser[@]}")
+      raw=$results/raw/$workload-$server-$round.json
+      ${load_cpu[@]+"${load_cpu[@]}"} oha --no-tui -c "$connections" -z "${warmup}s" \
+        ${headers[@]+"${headers[@]}"} "$base/$workload" > /dev/null
+      ${load_cpu[@]+"${load_cpu[@]}"} oha --no-tui --output-format json -c "$connections" -z "${duration}s" \
+        ${headers[@]+"${headers[@]}"} "$base/$workload" > "$raw"
+      python3 -I "$here/tool/row.py" "$raw" "$workload" "$server" "$round" >> "$results/runs.tsv"
+      echo "round $round: $(tail -n 1 "$results/runs.tsv")"
+    done
     kill -TERM "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
-    python3 -I "$here/tool/row.py" "$results/raw/$server-$round.json" "$server" "$round" >> "$results/runs.tsv"
-    echo "round $round: $(tail -n 1 "$results/runs.tsv")"
   done
 done
 python3 -I "$here/tool/summary.py" "$results/runs.tsv" > "$results/summary.md"
