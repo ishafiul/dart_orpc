@@ -16,7 +16,7 @@ void main() {
     response = RustHttpResponse(
       channel,
       requestId: 7,
-      acceptEncoding: null,
+      acceptEncoding: () => null,
       connectionInfo: _Info.new,
     );
   });

@@ -20,9 +20,10 @@ final class RustHttpResponse implements HttpResponse, AnswerSource {
   RustHttpResponse(
     this._channel, {
     required this.requestId,
-    required this.acceptEncoding,
+    required String? Function() acceptEncoding,
     required HttpConnectionInfo Function() connectionInfo,
   }) : headers = ResponseHeaders(_channel.defaultResponseHeaders),
+       _acceptEncoding = acceptEncoding,
        _connectionInfo = connectionInfo;
 
   /// [addStream] starts streaming once this many bytes are buffered.
@@ -36,8 +37,11 @@ final class RustHttpResponse implements HttpResponse, AnswerSource {
   @override
   final int requestId;
 
+  /// Read on demand: only automatic compression asks.
+  final String? Function() _acceptEncoding;
+
   @override
-  final String? acceptEncoding;
+  String? get acceptEncoding => _acceptEncoding();
 
   @override
   final ResponseHeaders headers;
