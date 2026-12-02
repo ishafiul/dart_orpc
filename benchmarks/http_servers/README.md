@@ -23,7 +23,12 @@ Two workloads:
   cookie, as a page handler does, and answers their sizes as text.
 
 `rust_http` against `rust_http_pub` shows what a change does before it is
-released. The Dart servers are AOT builds made with `dart build cli`.
+released. `build.sh` compiles rust_http's native library from this checkout
+and the servers' pubspecs turn prebuilt downloads off, so `rust_http` and
+`dart_orpc` run this checkout's Rust code; the build fails if the build hook
+picked another library. `rust_http_pub` runs the release's own prebuilt
+library. `build/native.txt` records both. The Dart servers are AOT builds
+made with `dart build cli`.
 
 ## Run it
 

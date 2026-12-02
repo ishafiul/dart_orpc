@@ -2,33 +2,78 @@
 # Builds every benchmark server into build/: Dart servers as AOT bundles
 # with `dart build cli`, hyper with cargo. Deno runs from source.
 #
-# rust_http and dart_orpc are built from this checkout. rust_http_pub is
-# the same server on the newest rust_http on pub.dev, so a change can be
-# compared with the release before it is published.
+# rust_http and dart_orpc are built from this checkout, with rust_http's
+# native library compiled from this checkout's Rust code: never a prebuilt
+# download, so a pull request measures its own change. rust_http_pub is the
+# same server on the newest rust_http release on pub.dev, with that
+# release's prebuilt library, for comparison.
+#
+# build/native.txt says which native library each build bundles.
 set -euo pipefail
 cd "$(dirname "$0")"
 here=$PWD
 out=$here/build
+rust_http=$here/../../packages/rust_http
 rm -rf "$out"
 mkdir -p "$out"
 
-(cd servers/dart && dart pub get && dart build cli -t bin/serve.dart -o "$out/dart")
+case "$(uname -s)" in
+  Darwin) library=librust_http.dylib ;;
+  *) library=librust_http.so ;;
+esac
 
-# The same servers on the published rust_http.
+sha() {
+  if command -v sha256sum > /dev/null; then
+    sha256sum "$1" | cut -c1-16
+  else
+    shasum -a 256 "$1" | cut -c1-16
+  fi
+}
+
+# The checkout's native library. The build hook takes it from
+# native/target/release; the servers' pubspecs turn prebuilt downloads off.
+(cd "$rust_http/native" && cargo build --release)
+local_library=$rust_http/native/target/release/$library
+
+(cd servers/dart && dart pub get && dart build cli -t bin/serve.dart -o "$out/dart")
+(cd servers/dart_orpc && dart pub get && dart build cli -t bin/serve.dart -o "$out/dart_orpc")
+
+# Fail rather than measure the wrong library: the build hook's output
+# names the library file it chose.
+for build in dart dart_orpc; do
+  python3 -I - "servers/$build/.dart_tool/hooks_runner/rust_http" "$local_library" <<'PY2'
+import glob, json, os, sys
+outputs = glob.glob(os.path.join(sys.argv[1], "*", "output.json"))
+latest = max(outputs, key=os.path.getmtime) if outputs else None
+files = []
+if latest:
+    files = [a["encoding"]["file"] for a in json.load(open(latest))["assets"]]
+if os.path.realpath(sys.argv[2]) not in [os.path.realpath(f) for f in files]:
+    sys.exit(f"{sys.argv[1]}: rust_http bundles {files}, not {sys.argv[2]}")
+PY2
+done
+
+# The same servers on the published rust_http and its prebuilt library.
 pub=$out/dart_pub_src
 mkdir -p "$pub"
-cp -R servers/dart/bin servers/dart/pubspec.yaml "$pub/"
-python3 -I - "$pub/pubspec.yaml" <<'PY'
+cp -R servers/dart/bin "$pub/"
+python3 -I - servers/dart/pubspec.yaml "$pub/pubspec.yaml" <<'PY'
 import re, sys
-path = sys.argv[1]
-text = open(path).read()
+text = open(sys.argv[1]).read()
 text = re.sub(r"  rust_http:\n    path: [^\n]+\n", "  rust_http: any\n", text)
-open(path, "w").write(text)
+text = text[: text.index("\n# Never a prebuilt")] + "\n"
+open(sys.argv[2], "w").write(text)
 PY
 (cd "$pub" && dart pub get && dart build cli -t bin/serve.dart -o "$out/dart_pub")
-sed -n '/^  rust_http:/,/version:/p' "$pub/pubspec.lock" | sed -n 's/^ *version: "\(.*\)"/\1/p' > "$out/rust_http_pub_version.txt"
+pub_version=$(sed -n '/^  rust_http:/,/version:/p' "$pub/pubspec.lock" | sed -n 's/^ *version: "\(.*\)"/\1/p')
+echo "$pub_version" > "$out/rust_http_pub_version.txt"
 
-(cd servers/dart_orpc && dart pub get && dart build cli -t bin/serve.dart -o "$out/dart_orpc")
+commit=$(git -C "$here" rev-parse --short HEAD 2>/dev/null || echo unknown)
+{
+  echo "rust_http, dart_orpc: native library built from this checkout ($commit), sha256 $(sha "$local_library")"
+  echo "rust_http_pub: rust_http $pub_version from pub.dev, with that release's native library"
+} > "$out/native.txt"
+cat "$out/native.txt"
 
 serverpod=$here/../apps/serverpod_benchmark
 (cd "$serverpod" && dart pub get)

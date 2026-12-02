@@ -92,6 +92,7 @@ jobs:
               echo "The benchmark did not finish; see the [run]($RUN_URL)."
             fi
             echo
+            sed 's/^/- /' benchmarks/http_servers/build/native.txt 2>/dev/null || true
             echo "- CPUs: $(cat "$results/cpus.txt" 2>/dev/null || echo unknown), of $(nproc): $(lscpu | sed -n 's/^Model name: *//p')"
             echo "- $(dart --version 2>&1), $(deno --version | head -n 1), hyper $(grep -A1 '^name = "hyper"$' benchmarks/http_servers/servers/hyper/Cargo.lock | sed -n 's/version = //p' | tr -d '"'), $(oha --version)"
             echo "- Commit $SHA, [run]($RUN_URL)"

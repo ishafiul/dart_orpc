@@ -12,3 +12,10 @@ dependencies:
     path: ../../../../packages/rust_http
   shelf: ^1.4.3
   shelf_router: ^1.1.4
+
+# Never a prebuilt download: rust_http's native library is built from this
+# checkout, so a pull request measures its own Rust code.
+hooks:
+  user_defines:
+    rust_http:
+      prebuilt: false
