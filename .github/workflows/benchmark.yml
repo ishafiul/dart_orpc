@@ -1,10 +1,11 @@
 name: Plaintext benchmark
 
 # Runs benchmarks/plaintext: rust_http, Relic 2, hyper, Deno, dart_orpc,
-# Serverpod and Shelf answer GET /plaintext on one CPU while oha loads them
+# Serverpod and Shelf answer GET /plaintext on two CPUs while oha loads them
 # from the runner's other CPUs. All servers run on the same runner, in
 # rotation, so their numbers can be compared. A pull request that changes
-# the benchmark runs it with the defaults.
+# the benchmark runs it with the defaults. The results go to the run page and
+# to a comment on the pull request.
 
 on:
   pull_request:
@@ -25,6 +26,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
 
 concurrency:
   group: plaintext-benchmark
@@ -59,20 +61,50 @@ jobs:
         if: always()
         env:
           ROUNDS: ${{ inputs.rounds }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           results=benchmarks/plaintext/results
           {
-            echo "## Plaintext, 1 CPU, ${ROUNDS:-5} rounds"
+            echo "<!-- plaintext-benchmark -->"
+            echo "## Plaintext benchmark"
             echo
-            [ -f "$results/summary.md" ] && cat "$results/summary.md"
+            echo "\`GET /plaintext\`, one isolate or thread pinned to 2 CPUs, \`oha -c 64\` on the others, mean of ${ROUNDS:-5} rounds."
             echo
-            echo "- Runner: $(nproc) CPUs, $(lscpu | sed -n 's/^Model name: *//p')"
-            echo "- $(dart --version 2>&1)"
-            echo "- $(deno --version | head -n 1)"
-            echo "- hyper $(grep -A1 '^name = "hyper"$' benchmarks/plaintext/servers/hyper/Cargo.lock | sed -n 's/version = //p' | tr -d '"')"
-            echo "- $(oha --version)"
-            echo "- Commit ${GITHUB_SHA}"
-          } >> "$GITHUB_STEP_SUMMARY"
+            if [ -f "$results/summary.md" ]; then
+              cat "$results/summary.md"
+            else
+              echo "The benchmark did not finish; see the [run]($RUN_URL)."
+            fi
+            echo
+            echo "- CPUs: $(cat "$results/cpus.txt" 2>/dev/null || echo unknown), of $(nproc): $(lscpu | sed -n 's/^Model name: *//p')"
+            echo "- $(dart --version 2>&1), $(deno --version | head -n 1), hyper $(grep -A1 '^name = "hyper"$' benchmarks/plaintext/servers/hyper/Cargo.lock | sed -n 's/version = //p' | tr -d '"'), $(oha --version)"
+            echo "- Commit $SHA, [run]($RUN_URL)"
+          } > "$RUNNER_TEMP/benchmark.md"
+          cat "$RUNNER_TEMP/benchmark.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Comment on the pull request
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          [ -f "$RUNNER_TEMP/benchmark.md" ] || exit 0
+          if [ -z "$PR" ]; then
+            PR=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          fi
+          if [ -z "$PR" ]; then
+            echo "No open pull request for $BRANCH; the results are on the run page."
+            exit 0
+          fi
+          # Update the earlier benchmark comment, or add one.
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- plaintext-benchmark -->")))][-1].id // empty')
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F "body=@$RUNNER_TEMP/benchmark.md" > /dev/null
+          else
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/benchmark.md"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

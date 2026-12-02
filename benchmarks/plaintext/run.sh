@@ -2,11 +2,14 @@
 # Runs the plaintext benchmark against the servers built by build.sh.
 #
 # Each server answers GET /plaintext on port 18098. On Linux the server is
-# pinned to CPU 0 and oha to the other CPUs, so the load generator never
-# competes with the server. Every round runs each server once, in rotation,
-# so a change in machine load affects them all alike.
+# pinned to SERVER_CPUS CPUs and oha to the others, so the load generator
+# never competes with the server. Hyperthreads of one core go to the same
+# side. Two CPUs leave a dart:io server's socket thread room to run beside
+# the isolate, as it would in production. Every round runs each server once,
+# in rotation, so a change in machine load affects them all alike.
 #
 #   SERVERS   servers to run, in order (default: all)
+#   SERVER_CPUS  CPUs for the server (default: 2)
 #   ROUNDS    rounds (default: 5)
 #   DURATION  measured seconds per run (default: 8)
 #   WARMUP    warm-up seconds before each run (default: 2)
@@ -24,11 +27,20 @@ connections=${CONNECTIONS:-64}
 url=http://127.0.0.1:18098/plaintext
 
 mkdir -p "$results/raw"
+server_cpus=${SERVER_CPUS:-2}
 server_cpu=() load_cpu=()
-if command -v taskset >/dev/null && (($(nproc) > 1)); then
-  server_cpu=(taskset -c 0)
-  load_cpu=(taskset -c "1-$(($(nproc) - 1))")
+cpus="not pinned"
+if command -v taskset >/dev/null && (($(nproc) > server_cpus)); then
+  # CPUs ordered by core, so the hyperthreads of a core stay together
+  mapfile -t order < <(lscpu -p=CPU,CORE | grep -v '^#' | sort -t, -k2,2n -k1,1n | cut -d, -f1)
+  on_server=$(IFS=,; echo "${order[*]:0:server_cpus}")
+  on_load=$(IFS=,; echo "${order[*]:server_cpus}")
+  server_cpu=(taskset -c "$on_server")
+  load_cpu=(taskset -c "$on_load")
+  cpus="server on CPUs $on_server, oha on CPUs $on_load"
 fi
+echo "$cpus" > "$results/cpus.txt"
+echo "$cpus"
 
 start() {
   case $1 in
