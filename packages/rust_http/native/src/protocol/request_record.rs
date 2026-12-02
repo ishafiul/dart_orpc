@@ -277,7 +277,10 @@ mod tests {
         let written = write_names(&mut out, b"GET", b"/", &headers);
         // user-agent is id 2: 0x8002, then the value, no name bytes.
         assert_eq!(&out[4..10], &[2, 0x80, 2, 0, b'u', b'a']);
-        assert_eq!(&out[10..written], &[4, 0, 1, 0, b'x', b'-', b'i', b'd', b'7']);
+        assert_eq!(
+            &out[10..written],
+            &[4, 0, 1, 0, b'x', b'-', b'i', b'd', b'7']
+        );
         let block: usize = headers
             .iter()
             .map(|h| header_entry_len(h.name, h.value))
