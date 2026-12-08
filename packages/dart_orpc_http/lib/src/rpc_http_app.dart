@@ -306,11 +306,16 @@ final class RpcHttpApp {
     });
   }
 
+  /// Serves on [port] of [hostname]. With [tls], it serves HTTPS (and WSS
+  /// for WebSocket upgrades) instead of plain HTTP; a client that does not
+  /// speak TLS gets no answer. A [TlsException] reports PEM that cannot be
+  /// used.
   Future<RpcHttpServer> listen(
     int port, {
     String hostname = '0.0.0.0',
     bool shared = false,
-  }) => _listen(port, hostname, shared);
+    RpcHttpTls? tls,
+  }) => _listen(port, hostname, shared, tls);
 
   /// Serves on the Unix domain socket at [path] instead of a TCP port, for
   /// a reverse proxy or process manager on the same host (macOS and Linux).
@@ -321,9 +326,19 @@ final class RpcHttpApp {
   /// [RpcHttpIsolateServer], serve the same path. The server's `port` is 0
   /// and its `address` is the path.
   Future<RpcHttpServer> listenUnix(String path, {bool shared = false}) =>
-      _listen(0, InternetAddress(path, type: InternetAddressType.unix), shared);
+      _listen(
+        0,
+        InternetAddress(path, type: InternetAddressType.unix),
+        shared,
+        null,
+      );
 
-  Future<RpcHttpServer> _listen(int port, Object address, bool shared) async {
+  Future<RpcHttpServer> _listen(
+    int port,
+    Object address,
+    bool shared,
+    RpcHttpTls? tls,
+  ) async {
     if (!_requests.isAccepting)
       throw StateError(
         'This app has been shut down. Create another app to listen again.',
@@ -335,28 +350,50 @@ final class RpcHttpApp {
     final listenAttempt = Completer<void>();
     _listenAttempt = listenAttempt.future;
     try {
-      final server = await RustHttpServer.bind(
-        port,
-        address: address,
-        shared: shared,
-        streamRequestBodies: true,
-        maxBodySize: maxRequestBodyBytes ?? _unlimitedNativeBodyBytes,
-        maxConnections: serverOptions.maxConnections,
-        idleTimeout: serverOptions.idleTimeout ?? _defaultIdleTimeout,
-        // Let the app's timers classify the failure before the native fallback.
-        bodyTimeout:
-            [
-              const Duration(seconds: 120),
-              if (requestBodyIdleTimeout case final timeout?) timeout,
-              if (serverOptions.bodyTimeout case final timeout?) timeout,
-            ].reduce((a, b) => a > b ? a : b) +
-            const Duration(seconds: 1),
-      );
+      // Let the app's timers classify the failure before the native fallback.
+      final bodyTimeout =
+          [
+            const Duration(seconds: 120),
+            if (requestBodyIdleTimeout case final timeout?) timeout,
+            if (serverOptions.bodyTimeout case final timeout?) timeout,
+          ].reduce((a, b) => a > b ? a : b) +
+          const Duration(seconds: 1);
+      final maxBodySize = maxRequestBodyBytes ?? _unlimitedNativeBodyBytes;
+      final idleTimeout = serverOptions.idleTimeout ?? _defaultIdleTimeout;
+      final server = tls == null
+          ? await RustHttpServer.bind(
+              port,
+              address: address,
+              shared: shared,
+              streamRequestBodies: true,
+              maxBodySize: maxBodySize,
+              maxConnections: serverOptions.maxConnections,
+              idleTimeout: idleTimeout,
+              bodyTimeout: bodyTimeout,
+            )
+          : await RustHttpServer.bindSecure(
+              port,
+              tls: RustHttpTls(
+                certificateChain: tls.certificateChain,
+                privateKey: tls.privateKey,
+              ),
+              address: address,
+              shared: shared,
+              streamRequestBodies: true,
+              maxBodySize: maxBodySize,
+              maxConnections: serverOptions.maxConnections,
+              idleTimeout: idleTimeout,
+              bodyTimeout: bodyTimeout,
+            );
       if (!_requests.isAccepting) {
         await server.close(force: true);
         throw StateError('This app was closed while it was starting.');
       }
-      final observed = _observedServer(server.address, server.port);
+      final observed = _observedServer(
+        server.address,
+        server.port,
+        secure: tls != null,
+      );
       final rpcServer = RpcHttpServer._(
         server: server,
         requests: _requests,
@@ -390,14 +427,28 @@ final class RpcHttpApp {
   /// a first `socket` endpoint is its `unix:` URI, and the other URLs are
   /// what a client asks for through it (`http://localhost/rpc`). A URL host
   /// cannot hold the path: hosts are case-insensitive.
-  RpcObservedServer _observedServer(InternetAddress address, int port) {
+  RpcObservedServer _observedServer(
+    InternetAddress address,
+    int port, {
+    required bool secure,
+  }) {
     final unix = address.type == InternetAddressType.unix;
     final host = unix || address.isLoopback || !_isAnyAddress(address)
         ? address.address
         : InternetAddress.loopbackIPv4.address;
-    Uri url(String scheme, String path) => unix
-        ? Uri(scheme: scheme, host: 'localhost', path: path)
-        : Uri(scheme: scheme, host: host, port: port, path: path);
+    Uri url(String plainScheme, String path) {
+      final scheme = !secure
+          ? plainScheme
+          : switch (plainScheme) {
+              'http' => 'https',
+              'ws' => 'wss',
+              _ => plainScheme,
+            };
+      return unix
+          ? Uri(scheme: scheme, host: 'localhost', path: path)
+          : Uri(scheme: scheme, host: host, port: port, path: path);
+    }
+
     return RpcObservedServer(
       host: host,
       port: port,

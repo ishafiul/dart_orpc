@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'rpc_http_app.dart';
+import 'rpc_http_options.dart';
 
 /// Boots independent apps; limits, metrics, and DI singletons are worker-local.
 /// Factories must be sendable: prefer top-level functions without captured resources.
@@ -26,7 +27,7 @@ final class RpcHttpIsolateServer {
   /// Starts [workers] isolates that each create an app and serve
   /// [hostname]:[port] together. With [unixSocketPath], they serve that
   /// Unix domain socket instead (see [RpcHttpApp.listenUnix]); [port] and
-  /// [hostname] are then ignored.
+  /// [hostname] are then ignored. With [tls], every worker serves HTTPS.
   static Future<RpcHttpIsolateServer> start({
     required FutureOr<RpcHttpApp> Function() createApp,
     required int port,
@@ -35,8 +36,16 @@ final class RpcHttpIsolateServer {
     String? unixSocketPath,
     Duration startupTimeout = const Duration(seconds: 30),
     FutureOr<void> Function(RpcHttpApp app)? disposeApp,
+    RpcHttpTls? tls,
   }) async {
     if (workers <= 0) throw ArgumentError.value(workers, 'workers');
+    if (tls != null && unixSocketPath != null) {
+      throw ArgumentError.value(
+        unixSocketPath,
+        'unixSocketPath',
+        'TLS is not supported on Unix domain sockets',
+      );
+    }
     if (port < 0 || port > 65535) throw ArgumentError.value(port, 'port');
     if (startupTimeout <= Duration.zero) {
       throw ArgumentError.value(startupTimeout, 'startupTimeout');
@@ -56,6 +65,7 @@ final class RpcHttpIsolateServer {
             index == 0 ? hostname : server.address.address,
             index == 0 ? port : server.port,
             unixSocketPath,
+            tls,
           ),
           index,
           server._workerFailed,
@@ -239,12 +249,14 @@ final class _WorkerStart {
     this.hostname,
     this.port,
     this.unixSocketPath,
+    this.tls,
   );
   final FutureOr<RpcHttpApp> Function() createApp;
   final FutureOr<void> Function(RpcHttpApp)? disposeApp;
   final String hostname;
   final int port;
   final String? unixSocketPath;
+  final RpcHttpTls? tls;
 }
 
 final class _WorkerReady {
@@ -308,6 +320,7 @@ Future<void> _runWorker(
         configuration.port,
         hostname: configuration.hostname,
         shared: true,
+        tls: configuration.tls,
       ),
     };
     events.send(

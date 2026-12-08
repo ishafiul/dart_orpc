@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:io';
 
 import 'package:dart_orpc_core/dart_orpc_core.dart';
 
@@ -200,4 +201,30 @@ final class _RateLimitBucket {
   }
 
   final ListQueue<int> requests = ListQueue<int>();
+}
+
+/// The certificate and key for serving HTTPS, as PEM, for
+/// [RpcHttpApp.listen] and [RpcHttpIsolateServer.start].
+///
+/// [certificateChain] holds the server's certificate first, then any
+/// intermediates; [privateKey] is its key (PKCS#8, PKCS#1 or SEC1). TLS 1.2
+/// and 1.3 are served natively, as is HTTP.
+final class RpcHttpTls {
+  const RpcHttpTls({required this.certificateChain, required this.privateKey});
+
+  /// TLS with the PEM files at [certificateChain] and [privateKey], such as
+  /// `fullchain.pem` and `privkey.pem` from Let's Encrypt.
+  static Future<RpcHttpTls> fromFiles({
+    required String certificateChain,
+    required String privateKey,
+  }) async => RpcHttpTls(
+    certificateChain: await File(certificateChain).readAsBytes(),
+    privateKey: await File(privateKey).readAsBytes(),
+  );
+
+  /// The PEM certificate chain, leaf first.
+  final List<int> certificateChain;
+
+  /// The PEM private key.
+  final List<int> privateKey;
 }
