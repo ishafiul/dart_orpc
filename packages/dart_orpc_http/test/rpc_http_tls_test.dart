@@ -134,6 +134,35 @@ void main() {
     });
   });
 
+  group('Given an app listening with TLS and an HTTP/2 client', () {
+    test('When curl calls POST /rpc over h2 Then the RPC answers', () async {
+      final version = await Process.run('curl', ['-V']);
+      if (version.exitCode != 0 || !'${version.stdout}'.contains('HTTP2')) {
+        return markTestSkipped('curl has no HTTP/2');
+      }
+      final server = await _app().listen(0, hostname: '127.0.0.1', tls: tls);
+      addTearDown(() => server.close(force: true));
+      final certificate = '${directory.path}/cert.pem';
+
+      final result = await Process.run('curl', [
+        '--silent',
+        '--http2',
+        '--cacert',
+        certificate,
+        '--write-out',
+        '\n%{http_version}',
+        '-H',
+        'content-type: application/json',
+        '--data',
+        '{"method":"greet.hello"}',
+        'https://localhost:${server.port}/rpc',
+      ]);
+
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect('${result.stdout}', '{"data":{"hello":"tls"}}\n2');
+    });
+  });
+
   group('Given an isolate server with TLS', () {
     test('When workers serve the port Then they answer over HTTPS', () async {
       final server = await RpcHttpIsolateServer.start(
