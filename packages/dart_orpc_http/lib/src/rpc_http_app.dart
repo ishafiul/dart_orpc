@@ -204,6 +204,7 @@ final class RpcHttpApp {
       sseHeartbeatInterval: sseHeartbeatInterval,
       sseFlushEachChunk: sseFlushEachChunk,
       encodeJsonToBytes: encodeJsonToBytes,
+      mapError: serverOptions.mapError,
     );
     handler = rpcHttpHandlerWith(dispatch, this.middleware);
     // Without middleware, requests skip the Future the handler returns.
@@ -662,7 +663,7 @@ final class RpcHttpApp {
           ? error
           : error is FormatException
           ? RpcException.badRequest('Request body must be valid UTF-8.')
-          : RpcException.internalError();
+          : toRpcException(error, stack, mapError: serverOptions.mapError);
       if (!exchange.startedWriting &&
           !exchange.disconnected &&
           !exchange.upgraded) {
@@ -929,6 +930,12 @@ final class RpcHttpApp {
 
   Future<RpcContext> _createContext(RpcHttpRequest request) async {
     var effectiveBindings = bindings;
+    // Upgraded connections, such as WebSocket, map errors with the same hook.
+    if (serverOptions.mapError case final mapError?)
+      effectiveBindings = effectiveBindings.withValue(
+        rpcErrorMapperKey,
+        mapError,
+      );
     if (request.requestId case final id?)
       effectiveBindings = effectiveBindings.withValue(rpcRequestIdKey, id);
     final custom = await contextFactory?.call(request);
