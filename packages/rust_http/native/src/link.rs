@@ -57,6 +57,14 @@ impl Link {
         self.tls.is_some()
     }
 
+    /// Whether TLS negotiated HTTP/2 (ALPN `h2`).
+    #[must_use]
+    pub fn negotiated_h2(&self) -> bool {
+        self.tls
+            .as_ref()
+            .is_some_and(|tls| tls.alpn_protocol() == Some(b"h2"))
+    }
+
     /// Whether TLS records wait to be written to the socket.
     #[must_use]
     pub fn has_backlog(&self) -> bool {

@@ -6,7 +6,7 @@ use crate::limits::EXTERNAL_MIN;
 use crate::native_memory::ExternalBody;
 
 use super::kinds::{InboundKind, request_flags};
-use super::request_record::{HEAD_LEN, RecordHead, free_external_body};
+use super::request_record::{HEAD_LEN, RecordHead, finish_with_body, free_external_body};
 
 /// Queued records for Dart.
 #[derive(Default)]
@@ -48,6 +48,26 @@ impl Outbox {
         self.bytes.resize(at + HEAD_LEN, 0);
         head.write(&mut self.bytes[at..]);
         self.bytes.extend_from_slice(body);
+    }
+
+    /// Queues a request record whose head and names are `head_and_names`,
+    /// with `id` and `body`; a big body moves to Dart without a copy.
+    pub fn push_record(&mut self, head_and_names: &[u8], id: u64, body: Vec<u8>) {
+        let body_len = if body.len() >= EXTERNAL_MIN {
+            crate::native_memory::EXTERNAL_BODY_LEN
+        } else {
+            body.len()
+        };
+        let at = self.bytes.len();
+        self.bytes.resize(at + head_and_names.len() + body_len, 0);
+        let written = finish_with_body(
+            head_and_names,
+            id,
+            body,
+            EXTERNAL_MIN,
+            &mut self.bytes[at..],
+        );
+        debug_assert!(written.is_ok(), "sized above");
     }
 
     /// Whether nothing is queued.

@@ -11,6 +11,7 @@ pub mod connection;
 pub mod dart_api;
 pub mod event_loop;
 pub mod ffi;
+pub mod h2;
 pub mod http;
 pub mod limits;
 pub mod link;

@@ -9,6 +9,7 @@ use std::collections::VecDeque;
 use std::io::ErrorKind;
 use std::time::Instant;
 
+use crate::h2::Preface;
 use crate::http::body::{BodyProgress, BodyReader};
 use crate::http::head::{HeadParse, RequestInfo, parse_request};
 use crate::http::render::{AnswerFraming, render_answer};
@@ -214,6 +215,23 @@ impl Connection {
             #[cfg(test)]
             block_writes: false,
         }
+    }
+
+    /// Whether the connection starts HTTP/2: TLS negotiated `h2`, or its
+    /// first bytes are the HTTP/2 preface (prior knowledge).
+    #[must_use]
+    pub fn http2_start(&self) -> Preface {
+        if !self.slots.is_empty() || self.body.is_some() || self.websocket.is_some() {
+            return Preface::No;
+        }
+        if self.link.negotiated_h2() {
+            return Preface::Yes;
+        }
+        // Prior knowledge starts a connection: nothing was served yet.
+        if self.read_pos != 0 || self.written != 0 {
+            return Preface::No;
+        }
+        crate::h2::preface(&self.read_buf[..self.read_len])
     }
 
     /// Bytes waiting to be written; TLS records still to be sent count as

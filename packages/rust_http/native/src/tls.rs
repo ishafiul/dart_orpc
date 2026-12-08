@@ -19,7 +19,7 @@ pub enum TlsConfigError {
 }
 
 /// The protocols offered in ALPN, most preferred first.
-const ALPN: &[&[u8]] = &[b"http/1.1"];
+const ALPN: &[&[u8]] = &[b"h2", b"http/1.1"];
 
 /// A server configuration with the PEM certificate chain (leaf first) in
 /// `certificate_pem` and the PEM private key (PKCS#8, PKCS#1 or SEC1) in
@@ -63,7 +63,7 @@ mod tests {
     }
 
     #[test]
-    fn a_certificate_and_its_key_make_a_config_offering_http1() {
+    fn a_certificate_and_its_key_make_a_config_offering_h2_and_http1() {
         let certified = certified();
 
         let config = server_config(
@@ -72,7 +72,10 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(config.alpn_protocols, vec![b"http/1.1".to_vec()]);
+        assert_eq!(
+            config.alpn_protocols,
+            vec![b"h2".to_vec(), b"http/1.1".to_vec()]
+        );
     }
 
     #[test]
