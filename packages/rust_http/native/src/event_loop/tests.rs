@@ -1229,7 +1229,12 @@ fn a_request_and_a_close_in_one_go_end_the_connection() {
     let mut s = connect(port);
     s.write_all(b"GET /a HTTP/1.1\r\n\r\n").unwrap();
     s.shutdown(std::net::Shutdown::Write).unwrap();
-    let got = collect(&mut core, &mut inb, 1);
+    // The close can also bring the request's RequestGone in the same batch
+    // (on Windows it does); the answer still goes out.
+    let got: Vec<_> = collect(&mut core, &mut inb, 1)
+        .into_iter()
+        .filter(|r| r.kind() == 0)
+        .collect();
     assert_eq!(got.len(), 1);
     let mut out = Vec::new();
     respond_with(&mut out, got[0].id, 200, 0, b"", b"ok");
