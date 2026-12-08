@@ -41,30 +41,39 @@ final class HttpRpcTransport implements RpcUnaryTransportWithOptions {
     RpcRequest request, {
     RpcCallOptions? options,
   }) async {
-    final body = _encodeRequest(request);
-    final httpRequest = HttpRpcRequest(
-      method: 'POST',
-      uri: endpointUri,
-      headers: await _buildHeaders(options),
-      body: body,
-      rpcRequest: request,
-    );
-
-    final HttpRpcResponse response;
+    // Started before any wait, so the timeout counts the whole call.
+    final limits = RpcCallLimits.of(options, method: request.method);
     try {
-      response = await _HttpRpcPipeline(
-        interceptors: _interceptors,
-        terminal: _sendHttpRequest,
-      ).send(httpRequest);
-    } on RpcClientException {
-      rethrow;
-    } on Object catch (error) {
-      throw RpcClientException(
-        'Failed to send RPC request to ${httpRequest.uri}: $error',
+      final body = _encodeRequest(request);
+      final httpRequest = HttpRpcRequest(
+        method: 'POST',
+        uri: endpointUri,
+        headers: await _buildHeaders(options),
+        body: body,
+        rpcRequest: request,
       );
-    }
 
-    return _parseResponse(response);
+      final HttpRpcResponse response;
+      try {
+        final sent = _HttpRpcPipeline(
+          interceptors: _interceptors,
+          terminal: (request) => _sendHttpRequest(request, limits: limits),
+        ).send(httpRequest);
+        response = await (limits == null ? sent : limits.bound(sent));
+      } on RpcClientException {
+        rethrow;
+      } on Object catch (error) {
+        // The timeout or cancellation reaches the caller as it is.
+        if (identical(error, limits?.reason)) rethrow;
+        throw RpcClientException(
+          'Failed to send RPC request to ${httpRequest.uri}: $error',
+        );
+      }
+
+      return _parseResponse(response);
+    } finally {
+      limits?.release();
+    }
   }
 
   Future<Map<String, String>> _buildHeaders(RpcCallOptions? options) async {
@@ -111,14 +120,25 @@ final class HttpRpcTransport implements RpcUnaryTransportWithOptions {
     return Map.unmodifiable(normalized);
   }
 
-  Future<HttpRpcResponse> _sendHttpRequest(HttpRpcRequest request) async {
+  /// Sends [request], aborted when [limits] stop the call.
+  Future<HttpRpcResponse> _sendHttpRequest(
+    HttpRpcRequest request, {
+    RpcCallLimits? limits,
+  }) async {
     final http.Response response;
     try {
-      final rawRequest = http.Request(request.method, request.uri)
-        ..headers.addAll(request.headers)
-        ..body = request.body;
+      final rawRequest =
+          http.AbortableRequest(
+              request.method,
+              request.uri,
+              abortTrigger: limits?.stopped,
+            )
+            ..headers.addAll(request.headers)
+            ..body = request.body;
       final streamedResponse = await _client.send(rawRequest);
       response = await http.Response.fromStream(streamedResponse);
+    } on http.RequestAbortedException {
+      throw limits!.reason!;
     } on Object catch (error) {
       throw RpcClientException(
         'Failed to send RPC request to ${request.uri}: $error',
@@ -236,8 +256,9 @@ final class HttpRpcTransport implements RpcUnaryTransportWithOptions {
   }
 }
 
-typedef _HttpRpcTerminal =
-    Future<HttpRpcResponse> Function(HttpRpcRequest request);
+typedef _HttpRpcTerminal = Future<HttpRpcResponse> Function(
+  HttpRpcRequest request,
+);
 
 final class _HttpRpcPipeline {
   const _HttpRpcPipeline({required this.interceptors, required this.terminal});
