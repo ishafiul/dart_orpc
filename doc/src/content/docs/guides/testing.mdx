@@ -25,6 +25,32 @@ final result = await registry.dispatchUnary(
 
 Use seeded dependencies or create the item first. Protected procedures need the same trusted context/guard dependencies as production. Direct dispatch tests validation, guards, handler behavior, and encoding but does not test HTTP policy or framing. Registry helpers may construct owned resources; prefer an app/container with explicit cleanup for integration fixtures.
 
+## The generated client without a server
+
+`InMemoryRpcTransport` from `package:dart_orpc/testing.dart` connects the generated client to an app in the same isolate, without a socket or a port:
+
+```dart
+import 'package:dart_orpc/dart_orpc.dart';
+import 'package:dart_orpc/testing.dart';
+
+final app = const TodoModule().buildRpcApp(appDatabase: database);
+final client = const TodoModule().createClient(
+  transports: RpcClientTransports.duplex(
+    InMemoryRpcTransport(app, headers: {'authorization': 'Bearer $token'}),
+  ),
+);
+
+final todo = await client.todo.create(const CreateTodoDto(title: 'Test'));
+expect((await client.todo.getById(GetTodoDto(id: todo.id))).title, 'Test');
+```
+
+- **Unary calls** go through the app's handler as `POST /rpc`: middleware, context factory, guards, validation, `mapError` and encoding all run, and errors reach `onError`. The client gets the same `RpcException`s as over HTTP.
+- **Stream calls** run the procedure with the context a WebSocket connection gets: the app's bindings, its error mapper and its context factory.
+- **Values cross JSON** in both directions, so a result that would not survive the wire fails here too.
+- `headers`, `bearerTokenProvider` and per-call `RpcCallOptions` work as on `HttpRpcTransport`.
+
+It skips what only a socket does: request IDs, CORS, rate limiting, compression, body size limits and `onComplete`. Cover those, and REST and SSE framing, with the HTTP integration tests below.
+
 ## HTTP integration tests
 
 Start a fresh generated app on port `0` to let the OS choose a free port. Use `server.port` for requests and always await `server.close()` in teardown.
