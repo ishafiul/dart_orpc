@@ -1,3 +1,14 @@
+## 0.1.0-dev.18
+
+> Note: This release has breaking changes.
+
+ - **PERF**: Faster dart_orpc on rust_http, and compare dart_orpc against its release (#139).
+ - **FIX**(rust_http): Cancel a waiting request when its client disconnects (#141).
+ - **FEAT**(rust_http): Serve HTTP/2 with h2 driven by the event loop (#150).
+ - **FEAT**(rust_http): Serve HTTPS with rustls (#149).
+ - **FEAT**(core): Map domain exceptions to RpcException for every transport (#143).
+ - **BREAKING** **FEAT**(core): Let guards and middleware bind typed context values, and make basic_app's permission guard fail closed (#140).
+
 ## 0.1.0-dev.17
 
  - Update a dependency to the latest release.

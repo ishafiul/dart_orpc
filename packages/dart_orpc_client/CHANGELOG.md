@@ -1,3 +1,9 @@
+## 0.1.0-dev.11
+
+ - **FEAT**(client): Add an opt-in retry interceptor for refused calls (#147).
+ - **FEAT**(client): Classify client failures with RpcClientException.kind (#145).
+ - **FEAT**(client): Add per-call timeouts and cancellation to RpcCallOptions (#144).
+
 ## 0.1.0-dev.10
 
  - Update a dependency to the latest release.

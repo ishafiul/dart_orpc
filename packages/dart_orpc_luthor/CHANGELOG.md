@@ -1,3 +1,7 @@
+## 0.1.0-dev.11
+
+ - **PERF**: Faster dart_orpc on rust_http, and compare dart_orpc against its release (#139).
+
 ## 0.1.0-dev.10
 
  - Update a dependency to the latest release.

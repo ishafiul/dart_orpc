@@ -3,6 +3,81 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-09
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - [`dart_orpc_core` - `v0.1.0-dev.11`](#dart_orpc_core---v010-dev11)
+ - [`dart_orpc_http` - `v0.1.0-dev.18`](#dart_orpc_http---v010-dev18)
+
+Packages with other changes:
+
+ - [`dart_orpc` - `v0.1.0-dev.18`](#dart_orpc---v010-dev18)
+ - [`dart_orpc_client` - `v0.1.0-dev.11`](#dart_orpc_client---v010-dev11)
+ - [`dart_orpc_luthor` - `v0.1.0-dev.11`](#dart_orpc_luthor---v010-dev11)
+ - [`dart_orpc_websocket` - `v0.1.0-dev.18`](#dart_orpc_websocket---v010-dev18)
+ - [`rust_http` - `v0.1.0-dev.10`](#rust_http---v010-dev10)
+ - [`dart_orpc_generator` - `v0.1.0-dev.15`](#dart_orpc_generator---v010-dev15)
+ - [`dart_orpc_openapi` - `v0.1.0-dev.12`](#dart_orpc_openapi---v010-dev12)
+ - [`dart_orpc_logger` - `v0.1.0-dev.8`](#dart_orpc_logger---v010-dev8)
+
+Packages with dependency updates only:
+
+> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
+
+ - `dart_orpc_generator` - `v0.1.0-dev.15`
+ - `dart_orpc_openapi` - `v0.1.0-dev.12`
+ - `dart_orpc_logger` - `v0.1.0-dev.8`
+
+---
+
+#### `dart_orpc_core` - `v0.1.0-dev.11`
+
+ - **FEAT**(core): Map domain exceptions to RpcException for every transport (#143).
+ - **BREAKING** **FEAT**(core): Let guards and middleware bind typed context values, and make basic_app's permission guard fail closed (#140).
+
+#### `dart_orpc_http` - `v0.1.0-dev.18`
+
+ - **PERF**: Faster dart_orpc on rust_http, and compare dart_orpc against its release (#139).
+ - **FIX**(rust_http): Cancel a waiting request when its client disconnects (#141).
+ - **FEAT**(rust_http): Serve HTTP/2 with h2 driven by the event loop (#150).
+ - **FEAT**(rust_http): Serve HTTPS with rustls (#149).
+ - **FEAT**(core): Map domain exceptions to RpcException for every transport (#143).
+ - **BREAKING** **FEAT**(core): Let guards and middleware bind typed context values, and make basic_app's permission guard fail closed (#140).
+
+#### `dart_orpc` - `v0.1.0-dev.18`
+
+ - **FEAT**(dart_orpc): Add an in-memory client transport for application tests (#148).
+
+#### `dart_orpc_client` - `v0.1.0-dev.11`
+
+ - **FEAT**(client): Add an opt-in retry interceptor for refused calls (#147).
+ - **FEAT**(client): Classify client failures with RpcClientException.kind (#145).
+ - **FEAT**(client): Add per-call timeouts and cancellation to RpcCallOptions (#144).
+
+#### `dart_orpc_luthor` - `v0.1.0-dev.11`
+
+ - **PERF**: Faster dart_orpc on rust_http, and compare dart_orpc against its release (#139).
+
+#### `dart_orpc_websocket` - `v0.1.0-dev.18`
+
+ - **FEAT**(core): Map domain exceptions to RpcException for every transport (#143).
+ - **FEAT**(client): Classify client failures with RpcClientException.kind (#145).
+
+#### `rust_http` - `v0.1.0-dev.10`
+
+ - **PERF**: Faster dart_orpc on rust_http, and compare dart_orpc against its release (#139).
+ - **FIX**(rust_http): Cancel a waiting request when its client disconnects (#141).
+ - **FEAT**(rust_http): Use the prebuilt native libraries from rust_http-native-a88cf89b613ce91f.
+ - **FEAT**(rust_http): Serve HTTP/2 with h2 driven by the event loop (#150).
+ - **FEAT**(rust_http): Serve HTTPS with rustls (#149).
+ - **DOCS**(rust_http): Describe HTTPS and HTTP/2 in the README.
+
+
 ## 2026-12-03
 
 ### Changes

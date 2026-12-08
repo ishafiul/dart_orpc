@@ -1,3 +1,8 @@
+## 0.1.0-dev.18
+
+ - **FEAT**(core): Map domain exceptions to RpcException for every transport (#143).
+ - **FEAT**(client): Classify client failures with RpcClientException.kind (#145).
+
 ## 0.1.0-dev.17
 
  - Update a dependency to the latest release.

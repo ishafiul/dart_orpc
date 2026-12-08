@@ -1,3 +1,12 @@
+## 0.1.0-dev.10
+
+ - **PERF**: Faster dart_orpc on rust_http, and compare dart_orpc against its release (#139).
+ - **FIX**(rust_http): Cancel a waiting request when its client disconnects (#141).
+ - **FEAT**(rust_http): Use the prebuilt native libraries from rust_http-native-a88cf89b613ce91f.
+ - **FEAT**(rust_http): Serve HTTP/2 with h2 driven by the event loop (#150).
+ - **FEAT**(rust_http): Serve HTTPS with rustls (#149).
+ - **DOCS**(rust_http): Describe HTTPS and HTTP/2 in the README.
+
 ## 0.1.0-dev.9
 
  - **PERF**(rust_http): Faster browser requests: cookies, header name ids, fewer objects (#137).

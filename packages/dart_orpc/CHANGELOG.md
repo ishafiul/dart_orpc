@@ -1,3 +1,7 @@
+## 0.1.0-dev.18
+
+ - **FEAT**(dart_orpc): Add an in-memory client transport for application tests (#148).
+
 ## 0.1.0-dev.17
 
  - Update a dependency to the latest release.

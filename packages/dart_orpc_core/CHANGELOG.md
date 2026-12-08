@@ -1,3 +1,10 @@
+## 0.1.0-dev.11
+
+> Note: This release has breaking changes.
+
+ - **FEAT**(core): Map domain exceptions to RpcException for every transport (#143).
+ - **BREAKING** **FEAT**(core): Let guards and middleware bind typed context values, and make basic_app's permission guard fail closed (#140).
+
 ## 0.1.0-dev.10
 
 > Note: This release has breaking changes.
