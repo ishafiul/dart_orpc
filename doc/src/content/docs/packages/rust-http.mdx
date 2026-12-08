@@ -54,7 +54,22 @@ final server = await RustHttpServer.bindSecure(
 );
 ```
 
-Requests, responses and WebSocket upgrades are the same as with `bind`. The server offers `http/1.1` through ALPN. Unusable PEM throws a `TlsException`. The crypto backend is `ring`; it has no post-quantum key exchange yet.
+Requests, responses and WebSocket upgrades are the same as with `bind`. Unusable PEM throws a `TlsException`. The crypto backend is `ring`; it has no post-quantum key exchange yet.
+
+## HTTP/2
+
+Both `bind` and `bindSecure` serve HTTP/2 next to HTTP/1.1, with nothing to turn on:
+
+- Over TLS, clients that offer `h2` through ALPN (browsers, curl, HTTP/2 libraries) get HTTP/2; the others get HTTP/1.1.
+- Over plain TCP, a client that starts with the HTTP/2 preface gets HTTP/2 (prior knowledge, "h2c"), as proxies and load balancers that speak HTTP/2 to their backends do. HTTP/1.1's `Upgrade: h2c` is not supported.
+
+Handlers see the same `HttpRequest` and `HttpResponse` either way: each HTTP/2 stream is one request, `:authority` becomes the `Host` header, and split cookies are joined. A client that resets a stream ends the request like a disconnect does (`response.done` fails). A connection accepts up to 128 concurrent streams.
+
+HTTP/2 serves through the `h2` crate, driven by the same event loop. Current limits:
+
+- WebSocket upgrades stay on HTTP/1.1 (browsers open a separate HTTP/1.1 connection for them).
+- A request body is read whole, up to the body limit, before the handler gets the request; `streamRequestBodies` applies to HTTP/1.1 only.
+- Answers that Dart asks Rust to gzip are compressed on the event loop's thread, not the helper thread HTTP/1.1 uses.
 
 ## Behavior notes
 
