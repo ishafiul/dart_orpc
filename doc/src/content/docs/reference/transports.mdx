@@ -72,6 +72,6 @@ Create with asynchronous static `connect(Uri, {maxFrameBytes: 1048576, headers: 
 
 ## Failure types and ownership
 
-`RpcException` represents known server API errors. `RpcClientException` represents encoding, connection, unexpected response, and protocol failures. Unknown server error codes are not accepted as arbitrary new enum values. `RpcClientConfigurationException` identifies missing/incompatible transport capabilities.
+`RpcException` represents known server API errors. `RpcClientException` represents client-side failures, classified by `kind` (`RpcClientErrorKind`): `connection` (could not send, or the connection failed), `closed` (the app closed the transport), `encoding` (the request is not JSON), `invalidResponse` (not a valid RPC response, with the HTTP `statusCode`; also an unknown error code or a WebSocket protocol violation), `decoding` (the result does not match the expected type), `configuration`, and `unknown` for exceptions made without a kind. `cause` holds the underlying error when there is one. Unknown server error codes are not accepted as arbitrary new enum values. `RpcClientConfigurationException` identifies missing/incompatible transport capabilities.
 
 Generated clients do not own transports. Close HTTP clients/sockets and cancel subscriptions from the app/session that created them.
