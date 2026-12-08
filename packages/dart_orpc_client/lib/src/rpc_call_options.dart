@@ -84,6 +84,10 @@ final class RpcCallLimits {
   /// Completes, with why, when the call must stop.
   Future<RpcException> get stopped => _stopped.future;
 
+  /// Cancelled when the call must stop, for code that takes a signal.
+  RpcCancellationSignal get signal => _source.signal;
+  final RpcCancellationSource _source = RpcCancellationSource();
+
   /// Why the call was stopped, or null while it may go on.
   RpcException? get reason => _reason;
   RpcException? _reason;
@@ -92,6 +96,7 @@ final class RpcCallLimits {
     if (_stopped.isCompleted) return;
     _reason = reason;
     _stopped.complete(reason);
+    _source.cancel();
     release();
   }
 

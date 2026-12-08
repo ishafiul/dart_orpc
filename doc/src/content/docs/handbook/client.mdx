@@ -154,6 +154,19 @@ try {
 
 Do not blindly retry a failed mutation: the server may have committed it before the response was lost. Use bounded retries with an application idempotency policy where duplicate effects matter.
 
+`RpcRetryInterceptor` is an opt-in retry for `HttpRpcTransport`. By default it retries only answers that say the call did not run: HTTP 503 (`UNAVAILABLE`, such as a concurrency limit or a shutdown) and 429 (`RESOURCE_EXHAUSTED`, a rate limit), with exponential backoff and at least the server's `Retry-After`. That is safe for writes too:
+
+```dart
+final transport = HttpRpcTransport(
+  baseUrl: 'https://api.example.com',
+  interceptors: [
+    RpcRetryInterceptor(policy: const RetryPolicy(maxAttempts: 4)),
+  ],
+);
+```
+
+Retrying failed connections is your decision, because the call may have run. Pass a `retryIf` that allows it only for idempotent methods; `RpcRetryInterceptor.retryRefused` is the default to extend. A call stopped by its own `timeout` or `cancellation` is never retried, and waits between attempts end when it is cancelled. In tests, pass `delay: RecordingDelay()` to skip the waits.
+
 ## Use the client from another app
 
 A native Dart/Flutter app can depend on the package exporting the generated API and use the same typed calls. The current generator emits server helpers and clients together; it does not automatically create a separate browser-safe SDK. The facade and bundled WebSocket implementation use dart:io. Verify the actual consumer platform and packaging.
