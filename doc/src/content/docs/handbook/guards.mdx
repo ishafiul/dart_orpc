@@ -143,6 +143,26 @@ Authentication identifies the caller; authorization decides whether that identit
 
 For declarative permissions, RpcMetadata can attach application annotation values to procedure metadata; a guard must actually enforce them. See [Auth and Metadata](/dart-orpc/guides/auth-and-guards).
 
+## Pass the caller to the handler
+
+A guard that identifies the caller can hand it on with `context.bind`. Guards after it and the handler read it as a typed binding:
+
+```dart
+const callerKey = RpcContextKey<String>('app.caller');
+
+// In ApiTokenGuard.canActivate, after the token checks pass:
+context.bind(callerKey, 'internal-service');
+
+// In a guard declared after ApiTokenGuard:
+final caller = context.rpcContext.binding(callerKey);
+if (caller == null) throw RpcException.unauthorized('Caller is unknown.');
+
+// In the handler:
+final caller = context.requireBinding(callerKey);
+```
+
+Values bound in one call do not leak into other calls. A guard that relies on a binding should fail closed when it is missing.
+
 ## Guard versus middleware
 
 Middleware controls HTTP delivery. Guards protect resolved procedures through shared RPC/REST/WebSocket procedure machinery. WebSocket authorize handles connection admission; per-procedure guards remain necessary for individual access rules. Do not assume an HTTP middleware protects later calls over an upgraded connection.

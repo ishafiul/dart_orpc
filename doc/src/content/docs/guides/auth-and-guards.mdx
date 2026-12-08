@@ -51,9 +51,30 @@ Controller and method guard declarations compose in the generated contract. Keep
 
 ## Identity and request state
 
-`RpcContext` is immutable and has no built-in identity property or mutation API. Resolve request identity in an app context factory or inject an app-owned authentication service that guards/controllers can use. Share identity via typed bindings when appropriate. For HTTP-specific context factories, account separately for WebSocket upgrade authorization and connection context.
+`RpcContext` is immutable and has no built-in identity property. Share the caller through a typed binding, set where the caller is established:
 
-For actual JWT verification, validate signature, algorithm, expiry, issuer, audience, and application claims as required by your identity system. The repository's `BasicAppJwtAuthGuard` is an application example; review its policy before reusing it.
+- **In a guard.** `context.bind(key, value)` attaches a value for the guards after it and for the handler. The guard that verifies the token binds the user; later guards and the handler read it with `context.rpcContext.binding(key)` and `context.binding(key)`.
+- **In HTTP middleware.** `request.copyWith(bindings: request.bindings.withValue(key, value))` attaches it before routing, for REST and `POST /rpc` calls. It does not reach calls over an upgraded WebSocket connection; bind in a guard to cover every transport.
+- **In a context factory.** Its own bindings take precedence over the app's and the middleware's.
+
+```dart
+const userKey = RpcContextKey<AuthUser>('app.user');
+
+final class JwtGuard implements RpcGuard {
+  @override
+  void canActivate(RpcGuardContext context) {
+    final user = verifyToken(context.rpcContext.headerValue('authorization'));
+    context.bind(userKey, user);
+  }
+}
+
+@RpcMethod(name: 'me', path: RestMapping.get('/account/me'))
+AccountDto me(RpcContext context) => toDto(context.requireBinding(userKey));
+```
+
+A guard that depends on identity should read the binding and fail closed when it is missing, rather than allow the call. For HTTP-specific context factories, account separately for WebSocket upgrade authorization and connection context.
+
+For actual JWT verification, validate signature, algorithm, expiry, issuer, audience, and application claims as required by your identity system. The repository's `BasicAppJwtAuthGuard` is an application example: it binds an `AuthUser` from the token's claims, and `TodoPermissionGuard` checks its permissions. Review its policy before reusing it.
 
 ## WebSocket authorization
 
