@@ -41,6 +41,7 @@ use rustls::ServerConfig;
 
 use crate::compress::{CompressJob, Compressor};
 use crate::connection::{Connection, Due, NeedsRoom, ParseContext, StreamTail};
+use crate::h2::{H2_ID, Http2, Preface, Turn};
 use crate::http::parse_length;
 use crate::http::render::{
     AnswerFraming, BodyLength, DateLine, LAST_CHUNK, render_answer, render_head, render_part,
@@ -62,6 +63,8 @@ use crate::websocket::{ABNORMAL_CLOSURE, SocketIo, WebSocketState, close_frame, 
 const LISTENER: Token = Token(0);
 /// Poll token of the waker.
 const WAKER: Token = Token(usize::MAX);
+/// First poll token of the HTTP/2 connections.
+const H2_TOKEN: usize = 1 << 30;
 
 /// All socket state of one server. Only the owner of its mutex touches it.
 pub struct EventLoop {
@@ -101,6 +104,8 @@ pub struct EventLoop {
     waker: Arc<Waker>,
     /// TLS for accepted connections, when the server has it.
     tls: Option<Arc<ServerConfig>>,
+    /// The connections that switched to HTTP/2.
+    http2: Http2,
     compressor: Compressor,
     /// The read buffer lent to each connection in turn.
     scratch: Vec<u8>,
@@ -152,6 +157,7 @@ impl EventLoop {
             drained_reported: false,
             stopped: false,
             tls: None,
+            http2: Http2::default(),
             compressor: Compressor::new(waker.clone()),
             waker,
             scratch: Vec::new(),
@@ -254,12 +260,17 @@ impl EventLoop {
             // A finished gzip job wakes the poller, and on Windows the idle
             // helper consumes that wake-up: the job itself must count.
             || self.compressor.has_done()
+            || self.http2.has_work()
     }
 
     /// The time of the next timer, if any.
     #[must_use]
     pub fn next_timer(&self) -> Option<Instant> {
         let timer = self.timers.peek().map(|entry| entry.0.0);
+        let timer = match (timer, self.http2.next_deadline(self.limits.idle_timeout)) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
         match (timer, self.accept_retry_at) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
@@ -271,6 +282,7 @@ impl EventLoop {
     pub fn start_drain(&mut self) {
         self.draining = true;
         self.close_listener();
+        self.http2.start_drain();
         let all: Vec<usize> = self.connections.iter().map(|(index, _)| index).collect();
         for index in all {
             let connection = &mut self.connections[index];
@@ -292,6 +304,7 @@ impl EventLoop {
         if self.draining
             && !self.drained_reported
             && self.outbox.is_empty()
+            && self.http2.is_empty()
             && self
                 .connections
                 .iter()
@@ -308,6 +321,7 @@ impl EventLoop {
         self.stopped = true;
         self.close_listener();
         self.connections.clear();
+        self.http2.stop();
         self.compressor.stop();
     }
 
@@ -324,6 +338,7 @@ impl EventLoop {
             match event.token() {
                 LISTENER => self.accept_pending = true,
                 WAKER => {}
+                Token(token) if token >= H2_TOKEN => self.http2.mark(token - H2_TOKEN),
                 Token(token) => {
                     let index = token - 1;
                     let Some(connection) = self.connections.get(index) else {
@@ -454,6 +469,9 @@ impl EventLoop {
 
     fn run_timers(&mut self) {
         let now = self.now;
+        if !self.http2.is_empty() {
+            self.http2.expire(now, self.limits.idle_timeout);
+        }
         if self.accept_retry_at.is_some_and(|at| at <= now) {
             self.accept_retry_at = None;
             self.accept_pending = true;
@@ -507,7 +525,7 @@ impl EventLoop {
                 return;
             }
             if self.limits.max_connections > 0
-                && self.connections.len() >= self.limits.max_connections
+                && self.connections.len() + self.http2.len() >= self.limits.max_connections
             {
                 self.accept_retry_at = Some(self.now + ACCEPT_RETRY);
                 return;
@@ -609,6 +627,10 @@ impl EventLoop {
                 self.kill(index);
                 continue;
             }
+            if self.starts_http2(index, borrowed) {
+                continue;
+            }
+            let connection = &mut self.connections[index];
             let parsed = connection.parse(&mut ParseContext {
                 index,
                 out: inbox,
@@ -643,6 +665,7 @@ impl EventLoop {
             self.service(index);
         }
         self.kill_dead();
+        self.drive_http2();
         let moved = self.outbox.drain_into(&mut inbox[used..]);
         if moved == 0
             && used == 0
@@ -651,6 +674,68 @@ impl EventLoop {
             return Err(NeedsRoom(size));
         }
         Ok(used + moved)
+    }
+
+    /// After a read: moves connection `index` to HTTP/2 when it starts it,
+    /// or waits for the rest of the preface. Returns whether the
+    /// connection is done for this turn.
+    fn starts_http2(&mut self, index: usize, borrowed: bool) -> bool {
+        let connection = &mut self.connections[index];
+        match connection.http2_start() {
+            Preface::Yes => {
+                connection.return_scratch(&mut self.scratch, borrowed);
+                self.ready.pop_front();
+                self.switch_to_http2(index);
+                true
+            }
+            Preface::Partial => {
+                // The rest of the preface comes with the next read.
+                connection.return_scratch(&mut self.scratch, borrowed);
+                connection.queued = false;
+                self.ready.pop_front();
+                true
+            }
+            Preface::No => false,
+        }
+    }
+
+    /// Polls the HTTP/2 connections that have work.
+    fn drive_http2(&mut self) {
+        if self.http2.is_empty() {
+            return;
+        }
+        let mut turn = Turn {
+            outbox: &mut self.outbox,
+            limits: &self.limits,
+            date_line: self.date.bytes(),
+            now: self.now,
+            draining: self.draining,
+        };
+        self.http2.drive(&mut turn);
+    }
+
+    /// Moves connection `index` to HTTP/2: TLS negotiated `h2`, or the
+    /// client sent the HTTP/2 preface. What it read so far goes first.
+    fn switch_to_http2(&mut self, index: usize) {
+        let Some(mut connection) = self.connections.try_remove(index) else {
+            return;
+        };
+        let token = Token(H2_TOKEN + self.http2.next_index());
+        if self
+            .poll
+            .registry()
+            .reregister(
+                &mut connection.link.socket,
+                token,
+                Interest::READABLE | Interest::WRITABLE,
+            )
+            .is_err()
+        {
+            return;
+        }
+        let early = connection.read_buf[connection.read_pos..connection.read_len].to_vec();
+        self.http2
+            .add(connection.link, early, connection.peer, self.now);
     }
 
     /// Drops what a closing client still sends.
@@ -979,6 +1064,17 @@ impl EventLoop {
 
     /// An answer for a request: whole, a WebSocket accept or streamed.
     fn answer(&mut self, record: &ResponseRecord<'_>) {
+        if record.id & H2_ID != 0 {
+            let mut turn = Turn {
+                outbox: &mut self.outbox,
+                limits: &self.limits,
+                date_line: self.date.bytes(),
+                now: self.now,
+                draining: self.draining,
+            };
+            self.http2.answer(record, &mut turn);
+            return;
+        }
         let Some((index, position)) = self.slot_of(record.id) else {
             // The client is gone, or a second answer: tell Dart to stop.
             match record.kind {
@@ -1156,6 +1252,9 @@ impl EventLoop {
     /// A part, or the end, of the streamed body `stream`.
     fn stream_part(&mut self, stream: u64, data: &[u8], end: bool, ok: bool) {
         let Some(&(index, sequence)) = self.streams.get(&stream) else {
+            if !self.http2.is_empty() {
+                self.http2.stream_part(stream, data, end, ok);
+            }
             return;
         };
         let Some(connection) = self.connections.get_mut(index) else {

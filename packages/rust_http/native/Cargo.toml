@@ -20,6 +20,9 @@ tungstenite = { version = "0.30.0", default-features = false, features = ["hands
 httparse = "1.10.1"
 httpdate = "1.0.3"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+h2 = "0.4"
+http = "1"
+tokio = { version = "1", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.191"
@@ -47,3 +50,5 @@ strip = true
 
 [dev-dependencies]
 rcgen = "0.13"
+tokio = { version = "1", features = ["rt", "net", "io-util", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }

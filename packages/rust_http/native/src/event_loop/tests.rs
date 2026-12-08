@@ -162,6 +162,8 @@ fn app(r: &Rec, out: &mut Vec<u8>) {
                 respond_with(out, r.id, 0, 7, b"", b"cde");
                 respond_with(out, r.id, 0, 8, b"", b"");
             }
+            // Never answered: the client gives up.
+            "/never" => {}
             "/zip" => respond_with(
                 out,
                 r.id,
@@ -1593,4 +1595,255 @@ fn websocket_messages_both_ways_over_tls() {
     ws.send(tungstenite::Message::text("over tls")).unwrap();
 
     assert_eq!(ws.read().unwrap(), tungstenite::Message::text("over tls"));
+}
+
+// ---- HTTP/2 -----------------------------------------------------------------
+
+/// Runs `future` on a current-thread tokio runtime (tests only).
+fn block_on<F: std::future::Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(future)
+}
+
+/// An h2 client over `io`; its connection runs on the test's runtime.
+async fn h2_client<T>(io: T) -> ::h2::client::SendRequest<bytes::Bytes>
+where
+    T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
+    let (client, connection) = ::h2::client::handshake(io).await.unwrap();
+    tokio::spawn(async move {
+        let _ = connection.await;
+    });
+    client
+}
+
+/// Sends one request and reads the whole answer: status, headers, body.
+async fn h2_send(
+    client: &mut ::h2::client::SendRequest<bytes::Bytes>,
+    method: &str,
+    path: &str,
+    body: &[u8],
+) -> (u16, http::HeaderMap, Vec<u8>) {
+    let request = http::Request::builder()
+        .method(method)
+        .uri(format!("http://localhost{path}"))
+        .body(())
+        .unwrap();
+    let mut ready = client.clone().ready().await.unwrap();
+    let (answer, mut send) = ready.send_request(request, body.is_empty()).unwrap();
+    if !body.is_empty() {
+        let mut left = bytes::Bytes::copy_from_slice(body);
+        while !left.is_empty() {
+            send.reserve_capacity(left.len());
+            let room = std::future::poll_fn(|cx| send.poll_capacity(cx))
+                .await
+                .unwrap()
+                .unwrap();
+            let chunk = left.split_to(room.min(left.len()));
+            send.send_data(chunk, left.is_empty()).unwrap();
+        }
+    }
+    let answer = answer.await.unwrap();
+    let status = answer.status().as_u16();
+    let headers = answer.headers().clone();
+    let mut stream = answer.into_body();
+    let mut body = Vec::new();
+    while let Some(chunk) = stream.data().await {
+        let chunk = chunk.unwrap();
+        let _ = stream.flow_control().release_capacity(chunk.len());
+        body.extend_from_slice(&chunk);
+    }
+    (status, headers, body)
+}
+
+#[test]
+fn prior_knowledge_h2c_serves_concurrent_requests_on_one_connection() {
+    let (port, _) = serve(tls_limits());
+    block_on(async move {
+        let socket = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let client = h2_client(socket).await;
+
+        let answers = futures_join3(
+            h2_send(&mut client.clone(), "GET", "/one", b""),
+            h2_send(&mut client.clone(), "GET", "/two", b""),
+            h2_send(&mut client.clone(), "GET", "/three", b""),
+        )
+        .await;
+
+        for ((status, headers, body), path) in answers.into_iter().zip(["/one", "/two", "/three"]) {
+            assert_eq!(status, 200);
+            assert_eq!(body, path.as_bytes());
+            assert_eq!(headers["content-length"], path.len().to_string().as_str());
+            assert!(headers.contains_key("date"));
+        }
+    });
+}
+
+/// Awaits three futures together on one task.
+async fn futures_join3<A, B, C>(a: A, b: B, c: C) -> Vec<A::Output>
+where
+    A: std::future::Future,
+    B: std::future::Future<Output = A::Output>,
+    C: std::future::Future<Output = A::Output>,
+{
+    let (mut a, mut b, mut c) = (Box::pin(a), Box::pin(b), Box::pin(c));
+    let mut out: [Option<A::Output>; 3] = [None, None, None];
+    std::future::poll_fn(|cx| {
+        use std::task::Poll;
+        if out[0].is_none()
+            && let Poll::Ready(v) = a.as_mut().poll(cx)
+        {
+            out[0] = Some(v);
+        }
+        if out[1].is_none()
+            && let Poll::Ready(v) = b.as_mut().poll(cx)
+        {
+            out[1] = Some(v);
+        }
+        if out[2].is_none()
+            && let Poll::Ready(v) = c.as_mut().poll(cx)
+        {
+            out[2] = Some(v);
+        }
+        if out.iter().all(Option::is_some) {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    })
+    .await;
+    out.into_iter().map(Option::unwrap).collect()
+}
+
+#[test]
+fn h2_is_chosen_over_tls_through_alpn() {
+    let (port, _, der) = serve_tls(tls_limits());
+    block_on(async move {
+        let mut roots = rustls::RootCertStore::empty();
+        roots
+            .add(rustls::pki_types::CertificateDer::from(der))
+            .unwrap();
+        #[allow(deprecated)]
+        let provider = rustls::crypto::ring::default_provider();
+        let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+        let socket = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
+        let tls = tokio_rustls::TlsConnector::from(Arc::new(config))
+            .connect(name, socket)
+            .await
+            .unwrap();
+        assert_eq!(tls.get_ref().1.alpn_protocol(), Some(&b"h2"[..]));
+        let mut client = h2_client(tls).await;
+
+        let (status, _, body) = h2_send(&mut client, "GET", "/secure", b"").await;
+
+        assert_eq!(status, 200);
+        assert_eq!(body, b"/secure");
+    });
+}
+
+#[test]
+fn h2_uploads_and_answers_big_bodies_through_flow_control() {
+    let (port, _) = serve(tls_limits());
+    let body: Vec<u8> = (0..300_000u32).map(|i| (i % 251) as u8).collect();
+    block_on(async move {
+        let socket = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let mut client = h2_client(socket).await;
+
+        let (status, _, answer) = h2_send(&mut client, "POST", "/echo", &body).await;
+
+        assert_eq!(status, 200);
+        assert_eq!(answer, [&b"/echo"[..], &body].concat());
+    });
+}
+
+#[test]
+fn h2_streamed_answers_arrive_and_report_progress() {
+    let (port, log) = serve(tls_limits());
+    block_on(async move {
+        let socket = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let mut client = h2_client(socket).await;
+
+        let (status, headers, body) = h2_send(&mut client, "GET", "/stream", b"").await;
+
+        assert_eq!(status, 200);
+        assert_eq!(body, b"abcde");
+        assert!(!headers.contains_key("content-length"));
+    });
+    wait_for(&log, |r| r.kind() == STREAM_SENT);
+}
+
+#[test]
+fn an_h2_client_that_cancels_a_waiting_request_is_reported() {
+    let (port, log) = serve(tls_limits());
+    block_on(async move {
+        let socket = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let client = h2_client(socket).await;
+        let request = http::Request::builder()
+            .uri("http://localhost/never")
+            .body(())
+            .unwrap();
+        let mut ready = client.ready().await.unwrap();
+        let (answer, mut send) = ready.send_request(request, true).unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+        send.send_reset(::h2::Reason::CANCEL);
+        drop(answer);
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    });
+    wait_for(&log, |r| r.kind() == REQUEST_GONE);
+}
+
+#[test]
+fn an_h2_body_over_the_limit_gets_413() {
+    let (port, _) = serve(limits());
+    block_on(async move {
+        let socket = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let mut client = h2_client(socket).await;
+
+        let (status, _, _) = h2_send(&mut client, "POST", "/big", &[b'x'; 100]).await;
+
+        assert_eq!(status, 413);
+    });
+}
+
+#[test]
+fn h2_answers_dart_asked_to_gzip_are_gzipped() {
+    let (port, _) = serve(tls_limits());
+    block_on(async move {
+        let socket = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let mut client = h2_client(socket).await;
+
+        let (status, headers, body) = h2_send(&mut client, "GET", "/zip", b"").await;
+
+        assert_eq!(status, 200);
+        assert_eq!(headers["content-encoding"], "gzip");
+        let mut plain = String::new();
+        flate2::read::GzDecoder::new(&body[..])
+            .read_to_string(&mut plain)
+            .unwrap();
+        assert_eq!(plain, "hello ".repeat(100));
+    });
 }
