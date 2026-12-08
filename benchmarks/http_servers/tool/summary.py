@@ -1,7 +1,7 @@
 """Markdown tables from runs.tsv, one per workload: per server, the mean
 req/s over the rounds, the lowest and highest round, and the mean p50 and
-p99. Under each, rust_http built from the checkout against the newest
-release (rust_http_pub), when both ran."""
+p99. Under each, rust_http and dart_orpc built from the checkout against
+their newest releases (rust_http_pub, dart_orpc_pub), when both ran."""
 import csv
 import statistics
 import sys
@@ -29,13 +29,17 @@ for workload, by_server in by_workload.items():
             f"| {mean(rows, 'p50_ms'):.2f} ms | {mean(rows, 'p99_ms'):.2f} ms "
             f"| {sum(int(r['bad']) for r in rows)} |"
         )
-    local, published = by_server.get("rust_http"), by_server.get("rust_http_pub")
-    if local and published:
-        change = mean(local, "rps") / mean(published, "rps") - 1
-        p99 = mean(local, "p99_ms") - mean(published, "p99_ms")
+    lines = []
+    for name in ("rust_http", "dart_orpc"):
+        local, published = by_server.get(name), by_server.get(f"{name}_pub")
+        if local and published:
+            change = mean(local, "rps") / mean(published, "rps") - 1
+            p99 = mean(local, "p99_ms") - mean(published, "p99_ms")
+            lines.append(
+                f"- {name} from this checkout against the release: "
+                f"**{change:+.1%}** req/s, p99 {p99:+.2f} ms."
+            )
+    if lines:
         print()
-        print(
-            f"rust_http from this checkout against the release: "
-            f"**{change:+.1%}** req/s, p99 {p99:+.2f} ms."
-        )
+        print("\n".join(lines))
     print()
