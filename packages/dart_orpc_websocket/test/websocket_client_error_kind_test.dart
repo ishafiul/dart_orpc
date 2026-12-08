@@ -47,4 +47,27 @@ void main() {
       );
     },
   );
+
+  test('Given an open transport When the request is not JSON Then the kind is encoding', () async {
+    final procedures = RpcProcedureRegistry(const []);
+    final server = await RpcHttpApp(
+      procedures: procedures,
+      upgradeHandlers: [RpcWebSocketUpgradeHandler(procedures: procedures)],
+    ).listen(0, hostname: InternetAddress.loopbackIPv4.address);
+    addTearDown(() => server.close(force: true));
+    final transport = await WebSocketRpcTransport.connect(
+      Uri.parse('ws://127.0.0.1:${server.port}/rpc/ws'),
+    );
+    addTearDown(transport.close);
+    final notJson = RpcRequest(method: 'todo.add', input: Object());
+
+    await expectLater(
+      transport.send(notJson),
+      _clientError(RpcClientErrorKind.encoding),
+    );
+    await expectLater(
+      transport.subscribe(notJson).toList(),
+      _clientError(RpcClientErrorKind.encoding),
+    );
+  });
 }
