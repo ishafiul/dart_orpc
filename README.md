@@ -29,19 +29,24 @@ Docs describe the current source checkout. HTTP RPC uses `{method, input}` and `
 
 ## What this repo contains
 
-Melos workspace packages include:
+A Dart pub workspace (members listed in the root `pubspec.yaml`), with Melos for the scripts below:
 
 - `packages/dart_orpc` — public runtime facade
 - `packages/dart_orpc_annotations` — `@Module`, `@Controller`, `@RpcMethod`, `@RpcInput`, REST `RestMapping`, etc.
 - `packages/dart_orpc_core` — envelopes, errors, registries
 - `packages/dart_orpc_http` — `POST /rpc`, REST/SSE dispatch, streaming bodies, lifecycle, static files, health/metrics hooks
+- `packages/rust_http` — the native HTTP/1.1 server under `dart_orpc_http`, with the `dart:io` `HttpServer` API
 - `packages/dart_orpc_websocket` — `dart-orpc.v1` protocol, server upgrade handler, and VM client transport
 - `packages/dart_orpc_openapi` — OpenAPI document + Scalar HTML helper
 - `packages/dart_orpc_client` — unary/streaming transport capabilities and `HttpRpcTransport`
+- `packages/dart_orpc_luthor` — Luthor validation bridge for DTOs
+- `packages/dart_orpc_logger` — structured logs and traces, with console and OpenTelemetry export
 - `packages/dart_orpc_generator` — `build_runner` / `source_gen` codegen
 - `packages/dart_orpc_cli` — `serve` and `watch` for apps
+- `packages/dart_orpc_lints` — architecture and contract lint rules for dart_orpc apps
+- `packages/strict_dart_lints` — strict analyzer presets and rules that `dart_orpc_lints` builds on
 - `apps/basic_app` — todo + analysis example server (acceptance target)
-- `apps/client_app` — tiny CLI that calls the generated `AppClient` against a running server
+- `apps/client_app` — tiny CLI that calls the generated client against a running server
 
 ## Quick taste: controller + REST + RPC
 
@@ -273,13 +278,16 @@ The current sample server leaves docs Basic Auth wiring commented out. Enable `R
 
 ```sh
 dart pub get
+dart run melos run generate
 dart run melos run analyze
-dart run melos test
+dart run melos run test
 dart run melos run format
 dart run melos run dev:basic-app
 dart run melos run serve:basic-app
 dart run melos run run:client-app
 ```
+
+Use `melos run test`, not the built-in `melos test`: the script runs one package at a time, because packages share the workspace's native-asset build output. CI runs `generate`, `analyze`, `test:uncovered`, `test:generator:coverage` and `test:runtime:coverage`.
 
 CLI:
 

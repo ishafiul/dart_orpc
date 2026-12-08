@@ -10,8 +10,6 @@ Do not add release, package publication, or pub.dev tasks to this tracker.
 No ready items.
 ## Backlog
 
-- [ ] **DOC-001 · P2 · Documentation:** Reconcile the documented workspace tooling
-  with the repository configuration.
 - [ ] **OBS-001 · P1 · Feature:** Add structured logging and trace propagation
   (OpenTelemetry). Route metrics already exist via `RpcHttpMetricsOptions` and
   `onComplete`.
@@ -84,6 +82,9 @@ No blocked items.
 
 ## Done
 
+- [x] **DOC-001 · P2 · Documentation:** The README lists every workspace member
+  and uses the repository's `melos run test` script, which runs one package at
+  a time, instead of the built-in `melos test`.
 - [x] **CLIENT-001 · P1 · Feature:** `RpcCallOptions.timeout` and
   `.cancellation` stop a call on every transport with `DEADLINE_EXCEEDED` or
   `CANCELLED`; `HttpRpcTransport` also aborts the request, and streams stop
