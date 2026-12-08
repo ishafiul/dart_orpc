@@ -232,6 +232,8 @@ final class InMemoryRpcTransport
     if (decoded is! Map<String, Object?> || !decoded.containsKey('data')) {
       throw RpcClientException(
         'In-memory RPC response was not an RPC envelope: $decoded',
+        kind: RpcClientErrorKind.invalidResponse,
+        statusCode: response.statusCode,
       );
     }
     return decoded['data'];
@@ -251,6 +253,9 @@ final class InMemoryRpcTransport
         );
       }
     }
-    throw RpcClientException('In-memory RPC error was malformed: $envelope');
+    throw RpcClientException(
+      'In-memory RPC error was malformed: $envelope',
+      kind: RpcClientErrorKind.invalidResponse,
+    );
   }
 }
