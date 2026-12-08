@@ -165,20 +165,72 @@ void main() {
     final ResponseHeaders h = ResponseHeaders(defaults);
     h.contentType = ContentType.json;
     expect(h.isShared, isFalse);
-    expect(identical(h.sharedType, ContentType.json), isTrue);
+    expect(h.keepsDefaults, isTrue);
+    expect(h.sharedTypeText, ContentType.json.toString());
     expect(h.value(HttpHeaders.contentTypeHeader), ContentType.json.toString());
-    h.set('x-b', '2');
-    expect(h.sharedType, isNull);
+    h.set('x-a', '2');
+    expect(h.keepsDefaults, isFalse);
+    expect(h.sharedTypeText, isNull);
     final Map<String, List<String>> all = <String, List<String>>{};
     h.forEach((String name, List<String> values) => all[name] = values);
     expect(all, <String, List<String>>{
       'content-type': <String>[ContentType.json.toString()],
-      'x-a': <String>['1'],
-      'x-b': <String>['2'],
+      'x-a': <String>['2'],
     });
     // the defaults did not change
     expect(defaults.value(HttpHeaders.contentTypeHeader), 'text/plain');
-    expect(defaults['x-b'], isNull);
+    expect(defaults.value('x-a'), '1');
+  });
+
+  test('a content type string and new headers keep the defaults shared', () {
+    final ResponseHeaders defaults = ResponseHeaders.empty()..set('x-a', '1');
+    final ResponseHeaders h = ResponseHeaders(defaults)
+      ..set('Content-Type', 'application/json')
+      ..set('x-id', 'abc')
+      ..add('x-list', '1')
+      ..add('x-list', '2');
+    expect(h.keepsDefaults, isTrue);
+    expect(h.isShared, isFalse);
+    expect(h.sharedTypeText, 'application/json');
+    expect(h.contentType?.mimeType, 'application/json');
+    expect(h.value('x-id'), 'abc');
+    expect(h['x-list'], <String>['1', '2']);
+    expect(h.value('x-a'), '1');
+    final List<String> extra = <String>[];
+    h.forEachExtraLine(
+      (String name, String value) => extra.add('$name: $value'),
+    );
+    expect(extra, <String>['x-id: abc', 'x-list: 1', 'x-list: 2']);
+
+    h
+      ..remove('x-list', '1')
+      ..removeAll('x-id')
+      ..persistentConnection = true;
+    expect(h.keepsDefaults, isTrue);
+    expect(h['x-list'], <String>['2']);
+    expect(h.value('x-id'), isNull);
+
+    h.removeAll(HttpHeaders.contentTypeHeader);
+    expect(h.sharedTypeText, isNull);
+    expect(h.value(HttpHeaders.contentTypeHeader), isNull);
+    expect(defaults['x-id'], isNull);
+    expect(defaults['x-list'], isNull);
+  });
+
+  test('changing a default copies the content type and new headers', () {
+    final ResponseHeaders defaults = ResponseHeaders.empty()..set('x-a', '1');
+    final ResponseHeaders h = ResponseHeaders(defaults)
+      ..set(HttpHeaders.contentTypeHeader, 'application/json')
+      ..set('x-id', 'abc')
+      ..removeAll('x-a');
+    expect(h.keepsDefaults, isFalse);
+    final Map<String, List<String>> all = <String, List<String>>{};
+    h.forEach((String name, List<String> values) => all[name] = values);
+    expect(all, <String, List<String>>{
+      'content-type': <String>['application/json'],
+      'x-id': <String>['abc'],
+    });
+    expect(defaults.value('x-a'), '1');
   });
 
   test('response header values with a line break are refused', () {
