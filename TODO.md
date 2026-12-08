@@ -17,8 +17,6 @@ No ready items.
   `onComplete`.
 - [ ] **SEC-001 · P1 · Feature:** Document the application authentication integration
   model.
-- [ ] **CLIENT-001 · P1 · Feature:** Add per-call client timeouts and cancellation
-  to `RpcCallOptions`. Headers and bearer tokens already exist.
 - [ ] **CLIENT-002 · P1 · Feature:** Add an opt-in retry policy.
 - [ ] **CLIENT-003 · P1 · Feature:** Add RPC batching.
 - [ ] **HTTP-003 · P1 · Security:** Harden the custom HTTP implementation and expand
@@ -86,6 +84,10 @@ No blocked items.
 
 ## Done
 
+- [x] **CLIENT-001 · P1 · Feature:** `RpcCallOptions.timeout` and
+  `.cancellation` stop a call on every transport with `DEADLINE_EXCEEDED` or
+  `CANCELLED`; `HttpRpcTransport` also aborts the request, and streams stop
+  their subscription on cancellation.
 - [x] **CORE-001 · P1 · Feature:** Guards attach typed values with
   `RpcGuardContext.bind`, which later guards and the handler read as context
   bindings over RPC, REST, SSE and WebSocket; `runRpcGuards` returns the
