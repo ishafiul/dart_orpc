@@ -286,6 +286,10 @@ final class RustHttpServer extends Stream<HttpRequest>
       request.endBody(HttpStatus.badRequest);
     }
     _requestBodies.clear();
+    for (final request in List.of(_waiting.values)) {
+      request.clientLeft();
+    }
+    _waiting.clear();
     _drained();
   }
 
@@ -314,6 +318,23 @@ final class RustHttpServer extends Stream<HttpRequest>
     _onBatch(batch.bytes);
   }
 
+  /// Requests still waiting for their answer after their batch, by id. A
+  /// request answered within its batch never enters.
+  final Map<int, RustHttpRequest> _waiting = {};
+
+  /// The client of request [id] is gone: its response's `done` fails.
+  void _clientLeft(int id) {
+    final waiting = _waiting.remove(id);
+    if (waiting != null) {
+      waiting.clientLeft();
+      return;
+    }
+    // A request and its client's close can come in one batch.
+    for (final request in _batch) {
+      if (request.id == id && !request.isAnswered) request.clientLeft();
+    }
+  }
+
   /// [_handleRecord] as one closure for every batch.
   late final void Function(InboundRecord) _onRecord = _handleRecord;
 
@@ -334,6 +355,8 @@ final class RustHttpServer extends Stream<HttpRequest>
         } else {
           _requestBodies.remove(id)?.endBody(status);
         }
+      case RequestGoneRecord(:final id):
+        _clientLeft(id);
       case StreamProgressRecord(:final id, :final sentBytes):
         final stream = sentBytes == null ? _streams.remove(id) : _streams[id];
         if (sentBytes == null) {
@@ -364,6 +387,7 @@ final class RustHttpServer extends Stream<HttpRequest>
         if (!request.isAnswered || request.isWebSocketUpgrade) {
           request.detach(batch);
         }
+        if (!request.isAnswered) _waiting[request.id] = request;
       }
       _batch.clear();
       // Rust stops reading frames while Dart is too far behind.
@@ -386,7 +410,10 @@ final class RustHttpServer extends Stream<HttpRequest>
   }
 
   int _start(int id, int status, OutboundKind kind, {int flags = 0}) {
-    if (kind.answersRequest) _open--;
+    if (kind.answersRequest) {
+      _open--;
+      if (_waiting.isNotEmpty) _waiting.remove(id);
+    }
     return _writer.start(id, status, kind, flags: flags);
   }
 

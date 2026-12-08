@@ -51,6 +51,8 @@ pub struct PendingAnswer {
     pub stream: Option<(u64, StreamTail)>,
     /// Stream body bytes in `out`, reported to Dart once written.
     pub unsent: u64,
+    /// Dart heard that the client is gone (`RequestGone`).
+    pub told_gone: bool,
 }
 
 impl PendingAnswer {
@@ -601,6 +603,23 @@ impl Connection {
         });
         *cx.sequence = cx.sequence.wrapping_add(1);
         self.idle_since = cx.now;
+    }
+
+    /// Tells Dart once about each request that still waits for its answer:
+    /// the client closed its side, so the handler can stop. The answer may
+    /// still go out, to a client that only closed its writing side.
+    pub fn tell_requests_gone(&mut self, index: usize, outbox: &mut Outbox) {
+        for slot in &mut self.slots {
+            if !slot.answered && !slot.told_gone {
+                slot.told_gone = true;
+                outbox.push(
+                    request_id(index, slot.sequence),
+                    InboundKind::RequestGone,
+                    0,
+                    b"",
+                );
+            }
+        }
     }
 
     /// The next due time of this connection, and what is due then.

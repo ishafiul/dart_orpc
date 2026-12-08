@@ -77,6 +77,10 @@ final class RustHttpRequest extends Stream<Uint8List>
   /// Whether the response was sent or upgraded.
   bool get isAnswered => _response?.isClosed ?? false;
 
+  /// The client closed its side before the answer; see
+  /// [RustHttpResponse.clientLeft].
+  void clientLeft() => response.clientLeft();
+
   @override
   int get contentLength => headers.chunkedTransferEncoding
       ? -1

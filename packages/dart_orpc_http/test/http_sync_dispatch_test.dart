@@ -86,6 +86,35 @@ void main() {
     });
   });
 
+  group('Given a route that waits', () {
+    test('When the client disconnects Then the route is cancelled', () async {
+      final started = Completer<void>();
+      final cancelled = Completer<void>();
+      final base = await serve(
+        app([
+          RestUnaryRoute(
+            method: 'GET',
+            path: '/slow',
+            handler: (context, _, _) async {
+              started.complete();
+              await context.cancellation.cancelled;
+              cancelled.complete();
+              return 'late';
+            },
+          ),
+        ]),
+      );
+      final socket = await Socket.connect(base.host, base.port);
+      socket.write('GET /slow HTTP/1.1\r\nHost: localhost\r\n\r\n');
+      await socket.flush();
+      await started.future.timeout(const Duration(seconds: 2));
+
+      socket.destroy();
+
+      await cancelled.future.timeout(const Duration(seconds: 2));
+    });
+  });
+
   group('Given a route that reads request headers', () {
     test(
       'When headers arrive Then they are lowercase, joined and read-only',

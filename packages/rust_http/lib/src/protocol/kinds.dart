@@ -43,7 +43,10 @@ enum InboundKind {
   requestBody,
 
   /// End of a request body, with an optional HTTP error.
-  requestBodyEnd;
+  requestBodyEnd,
+
+  /// The client of a request that waits for its answer closed its side.
+  requestGone;
 
   /// The kind encoded in [flags], or null for an unknown one.
   static InboundKind? fromFlags(int flags) {

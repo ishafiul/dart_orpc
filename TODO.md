@@ -67,6 +67,8 @@ No ready items.
   example `Paginated<T>`) and add pagination helpers.
 - [ ] **CORE-002 · P2 · Feature:** Add procedure-level interceptors with access to
   procedure metadata.
+- [ ] **CLIENT-004 · P2 · Feature:** Expose typed client transport errors instead of
+  message-only `RpcClientException`s.
 - [ ] **BUG-008 · P1 · Fix:** Cancel a waiting REST unary route when its client
   disconnects. A route awaiting `context.cancellation` is never told on
   rust_http; SSE routes are.
@@ -80,6 +82,9 @@ No blocked items.
 
 ## Done
 
+- [x] **BUG-008 · P1 · Fix:** A request waiting for its answer is cancelled when
+  its client disconnects: rust_http tells Dart (`RequestGone`) and fails the
+  response's `done`, which dart_orpc already turns into cancellation.
 - [x] **CLIENT-004 · P2 · Feature:** `RpcClientException.kind`
   (`RpcClientErrorKind`) classifies client failures as connection, closed,
   encoding, invalid response, decoding or configuration, with the `cause`

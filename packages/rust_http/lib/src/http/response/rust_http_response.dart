@@ -205,7 +205,8 @@ final class RustHttpResponse implements HttpResponse, AnswerSource {
       _closed = true;
       _deadlineTimer?.cancel();
       _channel.sendAnswer(this);
-      _done?.complete(this);
+      final done = _done;
+      if (done != null && !done.isCompleted) done.complete(this);
       return;
     }
     if (stream.isShort) {
@@ -227,7 +228,26 @@ final class RustHttpResponse implements HttpResponse, AnswerSource {
   @override
   Future<HttpResponse> get done {
     if (_closed && _done == null) return Future.value(this);
-    return (_done ??= Completer<HttpResponse>()).future;
+    final done = _done ??= Completer<HttpResponse>();
+    final gone = _gone;
+    if (gone != null && !done.isCompleted) done.completeError(gone);
+    return done.future;
+  }
+
+  /// Set when the client closed its side before the answer.
+  HttpException? _gone;
+
+  /// The client closed its side of the connection before the answer: [done]
+  /// fails, so a handler waiting on it can stop. A later answer still goes
+  /// out, to a client that only closed its writing side.
+  void clientLeft() {
+    if (_closed || _gone != null) return;
+    _gone = const HttpException(
+      'The client closed the connection before the response was sent.',
+    );
+    // Without a listener yet, [done] fails when one asks for it.
+    final done = _done;
+    if (done != null && !done.isCompleted) done.completeError(_gone!);
   }
 
   @override
@@ -252,7 +272,8 @@ final class RustHttpResponse implements HttpResponse, AnswerSource {
   void markUpgraded() {
     _closed = true;
     _deadlineTimer?.cancel();
-    _done?.complete(this);
+    final done = _done;
+    if (done != null && !done.isCompleted) done.complete(this);
   }
 
   void _startStream() {
