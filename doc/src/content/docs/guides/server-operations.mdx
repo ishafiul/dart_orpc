@@ -49,6 +49,28 @@ Numbers above are examples; choose capacity from measured workload, stream count
 
 Timeouts and disconnects signal cooperative cancellation. Arbitrary Futures may continue unless their implementation observes it.
 
+## HTTPS
+
+Pass `tls` to serve HTTPS, and WSS for WebSocket upgrades. TLS 1.2 and 1.3 run in Rust inside the server, like the rest of the connection work, so no proxy is needed for it:
+
+```dart
+final server = await app.listen(
+  443,
+  tls: await RpcHttpTls.fromFiles(
+    certificateChain: '/etc/letsencrypt/live/api.example.com/fullchain.pem',
+    privateKey: '/etc/letsencrypt/live/api.example.com/privkey.pem',
+  ),
+);
+```
+
+- `certificateChain` is PEM, the server's certificate first, then any intermediates. `privateKey` is PEM: PKCS#8, PKCS#1 (RSA) or SEC1 (EC). `RpcHttpTls(certificateChain:, privateKey:)` takes the bytes directly.
+- PEM that cannot be used, such as a key that does not fit the certificate, fails `listen` with a `TlsException`.
+- A client that does not speak TLS gets no answer. Serve a separate plain port if you want to redirect it.
+- `RpcHttpIsolateServer.start(tls: ...)` serves HTTPS from every worker. Unix domain sockets are plain only.
+- A renewed certificate takes effect when the server is started again.
+
+Behind a proxy that terminates TLS, keep listening without `tls`.
+
 ## CORS
 
 Use `serverOptions.cors` when CORS must cover adapter failures such as 408, 413, 429, 431, and 503. `createCorsMiddleware` remains available for handler-only pipelines.
@@ -112,7 +134,7 @@ await server.close(gracePeriod: const Duration(seconds: 30));
 
 Close stops admission, drains work, cancels remaining work at the deadline, closes upgrade handlers, and disposes generated providers. `app.close()` also works before listening, to release initialized providers. Wire process signal handlers in your executable and await close before exiting. `force: true` skips the drain.
 
-For production, generate first, analyze/test, build the server with `dart build cli` (not `dart compile exe`, which skips the build hook that ships the native HTTP library), ship required assets, provide environment values, and configure TLS/proxy timeouts, WebSocket upgrades, and SSE buffering. The framework does not deploy or terminate TLS for you through the generated helper.
+For production, generate first, analyze/test, build the server with `dart build cli` (not `dart compile exe`, which skips the build hook that ships the native HTTP library), ship required assets, provide environment values, and configure TLS/proxy timeouts, WebSocket upgrades, and SSE buffering. Serve HTTPS with `listen(tls: ...)` (see [HTTPS](#https)), or terminate TLS at a proxy in front.
 
 ## Multiple isolates
 

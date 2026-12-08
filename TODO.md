@@ -10,6 +10,9 @@ Do not add release, package publication, or pub.dev tasks to this tracker.
 No ready items.
 ## Backlog
 
+- [ ] **HTTP-004 · P1 · Feature:** Serve HTTP/2 from rust_http with the `h2`
+  crate driven by the event loop: over TLS through ALPN, and over plain TCP
+  with prior knowledge (h2c).
 - [ ] **OBS-001 · P1 · Feature:** Add structured logging and trace propagation
   (OpenTelemetry). Route metrics already exist via `RpcHttpMetricsOptions` and
   `onComplete`.
@@ -70,6 +73,10 @@ No blocked items.
 
 ## Done
 
+- [x] **HTTP-005 · P1 · Feature:** HTTPS: rust_http serves TLS 1.2 and 1.3
+  with rustls (`RustHttpServer.bindSecure`, `RustHttpTls`), and dart_orpc
+  passes it through `RpcHttpApp.listen(tls:)` and
+  `RpcHttpIsolateServer.start(tls:)`.
 - [x] **QA-003 · P1 · Test:** `InMemoryRpcTransport` in
   `package:dart_orpc/testing.dart` runs the generated client against an app
   built with `buildRpcApp`, in the same isolate and without a socket, for

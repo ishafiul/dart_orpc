@@ -40,6 +40,22 @@ The package's build hook picks the first library it finds:
 
 Use `dart run`, `dart test` or `dart build cli`. `dart build cli` bundles the library next to the executable, so the deployed server needs neither Rust nor network access. `dart compile exe` does not run build hooks. If the library is missing, `RustHttpServer.bind` throws an `UnsupportedError` explaining why.
 
+## HTTPS
+
+`RustHttpServer.bindSecure` serves TLS 1.2 and 1.3, with `rustls` in the native library. Pass the certificate chain and key as PEM; `dart:io`'s `SecurityContext` cannot be read back, so rust_http takes the bytes instead:
+
+```dart
+final server = await RustHttpServer.bindSecure(
+  443,
+  tls: await RustHttpTls.fromFiles(
+    certificateChain: 'fullchain.pem',
+    privateKey: 'privkey.pem',
+  ),
+);
+```
+
+Requests, responses and WebSocket upgrades are the same as with `bind`. The server offers `http/1.1` through ALPN. Unusable PEM throws a `TlsException`. The crypto backend is `ring`; it has no post-quantum key exchange yet.
+
 ## Behavior notes
 
 - `bufferOutput = false` and `flush()` send the head and body promptly, which Server-Sent Events rely on.
