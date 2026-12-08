@@ -71,6 +71,53 @@ external int rustHttpBindUnix(
   int flags,
 );
 
+/// `rust_http_tls_config` in `native/src/ffi.rs`.
+@Native<Int64 Function(Pointer<Uint8>, Int64, Pointer<Uint8>, Int64)>(
+  symbol: 'rust_http_tls_config',
+)
+external int rustHttpTlsConfig(
+  Pointer<Uint8> certificate,
+  int certificateLength,
+  Pointer<Uint8> key,
+  int keyLength,
+);
+
+/// `rust_http_tls_config_free` in `native/src/ffi.rs`.
+@Native<Void Function(Int64)>(symbol: 'rust_http_tls_config_free')
+external void rustHttpTlsConfigFree(int config);
+
+/// `rust_http_bind_tls` in `native/src/ffi.rs`.
+@Native<
+  Int64 Function(
+    Int32,
+    Int64,
+    Int64,
+    Int64,
+    Int64,
+    Int32,
+    Uint64,
+    Uint64,
+    Int64,
+    Int64,
+    Int32,
+    Int64,
+  )
+>(symbol: 'rust_http_bind_tls')
+external int rustHttpBindTls(
+  int port,
+  int sendPort,
+  int maxBody,
+  int maxMultipart,
+  int bodyTimeoutMs,
+  int family,
+  int addressHigh,
+  int addressLow,
+  int maxConnections,
+  int idleTimeoutMs,
+  int flags,
+  int config,
+);
+
 /// `rust_http_bound_port` in `native/src/ffi.rs`.
 @Native<Int32 Function(Int64)>(symbol: 'rust_http_bound_port', isLeaf: true)
 external int rustHttpBoundPort(int handle);

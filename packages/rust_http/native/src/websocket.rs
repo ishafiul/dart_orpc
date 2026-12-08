@@ -10,7 +10,7 @@ use tungstenite::protocol::{CloseFrame, Role, WebSocketContext};
 use tungstenite::{Message, Utf8Bytes};
 
 use crate::limits::WS_MIN_QUEUE;
-use crate::stream::Stream;
+use crate::link::Link;
 
 /// The WebSocket of an upgraded connection.
 pub struct WebSocketState {
@@ -71,8 +71,8 @@ impl WebSocketState {
 /// Reads from the socket and writes to the connection's write buffer, so
 /// tungstenite never waits on a write: the event loop writes the buffer.
 pub struct SocketIo<'a> {
-    /// The socket.
-    pub socket: &'a Stream,
+    /// The socket, plain or with TLS.
+    pub link: &'a mut Link,
     /// The write buffer.
     pub out: &'a mut Vec<u8>,
     /// Bytes it may still read in this turn.
@@ -86,8 +86,7 @@ impl Read for SocketIo<'_> {
             return Err(ErrorKind::WouldBlock.into());
         }
         let max = buf.len().min(self.read_budget);
-        let mut socket = self.socket;
-        let read = socket.read(&mut buf[..max])?;
+        let read = self.link.read(&mut buf[..max])?;
         self.read_budget -= read;
         Ok(read)
     }

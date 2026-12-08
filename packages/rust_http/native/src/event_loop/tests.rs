@@ -27,6 +27,7 @@ const REQUEST_GONE: u32 = InboundKind::RequestGone as u32;
 use crate::native_memory::ExternalBody;
 use crate::protocol::request_record::{HEAD_LEN, RecordHead};
 use crate::protocol::response_record::encode as respond_with;
+use std::io::Read as _;
 use std::io::Write as _;
 use std::net::{Ipv4Addr, TcpStream as StdStream};
 use std::sync::Mutex;
@@ -632,7 +633,8 @@ fn ping_flood(
         std::thread::sleep(Duration::from_secs(10));
     });
     let idx = (upgrade(core, inb) >> 32) as usize;
-    let _ = socket2::SockRef::from(&core.connections[idx].socket).set_recv_buffer_size(4 << 20);
+    let _ =
+        socket2::SockRef::from(&core.connections[idx].link.socket).set_recv_buffer_size(4 << 20);
     idx
 }
 
@@ -660,7 +662,7 @@ fn websocket_ping_flood_does_not_hold_the_loop() {
         let c = &core.connections[idx];
         let full = c.pending() == 0
             && !c.websocket.as_ref().unwrap().paused
-            && c.socket.peek(&mut peek).is_ok_and(|k| k > 2 * WS_READ);
+            && c.link.socket.peek(&mut peek).is_ok_and(|k| k > 2 * WS_READ);
         let before = c.written;
         if full && !asked {
             s.write_all(b"GET /other HTTP/1.1\r\n\r\n").unwrap();
@@ -1438,4 +1440,157 @@ fn an_answered_request_is_not_reported_gone() {
     let later = records_for(&mut core, &mut inb, Duration::from_millis(200));
 
     assert!(later.iter().all(|r| r.kind() != REQUEST_GONE), "{later:?}");
+}
+
+// ---- TLS ------------------------------------------------------------------
+
+/// A self-signed certificate for `localhost`: (certificate PEM, key PEM,
+/// certificate DER).
+fn self_signed() -> (String, String, Vec<u8>) {
+    let certified = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
+    (
+        certified.cert.pem(),
+        certified.key_pair.serialize_pem(),
+        certified.cert.der().to_vec(),
+    )
+}
+
+/// Like [`serve`], with TLS. Returns the port, the log and the DER of the
+/// certificate to trust.
+fn serve_tls(lim: Limits) -> (u16, Arc<Mutex<Vec<Rec>>>, Vec<u8>) {
+    let (certificate, key, der) = self_signed();
+    let (mut core, port) = new_core(lim);
+    core.set_tls(crate::tls::server_config(certificate.as_bytes(), key.as_bytes()).unwrap());
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let seen = log.clone();
+    std::thread::spawn(move || {
+        let mut inb = vec![0u8; 1 << 18];
+        let mut out = Vec::new();
+        loop {
+            for r in turn(&mut core, &mut inb, &mut out, 1000) {
+                if r.kind() != 0 {
+                    seen.lock().unwrap().push(r);
+                }
+            }
+        }
+    });
+    (port, log, der)
+}
+
+type TlsClient = rustls::StreamOwned<rustls::ClientConnection, StdStream>;
+
+/// A TLS client for `localhost` on `port` that trusts `der` and offers
+/// `alpn`.
+fn tls_client(port: u16, der: &[u8], alpn: &[&[u8]]) -> TlsClient {
+    let mut roots = rustls::RootCertStore::empty();
+    roots
+        .add(rustls::pki_types::CertificateDer::from(der.to_vec()))
+        .unwrap();
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    config.alpn_protocols = alpn.iter().map(|p| p.to_vec()).collect();
+    let name = rustls::pki_types::ServerName::try_from("localhost").unwrap();
+    let connection = rustls::ClientConnection::new(Arc::new(config), name).unwrap();
+    rustls::StreamOwned::new(connection, connect(port))
+}
+
+fn tls_limits() -> Limits {
+    Limits {
+        body: 1 << 20,
+        multipart: 1 << 20,
+        ..limits()
+    }
+}
+
+#[test]
+fn a_tls_request_is_answered_and_closed_with_close_notify() {
+    let (port, _, der) = serve_tls(tls_limits());
+    let mut client = tls_client(port, &der, &[b"http/1.1"]);
+
+    client
+        .write_all(b"GET /hello HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        .unwrap();
+    let mut answer = Vec::new();
+    // Ok, not UnexpectedEof: the server sent close_notify before closing.
+    client.read_to_end(&mut answer).unwrap();
+
+    let answer = String::from_utf8_lossy(&answer);
+    assert!(answer.starts_with("HTTP/1.1 200 OK\r\n"), "{answer:?}");
+    assert!(answer.ends_with("\r\n\r\n/hello"), "{answer:?}");
+    assert_eq!(client.conn.alpn_protocol(), Some(&b"http/1.1"[..]));
+}
+
+#[test]
+fn a_tls_connection_serves_several_requests_and_big_answers() {
+    let (port, _, der) = serve_tls(tls_limits());
+    let mut client = tls_client(port, &der, &[]);
+    let body = vec![b'x'; 600_000];
+
+    for round in 0..3 {
+        let head = format!(
+            "POST /big{round} HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        );
+        client.write_all(head.as_bytes()).unwrap();
+        client.write_all(&body).unwrap();
+        let expected = [format!("/big{round}").as_bytes(), &body].concat();
+        let answer = read_answer(&mut client, expected.len());
+        assert!(answer.starts_with(b"HTTP/1.1 200 OK\r\n"));
+        assert!(answer.ends_with(&expected), "round {round}");
+    }
+}
+
+/// Reads one answer whose body is `body_len` bytes.
+fn read_answer(client: &mut TlsClient, body_len: usize) -> Vec<u8> {
+    let mut answer = Vec::new();
+    let mut chunk = [0u8; 64 * 1024];
+    loop {
+        let read = client.read(&mut chunk).unwrap();
+        assert!(read > 0, "closed early");
+        answer.extend_from_slice(&chunk[..read]);
+        if let Some(end) = answer.windows(4).position(|w| w == b"\r\n\r\n")
+            && answer.len() >= end + 4 + body_len
+        {
+            return answer;
+        }
+    }
+}
+
+#[test]
+fn plain_http_on_a_tls_port_gets_no_answer() {
+    let (port, _, _) = serve_tls(tls_limits());
+
+    let answer = send(port, b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+
+    assert!(!answer.contains("HTTP/1.1"), "{answer:?}");
+}
+
+#[test]
+fn a_client_that_does_not_trust_the_certificate_gets_no_answer() {
+    let (port, _, _) = serve_tls(tls_limits());
+    let (_, _, other) = self_signed();
+    let mut client = tls_client(port, &other, &[]);
+
+    let sent = client.write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    let mut answer = Vec::new();
+    let read = client.read_to_end(&mut answer);
+
+    assert!(sent.is_err() || read.is_err(), "the handshake succeeded");
+}
+
+#[test]
+fn websocket_messages_both_ways_over_tls() {
+    let (port, _, der) = serve_tls(tls_limits());
+    let client = tls_client(port, &der, &[]);
+    let (mut ws, res) = tungstenite::client(format!("ws://localhost:{port}/ws"), client).unwrap();
+    assert_eq!(res.status(), 101);
+
+    ws.send(tungstenite::Message::text("over tls")).unwrap();
+
+    assert_eq!(ws.read().unwrap(), tungstenite::Message::text("over tls"));
 }

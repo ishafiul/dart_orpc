@@ -15,7 +15,9 @@ use crate::limits::Limits;
 use crate::listener::ListenAddress;
 use crate::native_memory::{ExternalBody, alloc_buffer, free_buffer};
 use crate::server::{BindError, Server};
+use crate::tls;
 use crate::{ABI_VERSION, dart_api};
+use rustls::ServerConfig;
 
 /// `rust_http_bind` result: `rust_http_init` was not called.
 const BIND_NOT_INITIALIZED: i64 = -1;
@@ -87,7 +89,115 @@ pub extern "C" fn rust_http_bind(
         idle_timeout_ms,
     );
     limits.stream_request_bodies = flags & 2 != 0;
-    bind_result(Server::bind(address, flags & 1 != 0, limits, send_port))
+    bind_result(Server::bind(
+        address,
+        flags & 1 != 0,
+        limits,
+        send_port,
+        None,
+    ))
+}
+
+/// Builds a TLS configuration from the PEM certificate chain (leaf first)
+/// in the `certificate_len` bytes at `certificate` and the PEM private
+/// key in the `key_len` bytes at `key`. Returns a handle for
+/// [`rust_http_bind_tls`], to be freed with [`rust_http_tls_config_free`],
+/// or the negative [`tls::TlsConfigError`] code.
+///
+/// # Safety
+/// `certificate` and `key` must point to that many readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rust_http_tls_config(
+    certificate: *const u8,
+    certificate_len: i64,
+    key: *const u8,
+    key_len: i64,
+) -> i64 {
+    // SAFETY: the caller guarantees the lengths.
+    let (certificate, key) = unsafe { (bytes(certificate, certificate_len), bytes(key, key_len)) };
+    match tls::server_config(certificate, key) {
+        Ok(config) => Arc::into_raw(config) as i64,
+        Err(error) => -(error as i64),
+    }
+}
+
+/// Frees a handle from [`rust_http_tls_config`]. Servers bound with it
+/// keep their own reference.
+///
+/// # Safety
+/// `config` must come from `rust_http_tls_config` and not be freed yet.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rust_http_tls_config_free(config: i64) {
+    // SAFETY: the caller guarantees a live handle, released only here.
+    drop(unsafe { Arc::from_raw(config as *const ServerConfig) });
+}
+
+/// Like [`rust_http_bind`], serving TLS with the configuration `config`
+/// from [`rust_http_tls_config`], which the server keeps a reference to.
+///
+/// # Safety
+/// `config` must be a live handle from `rust_http_tls_config`.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn rust_http_bind_tls(
+    port: i32,
+    send_port: i64,
+    max_body: i64,
+    max_multipart: i64,
+    body_timeout_ms: i64,
+    family: i32,
+    address_high: u64,
+    address_low: u64,
+    max_connections: i64,
+    idle_timeout_ms: i64,
+    flags: i32,
+    config: i64,
+) -> i64 {
+    if !dart_api::is_initialized() {
+        return BIND_NOT_INITIALIZED;
+    }
+    // SAFETY: the caller guarantees a live handle; this adds a reference
+    // without taking the caller's.
+    let config = unsafe {
+        let config = config as *const ServerConfig;
+        Arc::increment_strong_count(config);
+        Arc::from_raw(config)
+    };
+    let address = ListenAddress::from_dart(
+        family,
+        address_high,
+        address_low,
+        u16::try_from(port).unwrap_or(0),
+    );
+    let mut limits = Limits::from_dart(
+        max_body,
+        max_multipart,
+        body_timeout_ms,
+        max_connections,
+        idle_timeout_ms,
+    );
+    limits.stream_request_bodies = flags & 2 != 0;
+    bind_result(Server::bind(
+        address,
+        flags & 1 != 0,
+        limits,
+        send_port,
+        Some(config),
+    ))
+}
+
+/// The `len` bytes at `pointer`; nothing for a null pointer or length 0.
+///
+/// # Safety
+/// `pointer` must point to `len` readable bytes that outlive the slice.
+unsafe fn bytes<'a>(pointer: *const u8, len: i64) -> &'a [u8] {
+    match usize::try_from(len) {
+        // SAFETY: forwarded from the caller.
+        Ok(len) if len > 0 && !pointer.is_null() => unsafe {
+            std::slice::from_raw_parts(pointer, len)
+        },
+        _ => &[],
+    }
 }
 
 /// Binds a server on the Unix domain socket at the `path_len` bytes of

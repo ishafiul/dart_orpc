@@ -9,4 +9,5 @@ export 'src/http/response/rust_http_response.dart' show RustHttpResponse;
 export 'src/http/rust_http_request.dart'
     show RustHttpBodyException, RustHttpRequest;
 export 'src/http/rust_http_server.dart' show RustHttpServer;
+export 'src/http/rust_http_tls.dart' show RustHttpTls;
 export 'src/websocket/rust_websocket.dart' show RustWebSocket;
