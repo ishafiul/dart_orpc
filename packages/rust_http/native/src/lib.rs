@@ -1,7 +1,7 @@
-//! Native HTTP/1.1 core of the `rust_http` Dart package.
+//! Native HTTP/1.1, HTTP/2 and TLS core of the `rust_http` Dart package.
 //!
-//! Rust owns the sockets and parses HTTP. All application code stays in
-//! Dart, which drives this crate through the C ABI in [`ffi`].
+//! Rust owns the sockets, TLS and HTTP parsing. All application code stays
+//! in Dart, which drives this crate through the C ABI in [`ffi`].
 //!
 //! Only [`ffi`], [`dart_api`], [`native_memory`] and the poll call in
 //! [`server`] contain `unsafe` code.

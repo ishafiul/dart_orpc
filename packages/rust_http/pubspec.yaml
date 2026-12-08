@@ -1,7 +1,8 @@
 name: rust_http
 description: >-
-  Native HTTP/1.1 server for Dart. Rust owns the sockets and parses HTTP;
-  handlers stay in Dart and use the dart:io HttpServer API.
+  Native HTTP/1.1, HTTP/2 and HTTPS server for Dart. Rust owns the sockets,
+  TLS and HTTP parsing; handlers stay in Dart and use the dart:io HttpServer
+  API.
 version: 0.1.0-dev.9
 repository: https://github.com/ishafiul/dart_orpc/tree/main/packages/rust_http
 issue_tracker: https://github.com/ishafiul/dart_orpc/issues

@@ -1,7 +1,8 @@
 # rust_http
 
-A native HTTP/1.1 server for Dart. Rust owns the sockets and parses HTTP.
-Your handlers stay in Dart and use the `dart:io` `HttpServer` API.
+A native HTTP/1.1 and HTTP/2 server for Dart, with HTTPS. Rust owns the
+sockets, TLS and HTTP parsing. Your handlers stay in Dart and use the
+`dart:io` `HttpServer` API.
 
 > `dart_orpc_http` serves every dart_orpc app with this server.
 
@@ -40,6 +41,68 @@ For WebSockets, check `RustWebSocket.isUpgradeRequest(request)` and call
 work with `dart:io` requests. Set `socket.pingInterval` to detect peers
 that stop responding. During graceful shutdown, the app controls when
 to close its upgraded sockets.
+
+## HTTPS
+
+`RustHttpServer.bindSecure` serves TLS 1.2 and 1.3 with
+[rustls](https://github.com/rustls/rustls), in the same native loop as the
+rest of the connection work. Give it the certificate chain and private key
+as PEM:
+
+```dart
+final server = await RustHttpServer.bindSecure(
+  443,
+  tls: await RustHttpTls.fromFiles(
+    certificateChain: '/etc/letsencrypt/live/example.com/fullchain.pem',
+    privateKey: '/etc/letsencrypt/live/example.com/privkey.pem',
+  ),
+);
+```
+
+- `certificateChain` holds the server's certificate first, then any
+  intermediates. `privateKey` is PKCS#8, PKCS#1 (RSA) or SEC1 (EC).
+  `RustHttpTls(certificateChain:, privateKey:)` takes the PEM bytes
+  directly. `dart:io`'s `SecurityContext` cannot be read back, so it is
+  not accepted.
+- It takes the same options as `bind`, and requests, responses, streamed
+  bodies and WebSocket upgrades (`wss://`) work the same.
+- A certificate or key that cannot be used, such as a key that does not
+  fit the certificate, throws a `TlsException`.
+- A client that does not speak TLS gets no answer.
+- Unix domain sockets are plain only.
+- A renewed certificate takes effect when the server is bound again.
+
+The crypto backend is `ring`. It has no post-quantum key exchange yet.
+
+## HTTP/2
+
+`bind` and `bindSecure` serve HTTP/2 next to HTTP/1.1; there is nothing to
+turn on:
+
+- Over TLS, clients that offer `h2` through ALPN (browsers, curl, HTTP/2
+  libraries) get HTTP/2, and the others get HTTP/1.1.
+- Over plain TCP, a client that starts with the HTTP/2 preface gets HTTP/2
+  ("prior knowledge", h2c), as proxies and load balancers that speak HTTP/2
+  to their backends do. HTTP/1.1's `Upgrade: h2c` is not supported.
+
+Handlers see the same `HttpRequest` and `HttpResponse` either way. Each
+stream is one request, `:authority` becomes the `Host` header, and
+cookies split over several headers are joined. A connection accepts up to
+128 concurrent streams. HTTP/2 runs on the [`h2`](https://github.com/hyperium/h2)
+crate (the one hyper uses), driven by the same event loop, with no async
+runtime.
+
+Current limits:
+
+- WebSocket upgrades stay on HTTP/1.1. Browsers open a separate HTTP/1.1
+  connection for them.
+- A request body is read whole, up to `maxBodySize`, before the handler
+  gets the request: `streamRequestBodies` applies to HTTP/1.1 only.
+- Responses that rust_http gzips are compressed on the loop's thread, not
+  on the helper thread that HTTP/1.1 uses.
+
+Try it with `curl --http2-prior-knowledge http://localhost:3000/` or
+`curl --http2 https://localhost:3443/`.
 
 ## Unix domain sockets
 
@@ -144,13 +207,22 @@ runtime statically.
   promptly for Server-Sent Events.
 - `response.deadline` closes the connection when the deadline expires.
 - IPv4 clients are reported as standard IPv4 addresses such as `127.0.0.1`.
+- When a client closes its connection (or, with HTTP/2, resets its
+  stream) while its request waits for an answer, `response.done` fails
+  with an `HttpException`, so a handler can stop work no one will read.
+  `dart:io` only notices when the answer is written. An answer sent
+  afterwards still goes out, to a client that only closed its writing side.
 
 `test/contract/` runs the same suite against `dart:io` and `RustHttpServer`.
 
 ## Security notes
 
-- Run it behind a reverse proxy on the open internet: the proxy ends TLS,
-  limits request rates and drops slow clients.
+- rust_http can serve HTTPS itself (`bindSecure`). On the open internet,
+  still consider a reverse proxy or load balancer in front of it to limit
+  request rates and absorb abusive clients.
+- HTTP/2 uses h2's built-in protection against rapid stream resets and
+  header floods, and limits a connection to 128 concurrent streams and
+  16 KB of headers.
 - Set limits that fit your app: `maxBodySize`, `maxMultipartSize`,
   `bodyTimeout`, `maxConnections` and `idleTimeout`.
 - `request.uri` is the target as sent: `..` is not removed. Check paths
@@ -191,9 +263,12 @@ cargo +nightly fuzz run parse_head -- -max_total_time=60
 
 - `native/src/` — `protocol/` (records shared with Dart), `http/` (head
   parsing, body reading, rendering), `connection.rs`, `event_loop.rs`,
-  `server.rs` (idle helper thread), `websocket.rs`, `compress.rs`,
-  `listener.rs`, `ffi.rs` (the only C ABI).
+  `link.rs` (a connection's socket, plain or TLS), `tls.rs` (the TLS
+  configuration), `h2.rs` (HTTP/2 connections), `server.rs` (idle helper
+  thread), `websocket.rs`, `compress.rs`, `listener.rs`, `ffi.rs` (the only
+  C ABI).
 - `lib/src/` — `ffi/` (bindings, loading, and the fallback for programs built without hooks), `engine/` (the `HttpEngine`
   interface and its FFI implementation), `protocol/` (the Dart mirror of the
-  records), `http/` (server, request, response, headers), `websocket/`,
+  records), `http/` (server, request, response, headers, `RustHttpTls`),
+  `websocket/`,
   `native_build/` (how the build hook finds the library).
