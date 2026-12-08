@@ -41,6 +41,8 @@ final class RpcCaller {
     } catch (error) {
       throw RpcClientException(
         'Failed to decode RPC response for "$method": $error',
+        kind: RpcClientErrorKind.decoding,
+        cause: error,
       );
     }
   }

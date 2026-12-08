@@ -41,6 +41,8 @@ final class RpcStreamCaller {
       } catch (error) {
         throw RpcClientException(
           'Failed to decode RPC stream event for "$method": $error',
+          kind: RpcClientErrorKind.decoding,
+          cause: error,
         );
       }
     }

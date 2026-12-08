@@ -16,11 +16,22 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
       _onMessage,
       onError: (Object error, StackTrace stackTrace) {
         _closed = true;
-        _failAll(RpcClientException('WebSocket connection failed: $error'));
+        _failAll(
+          RpcClientException(
+            'WebSocket connection failed: $error',
+            kind: RpcClientErrorKind.connection,
+            cause: error,
+          ),
+        );
       },
       onDone: () {
         _closed = true;
-        _failAll(const RpcClientException('WebSocket connection closed.'));
+        _failAll(
+          const RpcClientException(
+            'WebSocket connection closed.',
+            kind: RpcClientErrorKind.connection,
+          ),
+        );
       },
       cancelOnError: true,
     );
@@ -41,6 +52,8 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
     } on Object catch (error) {
       throw RpcClientException(
         'Failed to connect WebSocket RPC transport to $uri: $error',
+        kind: RpcClientErrorKind.connection,
+        cause: error,
       );
     }
     if (socket.protocol != rpcWebSocketSubprotocol) {
@@ -50,6 +63,7 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
       );
       throw RpcClientException(
         'WebSocket server did not negotiate $rpcWebSocketSubprotocol.',
+        kind: RpcClientErrorKind.invalidResponse,
       );
     }
     return WebSocketRpcTransport._(
@@ -72,7 +86,7 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
   Future<Object?> send(RpcRequest request) {
     if (_closed) {
       return Future<Object?>.error(
-        const RpcClientException('WebSocket RPC transport is closed.'),
+        _closedTransport,
       );
     }
     final id = _allocateId();
@@ -89,7 +103,9 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
       );
     } on Object catch (error) {
       _pending.remove(id);
-      completer.completeError(_asClientException(error));
+      completer.completeError(
+        _asClientException(error, RpcClientErrorKind.encoding),
+      );
     }
     return completer.future;
   }
@@ -102,7 +118,7 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
       onListen: () {
         if (_closed) {
           controller.addError(
-            const RpcClientException('WebSocket RPC transport is closed.'),
+            _closedTransport,
           );
           unawaited(controller.close());
           return;
@@ -121,7 +137,9 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
           );
         } on Object catch (error) {
           _pending.remove(id);
-          controller.addError(_asClientException(error));
+          controller.addError(
+            _asClientException(error, RpcClientErrorKind.encoding),
+          );
           unawaited(controller.close());
         }
       },
@@ -140,7 +158,7 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
     try {
       frame = _codec.decode(message);
     } on Object catch (error) {
-      _failAll(_asClientException(error));
+      _failAll(_asClientException(error, RpcClientErrorKind.invalidResponse));
       unawaited(
         close(
           code: WebSocketStatus.protocolError,
@@ -184,6 +202,7 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
         final failure = rpcCode == null
             ? RpcClientException(
                 'WebSocket RPC returned unknown error code "${error.code}".',
+                kind: RpcClientErrorKind.invalidResponse,
               )
             : RpcException(
                 code: rpcCode,
@@ -205,7 +224,10 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
   }
 
   void _protocolFailure(String message) {
-    final error = RpcClientException(message);
+    final error = RpcClientException(
+      message,
+      kind: RpcClientErrorKind.invalidResponse,
+    );
     _failAll(error);
     unawaited(
       close(
@@ -217,7 +239,7 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
 
   void _sendFrame(RpcWebSocketFrame frame) {
     if (_closed) {
-      throw const RpcClientException('WebSocket RPC transport is closed.');
+      throw _closedTransport;
     }
     _socket.add(_codec.encode(frame));
   }
@@ -239,7 +261,7 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
       return;
     }
     _closed = true;
-    _failAll(const RpcClientException('WebSocket RPC transport is closed.'));
+    _failAll(_closedTransport);
     await _incoming.cancel();
     await _socket.close(code, reason);
   }
@@ -262,9 +284,17 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
     }
   }
 
-  static RpcClientException _asClientException(Object error) {
-    return error is RpcClientException ? error : RpcClientException('$error');
-  }
+  static RpcClientException _asClientException(
+    Object error,
+    RpcClientErrorKind kind,
+  ) => error is RpcClientException
+      ? error
+      : RpcClientException('$error', kind: kind, cause: error);
+
+  static const _closedTransport = RpcClientException(
+    'WebSocket RPC transport is closed.',
+    kind: RpcClientErrorKind.closed,
+  );
 }
 
 sealed class _PendingClientCall {
