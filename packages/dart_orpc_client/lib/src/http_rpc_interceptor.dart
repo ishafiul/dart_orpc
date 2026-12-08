@@ -8,6 +8,7 @@ final class HttpRpcRequest {
     required Map<String, String> headers,
     required this.body,
     required this.rpcRequest,
+    this.cancellation = RpcCancellationSignal.none,
   }) : headers = Map.unmodifiable(headers);
 
   final String method;
@@ -15,6 +16,11 @@ final class HttpRpcRequest {
   final Map<String, String> headers;
   final String body;
   final RpcRequest rpcRequest;
+
+  /// Cancelled when the call stops: its `RpcCallOptions.timeout` passed or
+  /// its `cancellation` fired. An interceptor that waits or retries stops
+  /// then.
+  final RpcCancellationSignal cancellation;
 
   HttpRpcRequest copyWith({
     String? method,
@@ -28,6 +34,7 @@ final class HttpRpcRequest {
       headers: headers ?? this.headers,
       body: body ?? this.body,
       rpcRequest: rpcRequest,
+      cancellation: cancellation,
     );
   }
 }

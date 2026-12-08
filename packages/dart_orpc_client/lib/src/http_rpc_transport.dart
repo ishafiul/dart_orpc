@@ -51,6 +51,7 @@ final class HttpRpcTransport implements RpcUnaryTransportWithOptions {
         headers: await _buildHeaders(options),
         body: body,
         rpcRequest: request,
+        cancellation: limits?.signal ?? RpcCancellationSignal.none,
       );
 
       final HttpRpcResponse response;

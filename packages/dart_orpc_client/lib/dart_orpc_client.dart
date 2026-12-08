@@ -5,5 +5,6 @@ export 'src/http_rpc_transport.dart';
 export 'src/rpc_caller.dart';
 export 'src/rpc_call_options.dart';
 export 'src/rpc_client_exception.dart';
+export 'src/rpc_retry_interceptor.dart';
 export 'src/rpc_stream_caller.dart';
 export 'src/rpc_transport.dart';
