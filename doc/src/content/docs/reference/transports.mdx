@@ -35,7 +35,7 @@ Constructor uses named arguments:
 
 `send` / `sendWithOptions` serialize `{method, input}`, invoke interceptors/network, parse `{data}` or `{error}`, and return the decoded raw result. This implementation uses **package:http**, not Dio. `.close()` closes an internally created client; a supplied client remains caller-owned.
 
-`RpcCallOptions({headers = const {}, bearerToken})` carries per-invocation HTTP values. `RpcBearerTokenProvider` may return a token synchronously or asynchronously. Request construction applies transport headers, provider token, call headers, then explicit call bearer token. Avoid mixed-case duplicates of the same header; use canonical lowercase names.
+`RpcCallOptions({headers = const {}, bearerToken, timeout, cancellation})` carries per-invocation values. `headers` and `bearerToken` are HTTP values and need a transport with per-call options. `timeout` and `cancellation` work on every transport: a unary call fails with `DEADLINE_EXCEEDED` or `CANCELLED`, `HttpRpcTransport` also aborts the request, and a stream ends with `CANCELLED` and stops its subscription (streams ignore `timeout`). `RpcBearerTokenProvider` may return a token synchronously or asynchronously. Request construction applies transport headers, provider token, call headers, then explicit call bearer token. Avoid mixed-case duplicates of the same header; use canonical lowercase names.
 
 Generated bearer-declared methods expose `options` when no required header wrapper is needed. Required header bindings generate a typed `...RequestOptions` class with header fields and optional `call: RpcCallOptions`. Inspect emitted signatures for exact names.
 

@@ -90,6 +90,24 @@ Here accessToken comes from the application's authentication flow. This snippet 
 
 Required `@FromHeader` bindings generate a typed `...RequestOptions` wrapper with header fields and optional `call: RpcCallOptions`. Inspect the actual generated signature rather than inventing a parameter name. See the [transport API reference](/dart-orpc/reference/transports) for option precedence.
 
+## Limit how long a call may take
+
+`timeout` and `cancellation` work on every transport, including WebSocket:
+
+```dart
+final todos = await client.todo.list(
+  options: const RpcCallOptions(timeout: Duration(seconds: 5)),
+);
+
+final stop = RpcCancellationSource();
+final pending = client.todo.list(
+  options: RpcCallOptions(cancellation: stop.signal),
+);
+stop.cancel(); // `pending` fails with RpcErrorCode.cancelled
+```
+
+A call past its timeout fails with `RpcErrorCode.deadlineExceeded`. `HttpRpcTransport` aborts the HTTP request in both cases. For a stream, cancelling ends it with `CANCELLED` and stops the subscription; streams ignore `timeout`. The server only learns about it when the connection closes, so keep server-side deadlines (`RpcHttpServerOptions.handlerTimeout`) for work that must stop.
+
 ## Call server streams
 
 If the application exposes a Stream procedure and enables WebSocket:
