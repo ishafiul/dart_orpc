@@ -74,7 +74,12 @@ echo "$pub_version" > "$out/rust_http_pub_version.txt"
 orpc_pub=$out/dart_orpc_pub_src
 mkdir -p "$orpc_pub/lib"
 cp -R servers/dart_orpc/bin "$orpc_pub/"
-cp servers/dart_orpc/lib/hello.dart "$orpc_pub/lib/"
+for source in servers/dart_orpc/lib/*.dart; do
+  case $source in
+    *.g.dart | *.freezed.dart | *.orpc.dart) ;; # generated again below
+    *) cp "$source" "$orpc_pub/lib/" ;;
+  esac
+done
 python3 -I - servers/dart_orpc/pubspec.yaml "$orpc_pub/pubspec.yaml" <<'PY'
 import re, sys
 text = open(sys.argv[1]).read()

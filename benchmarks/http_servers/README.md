@@ -14,7 +14,7 @@ Every server answers on port 18098, on one isolate or thread:
 | `serverpod` | Serverpod web `Route`s, from `../apps/serverpod_benchmark`, in production mode |
 | `shelf` | A `shelf_router` router on `dart:io` |
 
-Two workloads:
+Four workloads:
 
 - **plaintext**: `GET /plaintext` with no headers, answered with
   `Hello, World!`. It measures the server's own cost.
@@ -22,15 +22,30 @@ Two workloads:
   request ([tool/browser_headers.txt](tool/browser_headers.txt), about
   1 KB). The handler reads the user agent, the languages and the session
   cookie, as a page handler does, and answers their sizes as text.
+- **catalog** (dart_orpc servers only): `GET /catalog?category=books&page=2&limit=10`,
+  a paginated read with query coercion, validation and a nested response of
+  about 2.5 KB.
+- **checkout** (dart_orpc servers only): `POST /checkout` with
+  [../payloads/checkout.json](../payloads/checkout.json), a validated nested
+  write with calculated totals.
+
+catalog and checkout are the realistic workloads of
+[the framework benchmark](../README.md), on the same
+`benchmark_workloads` logic, as generated dart_orpc routes
+([servers/dart_orpc/lib/workloads.dart](servers/dart_orpc/lib/workloads.dart)).
+They measure the framework's own path (routing, input decoding and
+validation, JSON encoding), so only the dart_orpc servers run them.
 
 `rust_http` against `rust_http_pub`, and `dart_orpc` against
-`dart_orpc_pub`, show what a change does before it is released. `build.sh` compiles rust_http's native library from this checkout
+`dart_orpc_pub`, show what a change does before it is released.
+`build.sh` compiles rust_http's native library from this checkout
 and the servers' pubspecs turn prebuilt downloads off, so `rust_http` and
 `dart_orpc` run this checkout's Rust code; the build fails if the build hook
 picked another library. `rust_http_pub` runs the release's own prebuilt
 library, and `dart_orpc_pub` runs the rust_http release its dart_orpc
-release depends on, with that release's prebuilt library. `build/native.txt` records both. The Dart servers are AOT builds
-made with `dart build cli`.
+release depends on, with that release's prebuilt library.
+`build/native.txt` records which library each build uses. The Dart servers
+are AOT builds made with `dart build cli`.
 
 ## Run it
 
@@ -51,8 +66,23 @@ down several times. Set `SERVERS`, `WORKLOADS`, `SERVER_CPUS`, `ROUNDS`,
 Results go to `results/`: `runs.tsv` has one row per run, `summary.md` the
 mean per server and workload, and `raw/` the oha reports and server logs.
 
+`tool/check.py results/runs.tsv [percent]` is the regression check: for
+each workload it compares `rust_http` with `rust_http_pub` and `dart_orpc`
+with `dart_orpc_pub`, and exits 1 when one is more than `percent` (default
+10) slower than its release or either side answered with errors. Both ran
+in the same rounds on the same machine, so the check holds on a noisy one.
+
 On GitHub, run the **HTTP benchmark** workflow from the Actions tab. A pull
 request that changes `rust_http`, the dart_orpc runtime or the benchmark
-runs it too. It writes the summary to the run page, posts it as a comment on
-the pull request (a pull request run, or a manual run on a branch with an
-open pull request), and uploads `results/` as an artifact.
+runs it too. It writes the summary and the regression check to the run
+page, posts them as a comment on the pull request (a pull request run, or a
+manual run on a branch with an open pull request), and uploads `results/` as
+an artifact. The job fails when the regression check fails; a manual run
+can set its limit (`max_regression`).
+
+Each push to `main` that changes the same files runs it as well and adds its
+means to `history.tsv` (`tool/history.py`): one row per workload and server
+with the date and commit. The file is carried from one main run to the next
+as the `http-benchmark-history` artifact, kept for 90 days after the last
+run that wrote it. Rows from different runs ran on different machines, so
+read them as a trend, not as exact comparisons.

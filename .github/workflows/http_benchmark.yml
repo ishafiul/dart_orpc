@@ -3,15 +3,21 @@ name: HTTP benchmark
 # Runs benchmarks/http_servers: rust_http, Relic 2, hyper, Deno, dart_orpc,
 # Serverpod and Shelf answer on two CPUs while oha loads them from the
 # runner's other CPUs, once with no headers (plaintext) and once with a
-# browser's headers and cookies (headers). All servers run on the same
-# runner, in rotation, so their numbers can be compared.
+# browser's headers and cookies (headers). The dart_orpc servers also run
+# the realistic catalog read and checkout write. All servers run on the
+# same runner, in rotation, so their numbers can be compared.
 #
 # rust_http and dart_orpc are built from the checkout; rust_http_pub and
 # dart_orpc_pub are the same servers on the newest rust_http and dart_orpc
-# releases, so a pull request shows its change before it is published. A
-# pull request that changes the servers or the benchmark runs
-# it with the defaults. The results go to the run page and to a comment on
-# the pull request.
+# releases, so a pull request shows its change before it is published. The
+# job fails when either is more than max_regression percent slower than its
+# release on any workload, or answers with errors.
+#
+# A pull request that changes the servers or the benchmark runs it with the
+# defaults; the results go to the run page and to a comment on the pull
+# request. A push to main runs it too and adds the means to the history
+# (the http-benchmark-history artifact), carried from one main run to the
+# next.
 
 on:
   pull_request:
@@ -23,6 +29,22 @@ on:
       - packages/dart_orpc_http/**
       - packages/dart_orpc_luthor/**
       - benchmarks/http_servers/**
+      - benchmarks/packages/benchmark_workloads/**
+      - benchmarks/payloads/**
+      - benchmarks/apps/serverpod_benchmark/**
+      - .github/workflows/http_benchmark.yml
+  push:
+    branches: [main]
+    paths:
+      - packages/rust_http/**
+      - packages/dart_orpc/**
+      - packages/dart_orpc_core/**
+      - packages/dart_orpc_generator/**
+      - packages/dart_orpc_http/**
+      - packages/dart_orpc_luthor/**
+      - benchmarks/http_servers/**
+      - benchmarks/packages/benchmark_workloads/**
+      - benchmarks/payloads/**
       - benchmarks/apps/serverpod_benchmark/**
       - .github/workflows/http_benchmark.yml
   workflow_dispatch:
@@ -32,15 +54,19 @@ on:
         default: rust_http rust_http_pub relic hyper deno dart_orpc dart_orpc_pub serverpod shelf
       workloads:
         description: Workloads to run, separated by spaces
-        default: plaintext headers
+        default: plaintext headers catalog checkout
       rounds:
         description: Rounds; each round runs every server once
         default: "5"
       duration:
         description: Measured seconds per run
         default: "8"
+      max_regression:
+        description: Fail when this checkout is more than this percent slower than the release
+        default: "10"
 
 permissions:
+  actions: read # the previous main run's history artifact
   contents: read
   pull-requests: write
 
@@ -68,12 +94,22 @@ jobs:
       - name: Build the servers
         run: benchmarks/http_servers/build.sh
       - name: Run the benchmark
+        id: run
         env:
           SERVERS: ${{ inputs.servers }}
           WORKLOADS: ${{ inputs.workloads }}
           ROUNDS: ${{ inputs.rounds }}
           DURATION: ${{ inputs.duration }}
         run: benchmarks/http_servers/run.sh
+      - name: Check for regressions
+        id: check
+        shell: bash
+        env:
+          MAX_REGRESSION: ${{ inputs.max_regression }}
+        run: |
+          results=benchmarks/http_servers/results
+          python3 -I benchmarks/http_servers/tool/check.py "$results/runs.tsv" "${MAX_REGRESSION:-10}" \
+            | tee "$results/check.md"
       - name: Write the summary
         if: always()
         env:
@@ -90,6 +126,7 @@ jobs:
             echo
             if [ -f "$results/summary.md" ]; then
               cat "$results/summary.md"
+              [ -f "$results/check.md" ] && cat "$results/check.md" && echo
             else
               echo "The benchmark did not finish; see the [run]($RUN_URL)."
             fi
@@ -123,6 +160,30 @@ jobs:
           else
             gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/benchmark.md"
           fi
+      - name: Add to the history
+        if: always() && github.event_name == 'push' && steps.run.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          results=benchmarks/http_servers/results
+          # The newest earlier main run that kept a history; none starts it.
+          for id in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow http_benchmark.yml \
+            --branch main --event push --status completed --limit 20 --json databaseId --jq '.[].databaseId'); do
+            if gh run download "$id" --repo "$GITHUB_REPOSITORY" --name http-benchmark-history \
+              --dir "$RUNNER_TEMP/history" 2>/dev/null; then
+              cp "$RUNNER_TEMP/history/history.tsv" "$results/history.tsv"
+              break
+            fi
+          done
+          python3 -I benchmarks/http_servers/tool/history.py \
+            "$results/runs.tsv" "$results/history.tsv" "${GITHUB_SHA::7}" "$(date -u +%F)"
+          tail -n +2 "$results/history.tsv" | wc -l | xargs echo "history rows:"
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'push' && steps.run.outcome == 'success'
+        with:
+          name: http-benchmark-history
+          path: benchmarks/http_servers/results/history.tsv
+          retention-days: 90
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -6,6 +6,10 @@
 #   headers    GET /headers with a Chrome request's headers and cookies
 #              (tool/browser_headers.txt); the handler reads the user agent,
 #              the languages and the session cookie.
+#   catalog    GET /catalog?category=books&page=2&limit=10: query coercion
+#              and a nested ~2.5 KiB response (dart_orpc servers only).
+#   checkout   POST /checkout with ../payloads/checkout.json: a validated
+#              nested write (dart_orpc servers only).
 #
 # Each server answers on port 18098. On Linux the server is
 # pinned to SERVER_CPUS CPUs and oha to the others, so the load generator
@@ -14,7 +18,7 @@
 # the isolate, as it would in production. Every round runs each server once,
 # in rotation, so a change in machine load affects them all alike.
 #
-#   WORKLOADS workloads to run (default: plaintext headers)
+#   WORKLOADS workloads to run (default: plaintext headers catalog checkout)
 #   SERVERS   servers to run, in order (default: all)
 #   SERVER_CPUS  CPUs for the server (default: 2)
 #   ROUNDS    rounds (default: 5)
@@ -27,7 +31,7 @@ here=$PWD
 build=$here/build
 results=${RESULTS:-$here/results}
 servers=(${SERVERS:-rust_http rust_http_pub relic hyper deno dart_orpc dart_orpc_pub serverpod shelf})
-workloads=(${WORKLOADS:-plaintext headers})
+workloads=(${WORKLOADS:-plaintext headers catalog checkout})
 rounds=${ROUNDS:-5}
 duration=${DURATION:-8}
 warmup=${WARMUP:-2}
@@ -104,13 +108,23 @@ for round in $(seq "$rounds"); do
       echo "$server did not answer GET /plaintext" >&2 && exit 1
     fi
     for workload in "${workloads[@]}"; do
-      headers=()
-      [[ $workload == headers ]] && headers=("${browser[@]}")
+      request=()
+      path=/$workload
+      case $workload in
+        headers) request=("${browser[@]}") ;;
+        catalog | checkout)
+          # Application routes: only the dart_orpc servers have them.
+          [[ $server == dart_orpc* ]] || continue
+          [[ $workload == catalog ]] && path='/catalog?category=books&page=2&limit=10'
+          [[ $workload == checkout ]] &&
+            request=(-m POST -T application/json -D "$here/../payloads/checkout.json")
+          ;;
+      esac
       raw=$results/raw/$workload-$server-$round.json
       ${load_cpu[@]+"${load_cpu[@]}"} oha --no-tui -c "$connections" -z "${warmup}s" \
-        ${headers[@]+"${headers[@]}"} "$base/$workload" > /dev/null
+        ${request[@]+"${request[@]}"} "$base$path" > /dev/null
       ${load_cpu[@]+"${load_cpu[@]}"} oha --no-tui --output-format json -c "$connections" -z "${duration}s" \
-        ${headers[@]+"${headers[@]}"} "$base/$workload" > "$raw"
+        ${request[@]+"${request[@]}"} "$base$path" > "$raw"
       python3 -I "$here/tool/row.py" "$raw" "$workload" "$server" "$round" >> "$results/runs.tsv"
       echo "round $round: $(tail -n 1 "$results/runs.tsv")"
     done

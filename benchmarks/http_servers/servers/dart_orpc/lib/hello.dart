@@ -1,6 +1,10 @@
 import 'package:dart_orpc/dart_orpc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'workloads.dart';
+
+export 'workloads.dart';
+
 part 'hello.freezed.dart';
 part 'hello.g.dart';
 
@@ -49,7 +53,10 @@ String? _cookie(String? header, String name) {
 
 const _hello = MessageDto(message: 'Hello, World!');
 
-@Module(controllers: [HelloController])
+@Module(
+  controllers: [HelloController, WorkloadController],
+  providers: [WorkloadService],
+)
 final class HelloModule {
   const HelloModule();
 }

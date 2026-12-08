@@ -8,22 +8,44 @@
 // ignore_for_file: unnecessary_import
 
 export 'package:plaintext_dart_orpc_server/hello.dart';
+export 'package:plaintext_dart_orpc_server/workloads.dart';
 
 import 'package:dart_orpc/dart_orpc.dart';
 import 'package:plaintext_dart_orpc_server/hello.dart';
+import 'package:plaintext_dart_orpc_server/workloads.dart';
 
 class _$HelloModuleContainer {
-  _$HelloModuleContainer({required this.helloController});
+  _$HelloModuleContainer({
+    required this.workloadService,
+    required this.helloController,
+    required this.workloadController,
+  });
+
+  final WorkloadService workloadService;
 
   final HelloController helloController;
 
-  Future<void> dispose() => disposeRpcProviders([helloController]);
+  final WorkloadController workloadController;
+
+  Future<void> dispose() => disposeRpcProviders([
+    workloadController,
+    helloController,
+    workloadService,
+  ]);
 }
 
 _$HelloModuleContainer _$createHelloModuleContainer() {
+  final workloadService = WorkloadService();
+
   final helloController = HelloController();
 
-  return _$HelloModuleContainer(helloController: helloController);
+  final workloadController = WorkloadController(workloadService);
+
+  return _$HelloModuleContainer(
+    workloadService: workloadService,
+    helloController: helloController,
+    workloadController: workloadController,
+  );
 }
 
 RpcProcedureRegistry _$createHelloModuleProcedureRegistryFromContainer(
@@ -58,6 +80,30 @@ RpcProcedureRegistry _$createHelloModuleProcedureRegistryFromContainer(
       metadata: metadataRegistry['hello.headers']!,
 
       handler: (context, input) => container.helloController.headers(context),
+    ),
+    RpcUnaryProcedure<CatalogQueryDto, CatalogResponseDto>(
+      method: 'workload.catalog',
+      decodeInput: (rawInput) => decodeRpcInputWithLuthor<CatalogQueryDto>(
+        rawInput: rawInput,
+        method: 'workload.catalog',
+        validate: $CatalogQueryDtoValidate,
+      ),
+      encodeOutput: (output) => output.toJson(),
+      metadata: metadataRegistry['workload.catalog']!,
+
+      handler: (context, input) => container.workloadController.catalog(input),
+    ),
+    RpcUnaryProcedure<CheckoutInputDto, CheckoutResponseDto>(
+      method: 'workload.checkout',
+      decodeInput: (rawInput) => decodeRpcInputWithLuthor<CheckoutInputDto>(
+        rawInput: rawInput,
+        method: 'workload.checkout',
+        validate: $CheckoutInputDtoValidate,
+      ),
+      encodeOutput: (output) => output.toJson(),
+      metadata: metadataRegistry['workload.checkout']!,
+
+      handler: (context, input) => container.workloadController.checkout(input),
     ),
   ]);
 }
@@ -115,6 +161,58 @@ RestRouteRegistry _$createHelloModuleRestRouteRegistryFromContainer(
       },
       metadata: metadataRegistry['hello.headers']!,
     ),
+    RestUnaryRoute(
+      method: 'GET',
+      path: '/catalog',
+      handler: (context, request, pathParameters) {
+        final rawInput = <String, Object?>{};
+        rawInput['category'] = decodeRestScalarParameter<String>(
+          rawValue: request.queryParameters['category'],
+          source: 'query parameter',
+          name: 'category',
+          route: 'GET /catalog',
+        );
+        rawInput['page'] = decodeRestScalarParameter<int>(
+          rawValue: request.queryParameters['page'],
+          source: 'query parameter',
+          name: 'page',
+          route: 'GET /catalog',
+        );
+        rawInput['limit'] = decodeRestScalarParameter<int>(
+          rawValue: request.queryParameters['limit'],
+          source: 'query parameter',
+          name: 'limit',
+          route: 'GET /catalog',
+        );
+        final input = ((rawInput) => decodeRpcInputWithLuthor<CatalogQueryDto>(
+          rawInput: rawInput,
+          method: 'workload.catalog',
+          validate: $CatalogQueryDtoValidate,
+        ))(rawInput);
+        final output = container.workloadController.catalog(input);
+        return output.toJson();
+      },
+      metadata: metadataRegistry['workload.catalog']!,
+    ),
+    RestUnaryRoute(
+      method: 'POST',
+      path: '/checkout',
+      handler: (context, request, pathParameters) {
+        final rawInput = decodeRestRpcInputBody(
+          request,
+          route: 'POST /checkout',
+          parameterName: 'input',
+        );
+        final input = ((rawInput) => decodeRpcInputWithLuthor<CheckoutInputDto>(
+          rawInput: rawInput,
+          method: 'workload.checkout',
+          validate: $CheckoutInputDtoValidate,
+        ))(rawInput);
+        final output = container.workloadController.checkout(input);
+        return output.toJson();
+      },
+      metadata: metadataRegistry['workload.checkout']!,
+    ),
   ]);
 }
 
@@ -141,6 +239,50 @@ final ProcedureMetadataRegistry _$helloModuleProcedureMetadata =
         methodName: 'headers',
         path: RestProcedureMetadata(method: 'GET', path: '/headers'),
         outputTypeCode: 'MessageDto',
+      ),
+      const ProcedureMetadata(
+        rpcMethod: 'workload.catalog',
+        controllerNamespace: 'workload',
+        methodName: 'catalog',
+        path: RestProcedureMetadata(method: 'GET', path: '/catalog'),
+        inputTypeCode: 'CatalogQueryDto',
+        outputTypeCode: 'CatalogResponseDto',
+        parameters: [
+          ProcedureParameterMetadata(
+            parameterName: 'category',
+            wireName: 'category',
+            source: ProcedureParameterSourceKind.query,
+            typeCode: 'String',
+          ),
+          ProcedureParameterMetadata(
+            parameterName: 'page',
+            wireName: 'page',
+            source: ProcedureParameterSourceKind.query,
+            typeCode: 'int',
+          ),
+          ProcedureParameterMetadata(
+            parameterName: 'limit',
+            wireName: 'limit',
+            source: ProcedureParameterSourceKind.query,
+            typeCode: 'int',
+          ),
+        ],
+      ),
+      const ProcedureMetadata(
+        rpcMethod: 'workload.checkout',
+        controllerNamespace: 'workload',
+        methodName: 'checkout',
+        path: RestProcedureMetadata(method: 'POST', path: '/checkout'),
+        inputTypeCode: 'CheckoutInputDto',
+        outputTypeCode: 'CheckoutResponseDto',
+        parameters: [
+          ProcedureParameterMetadata(
+            parameterName: 'input',
+            wireName: 'input',
+            source: ProcedureParameterSourceKind.body,
+            typeCode: 'CheckoutInputDto',
+          ),
+        ],
       ),
     ]);
 
@@ -277,6 +419,86 @@ RpcHttpApp dartOrpcBuildHelloModuleRpcApp({
 DtoSchemaRegistry _$createHelloModuleLocalDtoSchemaRegistry() {
   return DtoSchemaRegistry(const [
     DtoSchemaMetadata(
+      name: 'CatalogQueryDto',
+      fields: [
+        DtoFieldMetadata(
+          wireName: 'category',
+          type: DtoStringType(),
+          constraints: DtoFieldConstraints(min: 1),
+        ),
+        DtoFieldMetadata(
+          wireName: 'page',
+          type: DtoIntegerType(),
+          constraints: DtoFieldConstraints(min: 1),
+        ),
+        DtoFieldMetadata(
+          wireName: 'limit',
+          type: DtoIntegerType(),
+          constraints: DtoFieldConstraints(min: 1, max: 100),
+        ),
+      ],
+    ),
+    DtoSchemaMetadata(
+      name: 'CheckoutCustomerDto',
+      fields: [
+        DtoFieldMetadata(
+          wireName: 'id',
+          type: DtoStringType(),
+          constraints: DtoFieldConstraints(min: 1),
+        ),
+      ],
+    ),
+    DtoSchemaMetadata(
+      name: 'CheckoutInputDto',
+      fields: [
+        DtoFieldMetadata(
+          wireName: 'customer',
+          type: DtoObjectType('CheckoutCustomerDto'),
+        ),
+        DtoFieldMetadata(
+          wireName: 'currency',
+          type: DtoStringType(),
+          constraints: DtoFieldConstraints(min: 1),
+        ),
+        DtoFieldMetadata(
+          wireName: 'items',
+          type: DtoListType(DtoObjectType('CheckoutItemDto')),
+          customValidation: true,
+        ),
+        DtoFieldMetadata(
+          wireName: 'coupon',
+          type: DtoStringType(),
+          nullable: true,
+          required: false,
+        ),
+        DtoFieldMetadata(
+          wireName: 'shippingAddress',
+          type: DtoMapType(DtoAnyType(), valueNullable: true),
+          required: false,
+        ),
+      ],
+    ),
+    DtoSchemaMetadata(
+      name: 'CheckoutItemDto',
+      fields: [
+        DtoFieldMetadata(
+          wireName: 'sku',
+          type: DtoStringType(),
+          constraints: DtoFieldConstraints(min: 1),
+        ),
+        DtoFieldMetadata(
+          wireName: 'quantity',
+          type: DtoIntegerType(),
+          constraints: DtoFieldConstraints(min: 1),
+        ),
+        DtoFieldMetadata(
+          wireName: 'unitPriceCents',
+          type: DtoIntegerType(),
+          constraints: DtoFieldConstraints(min: 1),
+        ),
+      ],
+    ),
+    DtoSchemaMetadata(
       name: 'MessageDto',
       fields: [DtoFieldMetadata(wireName: 'message', type: DtoStringType())],
     ),
@@ -302,6 +524,7 @@ class HelloClientRoot {
   final RpcClientTransports _transports;
 
   late final hello = HelloClient(_transports);
+  late final workload = WorkloadClient(_transports);
 }
 
 class HelloClient {
@@ -335,6 +558,46 @@ class HelloClient {
         ),
       ),
     );
+  }
+}
+
+class WorkloadClient {
+  WorkloadClient(this._transports);
+
+  final RpcClientTransports _transports;
+
+  Future<CatalogResponseDto> catalog(CatalogQueryDto input) {
+    return RpcCaller(_transports.requireUnary('workload.catalog'))
+        .call<CatalogResponseDto>(
+          method: 'workload.catalog',
+          input: input.toJson(),
+          options: null,
+          decode: (json) => CatalogResponseDto.fromJson(
+            Map<String, dynamic>.from(
+              expectJsonObject(
+                json,
+                context: 'RPC response for "workload.catalog"',
+              ),
+            ),
+          ),
+        );
+  }
+
+  Future<CheckoutResponseDto> checkout(CheckoutInputDto input) {
+    return RpcCaller(_transports.requireUnary('workload.checkout'))
+        .call<CheckoutResponseDto>(
+          method: 'workload.checkout',
+          input: input.toJson(),
+          options: null,
+          decode: (json) => CheckoutResponseDto.fromJson(
+            Map<String, dynamic>.from(
+              expectJsonObject(
+                json,
+                context: 'RPC response for "workload.checkout"',
+              ),
+            ),
+          ),
+        );
   }
 }
 
