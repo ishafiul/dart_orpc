@@ -15,7 +15,6 @@ No ready items.
   `onComplete`.
 - [ ] **SEC-001 · P1 · Feature:** Document the application authentication integration
   model.
-- [ ] **CLIENT-002 · P1 · Feature:** Add an opt-in retry policy.
 - [ ] **CLIENT-003 · P1 · Feature:** Add RPC batching.
 - [ ] **HTTP-003 · P1 · Security:** Harden the custom HTTP implementation and expand
   security and edge-case coverage.
@@ -82,6 +81,10 @@ No blocked items.
 
 ## Done
 
+- [x] **CLIENT-002 · P1 · Feature:** `RpcRetryInterceptor` retries HTTP calls the
+  server refused before running them (503, 429, honouring `Retry-After`) with
+  `RetryPolicy` backoff; other retries need an explicit `retryIf`.
+  `HttpRpcRequest.cancellation` lets interceptors stop with the call.
 - [x] **BUG-008 · P1 · Fix:** A request waiting for its answer is cancelled when
   its client disconnects: rust_http tells Dart (`RequestGone`) and fails the
   response's `done`, which dart_orpc already turns into cancellation.
