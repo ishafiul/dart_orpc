@@ -67,6 +67,8 @@ final class HttpRpcTransport implements RpcUnaryTransportWithOptions {
         if (identical(error, limits?.reason)) rethrow;
         throw RpcClientException(
           'Failed to send RPC request to ${httpRequest.uri}: $error',
+          kind: RpcClientErrorKind.connection,
+          cause: error,
         );
       }
 
@@ -142,6 +144,8 @@ final class HttpRpcTransport implements RpcUnaryTransportWithOptions {
     } on Object catch (error) {
       throw RpcClientException(
         'Failed to send RPC request to ${request.uri}: $error',
+        kind: RpcClientErrorKind.connection,
+        cause: error,
       );
     }
 
@@ -165,41 +169,52 @@ final class HttpRpcTransport implements RpcUnaryTransportWithOptions {
     } on Object catch (error) {
       throw RpcClientException(
         'Failed to encode RPC request for "${request.method}": $error',
+        kind: RpcClientErrorKind.encoding,
+        cause: error,
       );
     }
   }
 
   Object? _parseResponse(HttpRpcResponse response) {
     final responseUri = response.request.uri;
+    final status = response.statusCode;
     if (response.body.isEmpty) {
-      throw RpcClientException('RPC response from $responseUri was empty.');
+      throw _invalidResponse(
+        'RPC response from $responseUri was empty.',
+        status,
+      );
     }
 
     final Object? decoded;
     try {
       decoded = jsonDecode(response.body);
-    } on FormatException {
-      throw RpcClientException(
+    } on FormatException catch (error) {
+      throw _invalidResponse(
         'RPC response from $responseUri was not valid JSON.',
+        status,
+        cause: error,
       );
     }
 
     final object = _expectClientJsonObject(
       value: decoded,
       context: 'RPC response from $responseUri',
+      statusCode: status,
     );
     if (object.containsKey('error')) {
       final error = _expectClientJsonObject(
         value: object['error'],
         context: 'RPC error response from $responseUri',
+        statusCode: status,
       );
-      final code = _expectClientStringField(error, 'code');
-      final message = _expectClientStringField(error, 'message');
+      final code = _expectClientStringField(error, 'code', status);
+      final message = _expectClientStringField(error, 'message', status);
       final parsedCode = RpcErrorCode.tryParseWireName(code);
 
       if (parsedCode == null) {
-        throw RpcClientException(
+        throw _invalidResponse(
           'RPC response from $responseUri returned unknown error code "$code".',
+          status,
         );
       }
 
@@ -214,14 +229,16 @@ final class HttpRpcTransport implements RpcUnaryTransportWithOptions {
     }
 
     if (response.statusCode >= 400) {
-      throw RpcClientException(
-        'RPC response from $responseUri returned HTTP ${response.statusCode} without an RPC error envelope.',
+      throw _invalidResponse(
+        'RPC response from $responseUri returned HTTP $status without an RPC error envelope.',
+        status,
       );
     }
 
     if (!object.containsKey('data')) {
-      throw RpcClientException(
+      throw _invalidResponse(
         'RPC response from $responseUri must contain a "data" field.',
+        status,
       );
     }
 
@@ -236,22 +253,38 @@ final class HttpRpcTransport implements RpcUnaryTransportWithOptions {
     return endpointPath.startsWith('/') ? endpointPath : '/$endpointPath';
   }
 
+  static RpcClientException _invalidResponse(
+    String message,
+    int statusCode, {
+    Object? cause,
+  }) => RpcClientException(
+    message,
+    kind: RpcClientErrorKind.invalidResponse,
+    statusCode: statusCode,
+    cause: cause,
+  );
+
   static JsonObject _expectClientJsonObject({
     required Object? value,
     required String context,
+    required int statusCode,
   }) {
     try {
       return expectJsonObject(value, context: context);
     } on RpcException catch (error) {
-      throw RpcClientException(error.message);
+      throw _invalidResponse(error.message, statusCode);
     }
   }
 
-  static String _expectClientStringField(JsonObject json, String field) {
+  static String _expectClientStringField(
+    JsonObject json,
+    String field,
+    int statusCode,
+  ) {
     try {
       return expectStringField(json, field, nonEmpty: true);
     } on RpcException catch (error) {
-      throw RpcClientException(error.message);
+      throw _invalidResponse(error.message, statusCode);
     }
   }
 }

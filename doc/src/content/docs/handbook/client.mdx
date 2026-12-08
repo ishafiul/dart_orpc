@@ -129,7 +129,28 @@ Cancel subscriptions and await socket.close when their owning screen/session end
 
 ## Handle expected versus transport failures
 
-`RpcException` represents known server codes such as NOT_FOUND, UNAUTHORIZED, and BAD_REQUEST. Compare `error.code` with RpcErrorCode values. For BAD_REQUEST validation failures, `error.validationIssues` lists each field problem with its `path`, `code` and `message`, so forms can show errors next to fields; see [Validation issues](/dart-orpc/guides/errors-and-context#validation-issues). `RpcClientException` covers malformed responses, unavailable connections, and other client/transport failures.
+`RpcException` represents known server codes such as NOT_FOUND, UNAUTHORIZED, and BAD_REQUEST. Compare `error.code` with RpcErrorCode values. For BAD_REQUEST validation failures, `error.validationIssues` lists each field problem with its `path`, `code` and `message`, so forms can show errors next to fields; see [Validation issues](/dart-orpc/guides/errors-and-context#validation-issues). `RpcClientException` covers failures on the client side; its `kind` says which:
+
+```dart
+try {
+  await client.todo.list();
+} on RpcException catch (error) {
+  // The server answered with an error code.
+} on RpcClientException catch (error) {
+  switch (error.kind) {
+    case RpcClientErrorKind.connection: // offline, refused, dropped: retry later
+    case RpcClientErrorKind.invalidResponse: // a proxy or wrong URL answered; see error.statusCode
+    case RpcClientErrorKind.decoding: // the result does not match this client's contract
+    case RpcClientErrorKind.encoding:
+    case RpcClientErrorKind.closed:
+    case RpcClientErrorKind.configuration:
+    case RpcClientErrorKind.unknown:
+      rethrow;
+  }
+}
+```
+
+`error.cause` holds the underlying error, such as a `SocketException`, and `error.statusCode` the HTTP status when there was a response.
 
 Do not blindly retry a failed mutation: the server may have committed it before the response was lost. Use bounded retries with an application idempotency policy where duplicate effects matter.
 
