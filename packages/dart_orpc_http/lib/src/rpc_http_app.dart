@@ -186,7 +186,7 @@ final class RpcHttpApp {
     _metrics = metrics == null ? null : RpcHttpMetricsCollector();
     final cors = serverOptions.cors;
     _cors = cors == null ? null : CompiledCorsPolicy(cors);
-    handler = createRpcHttpHandler(
+    final dispatch = createRpcHttpDispatch(
       procedures: procedures,
       restRoutes: this.restRoutes,
       openApiDocument: openApiDocument,
@@ -204,8 +204,10 @@ final class RpcHttpApp {
       sseHeartbeatInterval: sseHeartbeatInterval,
       sseFlushEachChunk: sseFlushEachChunk,
       encodeJsonToBytes: encodeJsonToBytes,
-      middleware: this.middleware,
     );
+    handler = rpcHttpHandlerWith(dispatch, this.middleware);
+    // Without middleware, requests skip the Future the handler returns.
+    _dispatch = this.middleware.isEmpty ? dispatch : handler;
   }
 
   final RpcProcedureRegistry procedures;
@@ -237,6 +239,7 @@ final class RpcHttpApp {
   final List<RpcHttpUpgradeHandler> upgradeHandlers;
   final List<RpcHttpMiddleware> middleware;
   late final RpcHttpHandler handler;
+  late final RpcHttpDispatch _dispatch;
   late final RpcHttpRateLimiter? _rateLimiter;
   late final RpcHttpMetricsCollector? _metrics;
   late final CompiledCorsPolicy? _cors;
@@ -478,15 +481,13 @@ final class RpcHttpApp {
         _metrics != null ||
         serverOptions.onComplete != null ||
         observation != null;
-    final exchange = _HttpExchange(cancellation, timed: observed);
-    exchange.request = RpcHttpRequest(
+    final exchange = _HttpExchange(
+      cancellation,
       method: request.method,
-      path: '/',
-      cancellation: cancellation.signal,
+      timed: observed,
     );
     _metrics?.begin();
     StreamIterator<List<int>>? requestChunks;
-    var upgraded = false;
     void report(Object error, StackTrace stack) {
       if (exchange.finished) return;
       // Dropped error details accompany the error already reported for this
@@ -513,23 +514,28 @@ final class RpcHttpApp {
       }
     }
 
-    unawaited(
-      request.response.done.then(
-        (_) {
-          if (!exchange.finishedWriting && !upgraded) {
-            exchange.disconnected = true;
-            cancellation.cancel();
-          }
-        },
-        onError: (Object error, StackTrace stack) {
-          if (!exchange.finishedWriting && !upgraded) {
-            exchange.disconnected = true;
-            report(error, stack);
-            cancellation.cancel();
-          }
-        },
-      ),
-    );
+    // A client that goes away cancels the exchange. Only an exchange that
+    // waits can see it, so the listener is added before the first wait.
+    exchange.watchDisconnect = () {
+      exchange.watchDisconnect = null;
+      unawaited(
+        request.response.done.then(
+          (_) {
+            if (!exchange.finishedWriting && !exchange.upgraded) {
+              exchange.disconnected = true;
+              cancellation.cancel();
+            }
+          },
+          onError: (Object error, StackTrace stack) {
+            if (!exchange.finishedWriting && !exchange.upgraded) {
+              exchange.disconnected = true;
+              report(error, stack);
+              cancellation.cancel();
+            }
+          },
+        ),
+      );
+    };
     try {
       exchange.request = _toRpcRequest(
         request,
@@ -576,8 +582,9 @@ final class RpcHttpApp {
       }
       for (final upgradeHandler in upgradeHandlers) {
         if (upgradeHandler.canHandle(request)) {
+          exchange.watchDisconnect?.call();
           final context = await _createContext(exchange.request);
-          upgraded = true;
+          exchange.upgraded = true;
           exchange.statusCode = HttpStatus.switchingProtocols;
           final upgradeRequest = exchange.request;
           await upgradeHandler.handle(request, context, (
@@ -612,6 +619,7 @@ final class RpcHttpApp {
         cancellation.signal.throwIfCancelled();
         exchange.bodyRead = true;
       } else {
+        exchange.watchDisconnect?.call();
         requestChunks = StreamIterator(
           _cancellableChunks(request, cancellation.signal),
         );
@@ -619,24 +627,31 @@ final class RpcHttpApp {
         exchange.bodyRead = true;
         exchange.request = exchange.request.copyWith(bodyBytes: bytes);
       }
-      final deadline = serverOptions.handlerTimeout;
-      final responseFuture = Future<RpcHttpResponse>.sync(
-        () => handler(exchange.request),
-      );
-      final response = await _untilCancelled(
-        deadline == null
-            ? responseFuture
-            : responseFuture.timeout(
-                deadline,
-                onTimeout: () {
-                  throw RpcException.deadlineExceeded(
-                    'HTTP handler deadline exceeded.',
-                  );
-                },
-              ),
-        cancellation.signal,
-      );
-      await _writeResponse(request, response, exchange);
+      final result = _dispatch(exchange.request);
+      final RpcHttpResponse response;
+      if (result is Future<RpcHttpResponse>) {
+        exchange.watchDisconnect?.call();
+        final deadline = serverOptions.handlerTimeout;
+        response = await _untilCancelled(
+          deadline == null
+              ? result
+              : result.timeout(
+                  deadline,
+                  onTimeout: () {
+                    throw RpcException.deadlineExceeded(
+                      'HTTP handler deadline exceeded.',
+                    );
+                  },
+                ),
+          cancellation.signal,
+        );
+      } else {
+        // Answered without waiting: nothing ran that could cancel it.
+        cancellation.signal.throwIfCancelled();
+        response = result;
+      }
+      final written = _writeResponse(request, response, exchange);
+      if (written is Future<void>) await written;
     } catch (error, stack) {
       if (exchange.startedWriting &&
           (error is SocketException || error is HttpException))
@@ -648,7 +663,9 @@ final class RpcHttpApp {
           : error is FormatException
           ? RpcException.badRequest('Request body must be valid UTF-8.')
           : RpcException.internalError();
-      if (!exchange.startedWriting && !exchange.disconnected && !upgraded) {
+      if (!exchange.startedWriting &&
+          !exchange.disconnected &&
+          !exchange.upgraded) {
         request.response.headers.clear();
         request.response.persistentConnection = false;
         try {
@@ -671,10 +688,12 @@ final class RpcHttpApp {
       cancellation.cancel();
       if (admitted != null) _requests.end(admitted);
       // Send rejections before cancelling input, which can close the socket.
-      try {
-        await requestChunks?.cancel();
-      } on Object {
-        /* Connection may already be gone. */
+      if (requestChunks != null) {
+        try {
+          await requestChunks.cancel();
+        } on Object {
+          /* Connection may already be gone. */
+        }
       }
       if (observed) {
         final completed = RpcHttpCompletion(
@@ -714,11 +733,12 @@ final class RpcHttpApp {
     }
   }
 
-  Future<void> _writeResponse(
+  /// Writes [response]. A buffered body needs no Future.
+  FutureOr<void> _writeResponse(
     HttpRequest native,
     RpcHttpResponse response,
     _HttpExchange exchange,
-  ) async {
+  ) {
     final cors = _cors;
     if (cors != null) response = cors.applyResponse(exchange.request, response);
     if (serverOptions.compress)
@@ -727,7 +747,7 @@ final class RpcHttpApp {
     final output = native.response;
     output.statusCode = response.statusCode;
     response.headers.forEach(output.headers.set);
-    output.cookies.addAll(response.cookies);
+    if (response.cookies.isNotEmpty) output.cookies.addAll(response.cookies);
     for (final entry in response.headerValues.entries) {
       for (final value in entry.value) {
         output.headers.add(entry.key, value);
@@ -746,9 +766,7 @@ final class RpcHttpApp {
     if (native.method == 'HEAD' ||
         response.statusCode == 204 ||
         response.statusCode == 304) {
-      exchange.finishedWriting = true;
-      await output.close();
-      return;
+      return _finishWriting(output, exchange);
     }
     switch (response.content) {
       case RpcBufferedHttpBody(:final value):
@@ -760,34 +778,55 @@ final class RpcHttpApp {
           exchange.sentBytes += bytes.length;
           output.add(bytes);
         }
+        return _finishWriting(output, exchange);
       case RpcStreamingHttpBody(:final chunks, :final flushEachChunk):
-        exchange.streaming = true;
-        _metrics?.beginStream();
-        final counted =
-            _cancellableChunks(
-              chunks,
-              exchange.cancellation.signal,
-              onConsumerCancel: () {
-                exchange.disconnected = true;
-                exchange.statusCode = RpcErrorCode.cancelled.statusCode;
-                exchange.request.onError?.call(
-                  RpcException.cancelled('HTTP consumer disconnected.'),
-                  StackTrace.current,
-                );
-                exchange.cancellation.cancel();
-              },
-            ).map((bytes) {
-              exchange.startedWriting = true;
-              exchange.sentBytes += bytes.length;
-              return bytes;
-            });
-        if (flushEachChunk) {
-          output.bufferOutput = false;
-        }
-        // IOSink owns stream cancellation on socket failure. Disabling output
-        // buffering retains immediate SSE delivery without a manual write loop.
-        await output.addStream(counted);
+        exchange.watchDisconnect?.call();
+        return _writeStream(output, chunks, flushEachChunk, exchange);
     }
+  }
+
+  /// Ends [output]. rust_http sends a whole response without a Future.
+  FutureOr<void> _finishWriting(HttpResponse output, _HttpExchange exchange) {
+    exchange.finishedWriting = true;
+    if (output is RustHttpResponse) {
+      output.end();
+      return null;
+    }
+    return output.close();
+  }
+
+  Future<void> _writeStream(
+    HttpResponse output,
+    Stream<List<int>> chunks,
+    bool flushEachChunk,
+    _HttpExchange exchange,
+  ) async {
+    exchange.streaming = true;
+    _metrics?.beginStream();
+    final counted =
+        _cancellableChunks(
+          chunks,
+          exchange.cancellation.signal,
+          onConsumerCancel: () {
+            exchange.disconnected = true;
+            exchange.statusCode = RpcErrorCode.cancelled.statusCode;
+            exchange.request.onError?.call(
+              RpcException.cancelled('HTTP consumer disconnected.'),
+              StackTrace.current,
+            );
+            exchange.cancellation.cancel();
+          },
+        ).map((bytes) {
+          exchange.startedWriting = true;
+          exchange.sentBytes += bytes.length;
+          return bytes;
+        });
+    if (flushEachChunk) {
+      output.bufferOutput = false;
+    }
+    // IOSink owns stream cancellation on socket failure. Disabling output
+    // buffering retains immediate SSE delivery without a manual write loop.
+    await output.addStream(counted);
     exchange.finishedWriting = true;
     await output.close();
   }
@@ -863,23 +902,17 @@ final class RpcHttpApp {
     String? requestId,
     void Function(Object, StackTrace)? onError,
   }) {
-    final headers = <String, String>{};
-    request.headers.forEach((key, values) {
-      if (values.isNotEmpty)
-        // Transports send lowercase names; toLowerCase returns the same
-        // string then, and keeps the lowercaseNames promise if one doesn't.
-        headers[key.toLowerCase()] = values.length == 1
-            ? values.single
-            : values.join(',');
-    });
     final uri = request.uri;
     return nativeRpcHttpRequest(
       method: request.method,
       path: uri.path.isEmpty ? '/' : uri.path,
       uri: uri,
       remoteAddress: () => request.connectionInfo?.remoteAddress.address,
-      headers: adoptRpcHeaders(headers, lowercaseNames: true),
-      queryParameters: uri.queryParameters,
+      headers: adoptRpcHeaders(
+        _NativeHeaderMap(request.headers),
+        lowercaseNames: true,
+      ),
+      queryParameters: uri.hasQuery ? uri.queryParameters : const {},
       queryParametersAll: uri.hasQuery
           ? Map.unmodifiable(
               uri.queryParametersAll.map(
@@ -967,13 +1000,30 @@ final class RpcHttpApp {
 }
 
 final class _HttpExchange {
-  _HttpExchange(this.cancellation, {required bool timed})
-    : watch = timed ? (Stopwatch()..start()) : null;
+  _HttpExchange(
+    this.cancellation, {
+    required String method,
+    required bool timed,
+  }) : _method = method,
+       watch = timed ? (Stopwatch()..start()) : null;
   final RpcCancellationSource cancellation;
+  final String _method;
 
   /// Only started when metrics or `onComplete` will read the elapsed time.
   final Stopwatch? watch;
-  late RpcHttpRequest request;
+
+  /// Adds the disconnect listener; null once added.
+  void Function()? watchDisconnect;
+  bool upgraded = false;
+
+  /// The request; a bare stand-in until the native request is read.
+  RpcHttpRequest get request => _request ??= RpcHttpRequest(
+    method: _method,
+    path: '/',
+    cancellation: cancellation.signal,
+  );
+  set request(RpcHttpRequest value) => _request = value;
+  RpcHttpRequest? _request;
   String route = '/unmatched';
   int statusCode = 500;
   int receivedBytes = 0;
@@ -985,6 +1035,63 @@ final class _HttpExchange {
   bool disconnected = false;
   bool errorReported = false;
   bool bodyRead = false;
+}
+
+/// A native request's headers as a map of lowercase names to values
+/// (several joined with `,`), copied on first use: most requests read none.
+final class _NativeHeaderMap extends MapBase<String, String> {
+  _NativeHeaderMap(this._headers);
+
+  final HttpHeaders _headers;
+
+  late final Map<String, String> _map = () {
+    final map = <String, String>{};
+    _headers.forEach((key, values) {
+      if (values.isNotEmpty)
+        // Transports send lowercase names; toLowerCase returns the same
+        // string then, and keeps the lowercaseNames promise if one doesn't.
+        map[key.toLowerCase()] = values.length == 1
+            ? values.single
+            : values.join(',');
+    });
+    return map;
+  }();
+
+  @override
+  String? operator [](Object? key) => _map[key];
+
+  @override
+  bool containsKey(Object? key) => _map.containsKey(key);
+
+  @override
+  int get length => _map.length;
+
+  @override
+  bool get isEmpty => _map.isEmpty;
+
+  @override
+  bool get isNotEmpty => _map.isNotEmpty;
+
+  @override
+  Iterable<String> get keys => _map.keys;
+
+  @override
+  Iterable<MapEntry<String, String>> get entries => _map.entries;
+
+  @override
+  void forEach(void Function(String key, String value) action) =>
+      _map.forEach(action);
+
+  @override
+  void operator []=(String key, String value) =>
+      throw UnsupportedError('Request headers are read-only.');
+
+  @override
+  String? remove(Object? key) =>
+      throw UnsupportedError('Request headers are read-only.');
+
+  @override
+  void clear() => throw UnsupportedError('Request headers are read-only.');
 }
 
 Stream<List<int>> _cancellableChunks(
