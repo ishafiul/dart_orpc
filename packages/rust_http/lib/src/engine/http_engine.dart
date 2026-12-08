@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../http/rust_http_tls.dart';
 import '../protocol/inbound_record.dart';
 import '../protocol/record_buffer.dart';
 
@@ -25,6 +26,7 @@ final class BindConfig {
     required this.idleTimeout,
     this.shared = false,
     this.streamRequestBodies = false,
+    this.tls,
   });
 
   /// The port, 0 for any.
@@ -53,6 +55,9 @@ final class BindConfig {
 
   /// Whether requests can reach Dart before their body is complete.
   final bool streamRequestBodies;
+
+  /// TLS for every connection, or null for plain TCP.
+  final RustHttpTls? tls;
 }
 
 /// The native HTTP core, as the Dart server sees it.

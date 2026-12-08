@@ -24,7 +24,7 @@
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, VecDeque};
-use std::io::{ErrorKind, Read};
+use std::io::ErrorKind;
 use std::net::Shutdown;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -37,6 +37,8 @@ use tungstenite::protocol::frame::coding::CloseCode;
 use tungstenite::protocol::{CloseFrame, Role, WebSocketConfig, WebSocketContext};
 use tungstenite::{Error as WsError, Message, Utf8Bytes};
 
+use rustls::ServerConfig;
+
 use crate::compress::{CompressJob, Compressor};
 use crate::connection::{Connection, Due, NeedsRoom, ParseContext, StreamTail};
 use crate::http::parse_length;
@@ -47,6 +49,7 @@ use crate::limits::{
     ACCEPT_RETRY, LINGER_MAX, Limits, MAX_ACCEPTS_PER_TURN, READ_ROOM, WS_HOLD, WS_OUT_MAX,
     WS_READ, WS_UNACKED,
 };
+use crate::link::Link;
 use crate::listener::{self, Endpoint, ListenerSource, peer_bytes};
 use crate::protocol::kinds::{InboundKind, OutboundKind};
 use crate::protocol::outbox::Outbox;
@@ -96,6 +99,8 @@ pub struct EventLoop {
     /// The server stops: no lingering close.
     stopped: bool,
     waker: Arc<Waker>,
+    /// TLS for accepted connections, when the server has it.
+    tls: Option<Arc<ServerConfig>>,
     compressor: Compressor,
     /// The read buffer lent to each connection in turn.
     scratch: Vec<u8>,
@@ -146,6 +151,7 @@ impl EventLoop {
             draining: false,
             drained_reported: false,
             stopped: false,
+            tls: None,
             compressor: Compressor::new(waker.clone()),
             waker,
             scratch: Vec::new(),
@@ -217,6 +223,11 @@ impl EventLoop {
             got = self.fill(inbox);
         }
         got
+    }
+
+    /// Serves TLS with `config` on connections accepted from now on.
+    pub fn set_tls(&mut self, config: Arc<ServerConfig>) {
+        self.tls = Some(config);
     }
 
     /// Whether accepts are polled; see [`EventLoop::new`].
@@ -386,7 +397,7 @@ impl EventLoop {
         let Some(mut connection) = self.connections.try_remove(index) else {
             return;
         };
-        let _ = self.poll.registry().deregister(&mut connection.socket);
+        let _ = self.poll.registry().deregister(&mut connection.link.socket);
         connection.tell_requests_gone(index, &mut self.outbox);
         connection.end_streaming_body(&mut self.outbox, 400);
         for slot in &connection.slots {
@@ -518,7 +529,14 @@ impl EventLoop {
                     {
                         continue;
                     }
-                    let mut connection = Connection::new(socket, peer, self.now);
+                    let link = match &self.tls {
+                        None => Link::plain(socket),
+                        Some(config) => match Link::tls(socket, config) {
+                            Ok(link) => link,
+                            Err(_) => continue,
+                        },
+                    };
+                    let mut connection = Connection::new(link, peer, self.now);
                     // The request is often there already.
                     connection.queued = true;
                     entry.insert(connection);
@@ -640,7 +658,7 @@ impl EventLoop {
         let connection = &mut self.connections[index];
         let mut sink = [0u8; 16 * 1024];
         loop {
-            match (&connection.socket).read(&mut sink) {
+            match connection.link.read_raw(&mut sink) {
                 Ok(0) => return self.kill(index),
                 Ok(read) => {
                     let dropped = connection.linger.as_mut().map_or(0, |linger| {
@@ -663,14 +681,14 @@ impl EventLoop {
         let connection = &mut self.connections[index];
         let Connection {
             websocket,
-            socket,
+            link,
             write_buf,
             write_pos,
             ..
         } = connection;
         let Some(ws) = websocket.as_mut() else { return };
         let mut io = SocketIo {
-            socket,
+            link,
             out: write_buf,
             read_budget: WS_READ,
         };
@@ -733,7 +751,7 @@ impl EventLoop {
                 if let Some(ws) = connection.websocket.as_mut() {
                     ws.close_status = Some((u16::from(code), Vec::new()));
                     let mut io = SocketIo {
-                        socket: &connection.socket,
+                        link: &mut connection.link,
                         out: &mut connection.write_buf,
                         read_budget: 0,
                     };
@@ -784,7 +802,7 @@ impl EventLoop {
         if connection.is_live_websocket() {
             let Connection {
                 websocket,
-                socket,
+                link,
                 write_buf,
                 write_pos,
                 ..
@@ -796,7 +814,7 @@ impl EventLoop {
                 {
                     ws.queued_bytes = ws.queued_bytes.saturating_sub(message.len());
                     let mut io = SocketIo {
-                        socket,
+                        link: &mut *link,
                         out: &mut *write_buf,
                         read_budget: 0,
                     };
@@ -868,12 +886,22 @@ impl EventLoop {
             read_on = true;
         }
         let mut linger_starts = false;
+        // With TLS, the close_notify alert goes out before the write side
+        // shuts; when the socket is full, this waits for the next write.
+        if connection.pending() == 0
+            && connection.shut
+            && connection.linger.is_none()
+            && connection.websocket.is_none()
+            && !self.stopped
+        {
+            connection.link.notify_close();
+        }
         if connection.pending() == 0 && connection.shut && connection.linger.is_none() {
             if self.stopped || connection.websocket.is_some() {
                 self.kill(index);
                 return;
             }
-            let _ = connection.socket.shutdown(Shutdown::Write);
+            let _ = connection.link.shutdown(Shutdown::Write);
             connection.linger = Some((now, 0));
             connection.paused = false;
             linger_starts = true;

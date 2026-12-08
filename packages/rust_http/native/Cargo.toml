@@ -19,6 +19,7 @@ socket2 = { version = "0.6.5", features = ["all"] }
 tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 httparse = "1.10.1"
 httpdate = "1.0.3"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.191"
@@ -43,3 +44,6 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = true
+
+[dev-dependencies]
+rcgen = "0.13"

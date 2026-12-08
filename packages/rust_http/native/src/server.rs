@@ -21,6 +21,8 @@ use std::time::{Duration, Instant};
 
 use mio::Waker;
 
+use rustls::ServerConfig;
+
 use crate::connection::NeedsRoom;
 use crate::dart_api;
 use crate::event_loop::EventLoop;
@@ -79,9 +81,16 @@ impl Server {
         shared: bool,
         limits: Limits,
         dart_port: i64,
+        tls: Option<Arc<ServerConfig>>,
     ) -> Result<Arc<Self>, BindError> {
         let bound = listener::bind(address, shared).map_err(BindError::Os)?;
-        Self::start(bound.listener, &bound.address.into(), limits, dart_port)
+        Self::start(
+            bound.listener,
+            &bound.address.into(),
+            limits,
+            dart_port,
+            tls,
+        )
     }
 
     /// Binds a Unix domain socket at `path` (see [`listener::bind_unix`])
@@ -98,7 +107,7 @@ impl Server {
     ) -> Result<Arc<Self>, BindError> {
         let listener = listener::bind_unix(path, shared).map_err(BindError::Os)?;
         let endpoint = Endpoint::Unix(path.to_path_buf());
-        Self::start(listener, &endpoint, limits, dart_port)
+        Self::start(listener, &endpoint, limits, dart_port, None)
     }
 
     /// Runs a loop over a bound listener. On failure the bind is released.
@@ -107,11 +116,15 @@ impl Server {
         endpoint: &Endpoint,
         limits: Limits,
         dart_port: i64,
+        tls: Option<Arc<ServerConfig>>,
     ) -> Result<Arc<Self>, BindError> {
-        let Ok(event_loop) = EventLoop::new(source, endpoint.clone(), limits) else {
+        let Ok(mut event_loop) = EventLoop::new(source, endpoint.clone(), limits) else {
             listener::release_endpoint(endpoint);
             return Err(BindError::Resources);
         };
+        if let Some(config) = tls {
+            event_loop.set_tls(config);
+        }
         let server = Arc::new(Self {
             waker: event_loop.waker(),
             #[cfg(unix)]

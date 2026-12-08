@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import '../ffi/bindings.dart';
 import '../ffi/native_library.dart';
+import '../http/rust_http_tls.dart';
 import '../protocol/inbound_record.dart';
 import '../protocol/record_buffer.dart';
 import 'http_engine.dart';
@@ -44,6 +45,32 @@ final class FfiHttpEngine implements HttpEngine {
         low = (low << 8) | raw[i];
       }
     }
+    final tls = config.tls;
+    if (tls != null) {
+      final tlsConfig = _tlsConfig(tls);
+      try {
+        return _serverOrThrow(
+          rustHttpBindTls(
+            config.port,
+            sendPort,
+            config.maxBodySize,
+            config.maxMultipartSize,
+            config.bodyTimeout.inMilliseconds,
+            family,
+            high,
+            low,
+            config.maxConnections ?? 0,
+            config.idleTimeout.inMilliseconds,
+            flags,
+            tlsConfig,
+          ),
+          config,
+        );
+      } finally {
+        // The bound server keeps its own reference.
+        rustHttpTlsConfigFree(tlsConfig);
+      }
+    }
     final handle = rustHttpBind(
       config.port,
       sendPort,
@@ -59,6 +86,48 @@ final class FfiHttpEngine implements HttpEngine {
     );
     return _serverOrThrow(handle, config);
   }
+
+  /// A native TLS configuration of [tls], to be freed with
+  /// `rustHttpTlsConfigFree`. Throws a [TlsException] for PEM that Rust
+  /// cannot use.
+  static int _tlsConfig(RustHttpTls tls) {
+    final certificate = _copyToNative(tls.certificateChain);
+    final key = _copyToNative(tls.privateKey);
+    try {
+      final config = rustHttpTlsConfig(
+        certificate.$1,
+        tls.certificateChain.length,
+        key.$1,
+        tls.privateKey.length,
+      );
+      if (config > 0) return config;
+      throw TlsException(switch (config) {
+        _tlsBadCertificate =>
+          'rust_http: the certificate chain is missing or not valid PEM',
+        _tlsBadKey => 'rust_http: the private key is missing or not valid PEM',
+        _ =>
+          'rust_http: the private key does not fit the certificate, '
+              'or the certificate is not usable',
+      });
+    } finally {
+      rustHttpFree(certificate.$1, certificate.$2);
+      // Key bytes are secret: zero them before they go back.
+      key.$1.asTypedList(key.$2).fillRange(0, key.$2, 0);
+      rustHttpFree(key.$1, key.$2);
+    }
+  }
+
+  /// [bytes] in native memory, with its allocated size (at least 1).
+  static (Pointer<Uint8>, int) _copyToNative(List<int> bytes) {
+    final size = bytes.isEmpty ? 1 : bytes.length;
+    final native = rustHttpAlloc(size);
+    native.asTypedList(bytes.length).setAll(0, bytes);
+    return (native, size);
+  }
+
+  /// `TlsConfigError` codes in `native/src/tls.rs`, negated.
+  static const int _tlsBadCertificate = -1;
+  static const int _tlsBadKey = -2;
 
   EngineServer _bindUnix(
     InternetAddress address,

@@ -6,7 +6,7 @@
 //! writes to the socket buffer.
 
 use std::collections::VecDeque;
-use std::io::{ErrorKind, Read, Write};
+use std::io::ErrorKind;
 use std::time::Instant;
 
 use crate::http::body::{BodyProgress, BodyReader};
@@ -16,9 +16,9 @@ use crate::limits::{
     BIG_WRITE_BUFFER, CLOSE_WAIT, KEEP_WRITE_BUFFER, LINGER, Limits, MAX_HEAD, MAX_INFLIGHT,
     MAX_PENDING, READ_ROOM, SEND_WAIT,
 };
+use crate::link::Link;
 use crate::protocol::request_record::{Peer, RecordHead};
 use crate::protocol::{kinds::InboundKind, outbox::Outbox};
-use crate::stream::Stream;
 use crate::websocket::WebSocketState;
 
 /// How a streamed body is framed and ends.
@@ -87,8 +87,8 @@ pub enum Due {
 
 /// One client connection.
 pub struct Connection {
-    /// The socket.
-    pub socket: Stream,
+    /// The socket, plain or with TLS.
+    pub link: Link,
     /// The remote address.
     pub peer: Peer,
     /// Read bytes; `read_pos..read_len` is not parsed yet. Empty while no
@@ -183,9 +183,9 @@ pub fn request_id(index: usize, sequence: u32) -> u64 {
 impl Connection {
     /// A fresh connection accepted at `now`.
     #[must_use]
-    pub fn new(socket: Stream, peer: Peer, now: Instant) -> Self {
+    pub fn new(link: Link, peer: Peer, now: Instant) -> Self {
         Self {
-            socket,
+            link,
             peer,
             read_buf: Vec::new(),
             read_pos: 0,
@@ -216,10 +216,11 @@ impl Connection {
         }
     }
 
-    /// Bytes waiting to be written.
+    /// Bytes waiting to be written; TLS records still to be sent count as
+    /// one.
     #[must_use]
     pub fn pending(&self) -> usize {
-        self.write_buf.len() - self.write_pos
+        self.write_buf.len() - self.write_pos + usize::from(self.link.has_backlog())
     }
 
     /// Whether the connection is a live WebSocket.
@@ -260,7 +261,7 @@ impl Connection {
                     self.read_buf.resize(size, 0);
                 }
             }
-            match (&self.socket).read(&mut self.read_buf[self.read_len..]) {
+            match self.link.read(&mut self.read_buf[self.read_len..]) {
                 Ok(0) => {
                     self.eof = true;
                     return true;
@@ -274,8 +275,10 @@ impl Connection {
                     // that arrive later, as tokio relies on too. Not on
                     // Windows, where mio rearms on WouldBlock only, and
                     // not after a close was reported, which no later
-                    // event repeats.
-                    if cfg!(not(windows)) && read < room && !self.read_closed {
+                    // event repeats. Not with TLS either: a record can
+                    // hold less than the socket has.
+                    if cfg!(not(windows)) && read < room && !self.read_closed && !self.link.is_tls()
+                    {
                         return true;
                     }
                 }
@@ -326,7 +329,7 @@ impl Connection {
             return true;
         }
         while self.write_pos < self.write_buf.len() {
-            match (&self.socket).write(&self.write_buf[self.write_pos..]) {
+            match self.link.write(&self.write_buf[self.write_pos..]) {
                 Ok(0) => return false,
                 Ok(written) => {
                     self.write_pos += written;
@@ -336,6 +339,9 @@ impl Connection {
                 Err(e) if e.kind() == ErrorKind::Interrupted => {}
                 Err(_) => return false,
             }
+        }
+        if self.link.send_backlog().is_err() {
+            return false;
         }
         if self.write_pos == self.write_buf.len() {
             self.write_pos = 0;

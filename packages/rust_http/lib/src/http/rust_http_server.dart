@@ -18,6 +18,7 @@ import 'headers/header_validation.dart';
 import 'headers/response_headers.dart';
 import 'response/header_line_encoder.dart';
 import 'rust_http_request.dart';
+import 'rust_http_tls.dart';
 
 /// An [HttpServer] where Rust owns the sockets and parses HTTP, on the
 /// thread of this isolate. Handlers run in Dart, like with `dart:io`.
@@ -82,6 +83,71 @@ final class RustHttpServer extends Stream<HttpRequest>
     Duration idleTimeout = const Duration(seconds: 30),
     bool shared = false,
     bool streamRequestBodies = false,
+  }) => _bind(
+    port,
+    address: address,
+    maxBodySize: maxBodySize,
+    maxMultipartSize: maxMultipartSize,
+    bodyTimeout: bodyTimeout,
+    maxConnections: maxConnections,
+    idleTimeout: idleTimeout,
+    shared: shared,
+    streamRequestBodies: streamRequestBodies,
+    tls: null,
+  );
+
+  /// Like [bind], serving HTTPS with [tls]: every connection is TLS 1.2 or
+  /// 1.3, handled in Rust. Requests and responses are the same as with
+  /// [bind]. A client that does not speak TLS gets no answer.
+  ///
+  /// Throws a [TlsException] when [tls] holds PEM that cannot be used, such
+  /// as a key that does not fit the certificate. Unix domain socket
+  /// addresses are not supported.
+  ///
+  /// ```dart
+  /// final server = await RustHttpServer.bindSecure(
+  ///   443,
+  ///   tls: await RustHttpTls.fromFiles(
+  ///     certificateChain: 'fullchain.pem',
+  ///     privateKey: 'privkey.pem',
+  ///   ),
+  /// );
+  /// ```
+  static Future<RustHttpServer> bindSecure(
+    int port, {
+    required RustHttpTls tls,
+    Object? address,
+    int maxBodySize = 100 * 1024 * 1024,
+    int? maxMultipartSize,
+    Duration bodyTimeout = const Duration(seconds: 120),
+    int? maxConnections,
+    Duration idleTimeout = const Duration(seconds: 30),
+    bool shared = false,
+    bool streamRequestBodies = false,
+  }) => _bind(
+    port,
+    address: address,
+    maxBodySize: maxBodySize,
+    maxMultipartSize: maxMultipartSize,
+    bodyTimeout: bodyTimeout,
+    maxConnections: maxConnections,
+    idleTimeout: idleTimeout,
+    shared: shared,
+    streamRequestBodies: streamRequestBodies,
+    tls: tls,
+  );
+
+  static Future<RustHttpServer> _bind(
+    int port, {
+    required Object? address,
+    required int maxBodySize,
+    required int? maxMultipartSize,
+    required Duration bodyTimeout,
+    required int? maxConnections,
+    required Duration idleTimeout,
+    required bool shared,
+    required bool streamRequestBodies,
+    required RustHttpTls? tls,
   }) async {
     ensureAvailable();
     if (port < 0 || port > 65535) {
@@ -102,6 +168,13 @@ final class RustHttpServer extends Stream<HttpRequest>
       );
     }
     final ip = await _resolve(address);
+    if (tls != null && ip?.type == InternetAddressType.unix) {
+      throw ArgumentError.value(
+        address,
+        'address',
+        'TLS is not supported on Unix domain sockets',
+      );
+    }
     late final RustHttpServer server;
     final receivePort = RawReceivePort((Object? message) {
       // An empty message is the native side's "is this isolate alive?".
@@ -123,6 +196,7 @@ final class RustHttpServer extends Stream<HttpRequest>
           idleTimeout: idleTimeout,
           shared: shared,
           streamRequestBodies: streamRequestBodies,
+          tls: tls,
         ),
         receivePort.sendPort.nativePort,
       );
