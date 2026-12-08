@@ -46,8 +46,6 @@ No ready items.
   with `RpcDisposable`.
 - [ ] **DI-004 · P1 · Feature:** Add provider overrides to generated app builders for
   tests.
-- [ ] **QA-003 · P1 · Test:** Add an in-process test harness (test app builder plus an
-  in-memory client transport) for application tests.
 - [ ] **OAPI-001 · P2 · Feature:** Document RPC-only procedures in OpenAPI; procedures
   without a REST mapping are currently omitted.
 - [ ] **OAPI-002 · P2 · Feature:** Emit only the error responses each procedure can
@@ -72,6 +70,10 @@ No blocked items.
 
 ## Done
 
+- [x] **QA-003 · P1 · Test:** `InMemoryRpcTransport` in
+  `package:dart_orpc/testing.dart` runs the generated client against an app
+  built with `buildRpcApp`, in the same isolate and without a socket, for
+  unary and stream calls.
 - [x] **SEC-001 · P1 · Feature:** The auth guide explains where each hook runs on
   each transport, the order of a call, and the model that covers every
   transport: authenticate and bind the caller in a guard, then authorize from
