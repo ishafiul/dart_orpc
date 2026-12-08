@@ -13,8 +13,6 @@ No ready items.
 - [ ] **OBS-001 · P1 · Feature:** Add structured logging and trace propagation
   (OpenTelemetry). Route metrics already exist via `RpcHttpMetricsOptions` and
   `onComplete`.
-- [ ] **SEC-001 · P1 · Feature:** Document the application authentication integration
-  model.
 - [ ] **CLIENT-003 · P1 · Feature:** Add RPC batching.
 - [ ] **HTTP-003 · P1 · Security:** Harden the custom HTTP implementation and expand
   security and edge-case coverage.
@@ -74,6 +72,10 @@ No blocked items.
 
 ## Done
 
+- [x] **SEC-001 · P1 · Feature:** The auth guide explains where each hook runs on
+  each transport, the order of a call, and the model that covers every
+  transport: authenticate and bind the caller in a guard, then authorize from
+  that binding.
 - [x] **ERR-004 · P1 · Feature:** `RpcHttpServerOptions.mapError` turns domain
   exceptions into `RpcException`s for HTTP RPC, REST, SSE and WebSocket
   calls; `toRpcException` applies the same rule elsewhere.

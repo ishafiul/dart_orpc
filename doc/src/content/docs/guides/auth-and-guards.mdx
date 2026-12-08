@@ -23,6 +23,30 @@ final class AccountController {
 
 This declaration assumes your app defines `JwtGuard`, `AccountDto`, and `loadAccount`. Register `JwtGuard` in the owning module's providers or import its exported binding. Bearer metadata also drives OpenAPI security requirements and generated call options.
 
+## How authentication fits together
+
+One procedure can be called over `POST /rpc`, REST, SSE and WebSocket. Put the check where every transport passes: **a guard**. The other hooks only see some transports.
+
+| Hook | Runs for | Sees | Use it to |
+| --- | --- | --- | --- |
+| HTTP middleware | `POST /rpc`, REST and SSE requests; not WebSocket calls | the HTTP request | reject early (for example a missing API key), or bind values with `request.bindings` |
+| Context factory | each HTTP request; once per WebSocket connection, at the upgrade | the HTTP request | build the context, such as a tenant from a trusted header |
+| `RpcWebSocketServerOptions(authorize:)` | each WebSocket upgrade | the upgrade request | refuse a connection before any call |
+| Guards (`@UseGuards`) | every call, on every transport | the context, the procedure metadata and, for RPC and WebSocket calls, the decoded input | authenticate, bind the user, and authorize |
+
+For one call the order is: middleware (HTTP only), then the context factory, then input decoding for RPC and WebSocket calls, then the guards in declaration order, then the handler. A REST route decodes its input after its guards, so REST guards do not see it. A WebSocket call reuses the context of its connection, so credentials are the ones sent at connect.
+
+The model that covers every transport:
+
+1. **Authenticate in a guard** and bind the caller: `context.bind(userKey, user)`.
+2. **Authorize in later guards** from that binding, and from `context.procedure` metadata such as `@RequirePermissions`. Fail closed: no bound user means no access.
+3. **Read the caller in handlers** with `context.requireBinding(userKey)`.
+4. **Declare the contract** with `@BearerAuth(guard: ...)`, so OpenAPI and the generated client know the call needs a token.
+
+Use middleware or `authorize` in addition, for checks that belong to the HTTP request or the connection, not instead of the guards.
+
+`apps/basic_app` follows this model: `BasicAppJwtAuthGuard` verifies the token and binds an `AuthUser`, and `TodoPermissionGuard` checks its permissions.
+
 ## Guard API
 
 ```dart
@@ -78,7 +102,7 @@ For actual JWT verification, validate signature, algorithm, expiry, issuer, audi
 
 ## WebSocket authorization
 
-`RpcWebSocketServerOptions(authorize: ...)` checks connection access before upgrade. It is separate from per-procedure guards. The VM client sends headers at `WebSocketRpcTransport.connect`; those connection credentials remain associated with the socket. Per-call `RpcCallOptions` are not supported by the bundled WebSocket transport. Reconnect explicitly when credentials must change.
+`RpcWebSocketServerOptions(authorize: ...)` checks connection access before upgrade. It is separate from per-procedure guards. The VM client sends headers at `WebSocketRpcTransport.connect`; those connection credentials remain associated with the socket. Per-call headers and bearer tokens are not supported by the bundled WebSocket transport (`timeout` and `cancellation` are). Reconnect explicitly when credentials must change.
 
 ## Custom declarative metadata
 
