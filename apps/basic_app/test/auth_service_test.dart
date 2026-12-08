@@ -4,6 +4,7 @@ import 'package:basic_app/database/app_database.dart';
 import 'package:basic_app/environment/app_env.dart';
 import 'package:basic_app/modules/auth/auth_dtos.dart';
 import 'package:basic_app/modules/auth/auth_service.dart';
+import 'package:basic_app/modules/auth/auth_user.dart';
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'package:dart_orpc/dart_orpc.dart';
 import 'package:test/test.dart';
@@ -45,6 +46,10 @@ void main() {
       final jwt = JWT.verify(response.accessToken, SecretKey(secret));
       expect(jwt.subject, response.user.id);
       expect(jwt.payload, containsPair('email', 'ada@example.com'));
+      expect(
+        jwt.payload,
+        containsPair(permissionsClaim, newAccountPermissions),
+      );
       expect(response.tokenType, 'Bearer');
       expect(response.expiresIn, 3600);
     },

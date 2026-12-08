@@ -2,13 +2,13 @@ import 'dart:io';
 
 import 'package:basic_app/database/app_database.dart';
 import 'package:basic_app/environment/app_env.dart';
+import 'package:basic_app/modules/auth/auth_user.dart';
 import 'package:basic_app/modules/todo/todo_module.orpc.dart';
-import 'package:basic_app/utils/require_permissions.dart';
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'package:dart_orpc/dart_orpc.dart';
 import 'package:test/test.dart';
 
-const _permissions = 'todo.read,todo.write,todo.admin,tenant.active';
+const _permissions = ['todo.read', 'todo.write', 'todo.admin', 'tenant.active'];
 
 final class _CapturingExporter implements RpcTelemetryExporter {
   final List<RpcLogRecord> logs = [];
@@ -24,15 +24,6 @@ final class _CapturingExporter implements RpcTelemetryExporter {
   Future<void> shutdown() async {}
 }
 
-RpcContext _permissionContext(RpcHttpRequest request) => RpcContext(
-  headers: request.headers,
-  httpMethod: request.method,
-  path: request.path,
-  attributes: {
-    grantedPermissionsAttribute: _permissions.split(',').toSet(),
-  },
-);
-
 void main() {
   test('Given an app observed by RpcLogger When calls arrive over HTTP and WebSocket then each call is logged and traced with its own trace context', () async {
     final directory = Directory.systemTemp.createTempSync(
@@ -40,7 +31,7 @@ void main() {
     );
     final env = AppEnv.fromMap({'JWT_SECRET': 'telemetry-secret'});
     final token = JWT(
-      {'sub': 'telemetry-user'},
+      {'sub': 'telemetry-user', permissionsClaim: _permissions},
       issuer: env.jwtIssuer,
     ).sign(SecretKey(env.jwtSecret), expiresIn: env.jwtLifetime);
     final exporter = _CapturingExporter();
@@ -49,7 +40,6 @@ void main() {
         .buildRpcApp(
           appDatabase: database,
           webSocket: const RpcWebSocketServerOptions(),
-          contextFactory: _permissionContext,
           bindings: const RpcContextBindings.empty().withValue(appEnvKey, env),
           observer: RpcLogger(
             backgroundExport: false,
