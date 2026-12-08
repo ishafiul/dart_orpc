@@ -104,6 +104,12 @@ final class StreamProgressRecord extends InboundRecord {
   bool get clientGone => sentBytes == null;
 }
 
+/// The client of request [id] closed its side before the answer.
+final class RequestGoneRecord extends InboundRecord {
+  /// Creates a record for request [id].
+  const RequestGoneRecord(super.id);
+}
+
 /// Reads the records of one batch from Rust.
 final class InboundBatchReader {
   /// Creates a reader that resolves external bodies with [externalBodies].
@@ -183,6 +189,8 @@ final class InboundBatchReader {
           );
         case InboundKind.streamGone:
           action(StreamProgressRecord(id, null));
+        case InboundKind.requestGone:
+          action(RequestGoneRecord(id));
         case final kind?:
           action(WebSocketRecord(id, kind, port, body));
         case null:

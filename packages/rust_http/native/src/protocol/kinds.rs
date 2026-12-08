@@ -37,6 +37,10 @@ pub enum InboundKind {
     RequestBody = 6,
     /// End of a request body. The port field holds the HTTP error, or zero.
     RequestBodyEnd = 7,
+    /// The client of a request that waits for its answer closed its side
+    /// of the connection; the id is the request id. Sent at most once per
+    /// request, so Dart can stop a handler no one waits for.
+    RequestGone = 8,
 }
 
 impl InboundKind {

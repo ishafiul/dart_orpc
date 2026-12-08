@@ -23,6 +23,7 @@ const WS_BINARY: u32 = InboundKind::WebSocketBinary as u32;
 const WS_CLOSED: u32 = InboundKind::WebSocketClosed as u32;
 const STREAM_SENT: u32 = InboundKind::StreamSent as u32;
 const STREAM_GONE: u32 = InboundKind::StreamGone as u32;
+const REQUEST_GONE: u32 = InboundKind::RequestGone as u32;
 use crate::native_memory::ExternalBody;
 use crate::protocol::request_record::{HEAD_LEN, RecordHead};
 use crate::protocol::response_record::encode as respond_with;
@@ -1382,4 +1383,54 @@ mod unix_socket {
         core.stop();
         assert!(std::fs::symlink_metadata(&path).is_err());
     }
+}
+
+/// Runs the loop for `wait` and returns every record it gives.
+fn records_for(core: &mut EventLoop, inb: &mut [u8], wait: Duration) -> Vec<Rec> {
+    let end = Instant::now() + wait;
+    let mut all = Vec::new();
+    while Instant::now() < end {
+        let n = core.run_us(&[], inb, 1000).unwrap();
+        all.extend(records(&inb[..n]));
+    }
+    all
+}
+
+#[test]
+fn a_client_that_leaves_while_its_request_waits_is_reported_once() {
+    // Dart can then stop a handler whose answer no one will read.
+    let (mut core, port) = new_core(limits());
+    let mut inb = vec![0u8; 1 << 18];
+    let s = connect(port);
+    (&s).write_all(b"GET /slow HTTP/1.1\r\n\r\n").unwrap();
+    let request = collect(&mut core, &mut inb, 1)[0].clone();
+    assert_eq!(request.kind(), 0);
+
+    drop(s);
+    let later = records_for(&mut core, &mut inb, Duration::from_millis(300));
+
+    let gone: Vec<_> = later.iter().filter(|r| r.kind() == REQUEST_GONE).collect();
+    assert_eq!(gone.len(), 1, "{later:?}");
+    assert_eq!(gone[0].id, request.id);
+    // A late answer for it is dropped quietly.
+    let mut out = Vec::new();
+    respond_with(&mut out, request.id, 200, 0, b"", b"late");
+    core.run_us(&out, &mut inb, 0).unwrap();
+}
+
+#[test]
+fn an_answered_request_is_not_reported_gone() {
+    let (mut core, port) = new_core(limits());
+    let mut inb = vec![0u8; 1 << 18];
+    let s = connect(port);
+    (&s).write_all(b"GET /a HTTP/1.1\r\n\r\n").unwrap();
+    let request = collect(&mut core, &mut inb, 1)[0].clone();
+    let mut out = Vec::new();
+    respond_with(&mut out, request.id, 200, 0, b"", b"ok");
+    core.run_us(&out, &mut inb, 0).unwrap();
+
+    drop(s);
+    let later = records_for(&mut core, &mut inb, Duration::from_millis(200));
+
+    assert!(later.iter().all(|r| r.kind() != REQUEST_GONE), "{later:?}");
 }

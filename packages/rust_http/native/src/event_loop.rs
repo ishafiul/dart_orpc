@@ -323,7 +323,9 @@ impl EventLoop {
                     let paused = connection.paused
                         || connection.websocket.as_ref().is_some_and(|ws| ws.paused);
                     if event.is_read_closed() || event.is_error() {
-                        self.connections[index].read_closed = true;
+                        let connection = &mut self.connections[index];
+                        connection.read_closed = true;
+                        connection.tell_requests_gone(index, &mut self.outbox);
                     }
                     if readable && !paused {
                         self.queue(index);
@@ -385,6 +387,7 @@ impl EventLoop {
             return;
         };
         let _ = self.poll.registry().deregister(&mut connection.socket);
+        connection.tell_requests_gone(index, &mut self.outbox);
         connection.end_streaming_body(&mut self.outbox, 400);
         for slot in &connection.slots {
             if let Some((stream, _)) = slot.stream
@@ -599,6 +602,9 @@ impl EventLoop {
                 now: self.now,
             });
             connection.return_scratch(&mut self.scratch, borrowed);
+            if connection.eof {
+                connection.tell_requests_gone(index, &mut self.outbox);
+            }
             if let Err(needs) = parsed {
                 // Stays queued for the next call.
                 if used == 0 {
