@@ -24,10 +24,10 @@ T decodeRpcInputWithLuthor<T>({
   required String method,
   required LuthorValidator<T> validate,
 }) {
-  final object = expectJsonObject(
-    rawInput,
-    context: 'RPC method "$method" input',
-  );
+  // The context string is only built when the input is not an object.
+  final object = rawInput is JsonObject
+      ? rawInput
+      : expectJsonObject(rawInput, context: 'RPC method "$method" input');
 
   return switch (validate(object)) {
     ValidationSuccess<T>(:final data) => data,
@@ -61,10 +61,7 @@ JsonObject encodeRpcOutputWithLuthor<T>({
   required JsonObject Function(T output) toJson,
   required LuthorValidator<T> validate,
 }) {
-  final json = normalizeJsonObject(
-    toJson(output),
-    context: 'RPC method "$method" output',
-  );
+  final json = _outputJson(toJson(output), method);
 
   return _validatedOutput(json, method, validate(json));
 }
@@ -80,12 +77,41 @@ JsonObject encodeRpcOutputJsonWithLuthor<T>({
   required JsonObject Function(T output) toJson,
   required LuthorJsonValidator validateJson,
 }) {
-  final json = normalizeJsonObject(
-    toJson(output),
-    context: 'RPC method "$method" output',
-  );
+  final json = _outputJson(toJson(output), method);
 
   return _validatedOutput(json, method, validateJson(json));
+}
+
+/// [json] as plain JSON: as is when it already is, which is the common
+/// case and needs no copy, else a normalized copy (nested `toJson` objects
+/// become maps).
+JsonObject _outputJson(JsonObject json, String method) =>
+    _isPlainJson(json, 0)
+    ? json
+    : normalizeJsonObject(json, context: 'RPC method "$method" output');
+
+/// Deeper values go through [normalizeJsonObject], which detects cycles.
+const int _maxPlainJsonDepth = 64;
+
+/// Whether [value] holds only JSON values: null, strings, booleans, finite
+/// numbers, and lists and string-keyed maps of them.
+bool _isPlainJson(Object? value, int depth) {
+  if (value == null || value is String || value is bool) return true;
+  if (value is num) return value.isFinite;
+  if (depth >= _maxPlainJsonDepth) return false;
+  if (value is List) {
+    for (var index = 0; index < value.length; index++) {
+      if (!_isPlainJson(value[index], depth + 1)) return false;
+    }
+    return true;
+  }
+  if (value is Map<String, Object?>) {
+    for (final entry in value.entries) {
+      if (!_isPlainJson(entry.value, depth + 1)) return false;
+    }
+    return true;
+  }
+  return false;
 }
 
 /// [json] when [result] passed; otherwise a generic `INTERNAL_ERROR`.

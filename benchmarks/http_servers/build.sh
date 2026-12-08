@@ -68,10 +68,36 @@ PY
 pub_version=$(sed -n '/^  rust_http:/,/version:/p' "$pub/pubspec.lock" | sed -n 's/^ *version: "\(.*\)"/\1/p')
 echo "$pub_version" > "$out/rust_http_pub_version.txt"
 
+# The same dart_orpc app on the newest dart_orpc release: its runtime, its
+# generator (the generated code is rebuilt, not copied) and the rust_http
+# release it depends on, with that release's prebuilt library.
+orpc_pub=$out/dart_orpc_pub_src
+mkdir -p "$orpc_pub/lib"
+cp -R servers/dart_orpc/bin "$orpc_pub/"
+cp servers/dart_orpc/lib/hello.dart "$orpc_pub/lib/"
+python3 -I - servers/dart_orpc/pubspec.yaml "$orpc_pub/pubspec.yaml" <<'PY'
+import re, sys
+text = open(sys.argv[1]).read()
+# Path dependencies on this checkout become the newest releases.
+text = re.sub(r"  (dart_orpc\w*):\n    path: [^\n]+\n", r"  \1: any\n", text)
+# The overrides point the whole graph at this checkout: drop them.
+text = re.sub(r"dependency_overrides:\n(?:  [^\n]*\n)+\n", "", text)
+text = text[: text.index("\n# Never a prebuilt")] + "\n"
+open(sys.argv[2], "w").write(text)
+PY
+(cd "$orpc_pub" &&
+  dart pub get &&
+  dart run build_runner build --delete-conflicting-outputs &&
+  dart build cli -t bin/serve.dart -o "$out/dart_orpc_pub")
+orpc_pub_version=$(sed -n '/^  dart_orpc:/,/version:/p' "$orpc_pub/pubspec.lock" | sed -n 's/^ *version: "\(.*\)"/\1/p')
+echo "$orpc_pub_version" > "$out/dart_orpc_pub_version.txt"
+orpc_pub_rust_http=$(sed -n '/^  rust_http:/,/version:/p' "$orpc_pub/pubspec.lock" | sed -n 's/^ *version: "\(.*\)"/\1/p')
+
 commit=$(git -C "$here" rev-parse --short HEAD 2>/dev/null || echo unknown)
 {
   echo "rust_http, dart_orpc: native library built from this checkout ($commit), sha256 $(sha "$local_library")"
   echo "rust_http_pub: rust_http $pub_version from pub.dev, with that release's native library"
+  echo "dart_orpc_pub: dart_orpc $orpc_pub_version from pub.dev, on rust_http $orpc_pub_rust_http with that release's native library"
 } > "$out/native.txt"
 cat "$out/native.txt"
 

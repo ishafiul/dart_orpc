@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dart_orpc_core/dart_orpc_core.dart';
 import 'package:dart_orpc_luthor/dart_orpc_luthor.dart';
 import 'package:test/test.dart';
@@ -175,6 +177,35 @@ void main() {
         ],
       });
       expect(_TestDto.fromJsonInputs, isEmpty);
+    });
+
+    test('When output JSON is already plain then it is not copied', () {
+      final json = <String, Object?>{
+        'items': [
+          {'id': '1'},
+        ],
+      };
+      final encoded = encodeRpcOutputJsonWithLuthor<JsonObject>(
+        output: json,
+        method: 'user.list',
+        toJson: (value) => value,
+        validateJson: _testListDtoSchema.validate,
+      );
+
+      expect(encoded, same(json));
+    });
+
+    test('When output holds a non-finite number then it is refused', () {
+      final schema = l.schema({'score': l.double().required()});
+      expect(
+        () => encodeRpcOutputJsonWithLuthor<JsonObject>(
+          output: {'score': double.nan},
+          method: 'user.score',
+          toJson: (value) => value,
+          validateJson: schema.validate,
+        ),
+        throwsA(isA<JsonUnsupportedObjectError>()),
+      );
     });
 
     test('When output JSON fails validation then it is an internal error', () {

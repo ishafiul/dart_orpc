@@ -13,6 +13,12 @@ typedef RpcHttpHandler = Future<RpcHttpResponse> Function(
   RpcHttpRequest request,
 );
 typedef RpcHttpMiddleware = RpcHttpHandler Function(RpcHttpHandler next);
+
+/// An [RpcHttpHandler] that answers without a Future when it can. Not
+/// exported: the HTTP app calls it directly to skip a microtask per request.
+typedef RpcHttpDispatch = FutureOr<RpcHttpResponse> Function(
+  RpcHttpRequest request,
+);
 typedef RestRouteHandler = FutureOr<Object?> Function(
   RpcContext context,
   RpcHttpRequest request,
@@ -670,6 +676,70 @@ RpcHttpHandler createRpcHttpHandler({
   bool sseFlushEachChunk = true,
   bool encodeJsonToBytes = false,
   Iterable<RpcHttpMiddleware> middleware = const [],
+}) => rpcHttpHandlerWith(
+  createRpcHttpDispatch(
+    procedures: procedures,
+    restRoutes: restRoutes,
+    openApiDocument: openApiDocument,
+    openApiPath: openApiPath,
+    docsHtml: docsHtml,
+    docsPath: docsPath,
+    docsBasicAuth: docsBasicAuth,
+    staticAssets: staticAssets,
+    health: health,
+    metrics: metrics,
+    metricsCollector: metricsCollector,
+    isReady: isReady,
+    bindings: bindings,
+    contextFactory: contextFactory,
+    sseHeartbeatInterval: sseHeartbeatInterval,
+    sseFlushEachChunk: sseFlushEachChunk,
+    encodeJsonToBytes: encodeJsonToBytes,
+  ),
+  middleware,
+);
+
+/// [dispatch] as an [RpcHttpHandler] that always returns a Future (a
+/// synchronous error becomes a failed one), wrapped in [middleware].
+/// Not exported.
+RpcHttpHandler rpcHttpHandlerWith(
+  RpcHttpDispatch dispatch,
+  Iterable<RpcHttpMiddleware> middleware,
+) {
+  Future<RpcHttpResponse> handler(RpcHttpRequest request) {
+    try {
+      final response = dispatch(request);
+      return response is Future<RpcHttpResponse>
+          ? response
+          : Future.value(response);
+    } catch (error, stack) {
+      return Future.error(error, stack);
+    }
+  }
+
+  return _applyMiddleware(handler, middleware);
+}
+
+/// The handler [createRpcHttpHandler] builds, without middleware, answering
+/// without a Future when nothing in the request waits. Not exported.
+RpcHttpDispatch createRpcHttpDispatch({
+  required RpcProcedureRegistry procedures,
+  RestRouteRegistry? restRoutes,
+  JsonObject? openApiDocument,
+  String openApiPath = '/openapi.json',
+  String? docsHtml,
+  String docsPath = '/docs',
+  RpcHttpBasicAuth? docsBasicAuth,
+  RpcHttpStaticOptions? staticAssets,
+  RpcHttpHealthOptions? health,
+  RpcHttpMetricsOptions? metrics,
+  RpcHttpMetricsCollector? metricsCollector,
+  bool Function()? isReady,
+  RpcContextBindings bindings = const RpcContextBindings.empty(),
+  RpcContextFactory? contextFactory,
+  Duration sseHeartbeatInterval = const Duration(seconds: 15),
+  bool sseFlushEachChunk = true,
+  bool encodeJsonToBytes = false,
 }) {
   final effectiveRestRoutes = restRoutes ?? RestRouteRegistry(const []);
   final normalizedOpenApiPath = _normalizePath(openApiPath);
@@ -694,7 +764,7 @@ RpcHttpHandler createRpcHttpHandler({
       ? Uint8List.fromList(encodedDocument).asUnmodifiableView()
       : encodedDocument;
 
-  final baseHandler = (RpcHttpRequest request) async {
+  return (RpcHttpRequest request) {
     final path = _normalizePath(request.path);
     if (docsBasicAuth != null &&
         (path == normalizedOpenApiPath || path == normalizedDocsPath)) {
@@ -797,25 +867,23 @@ RpcHttpHandler createRpcHttpHandler({
           : path.startsWith('$normalizedStaticPath/');
 
       if (isAtStaticPath || isSubPath) {
-        final staticResponse = await _handleStaticRequest(
-          request,
-          options: staticAssets!,
+        return _handleStaticRequest(request, options: staticAssets!).then(
+          (staticResponse) => staticResponse.statusCode != HttpStatus.notFound
+              ? staticResponse
+              : _notFoundResponse,
         );
-        if (staticResponse.statusCode != HttpStatus.notFound) {
-          return staticResponse;
-        }
       }
     }
 
-    return const RpcHttpResponse(
-      statusCode: HttpStatus.notFound,
-      headers: {'content-type': 'text/plain; charset=utf-8'},
-      body: 'Not Found',
-    );
+    return _notFoundResponse;
   };
-
-  return _applyMiddleware(baseHandler, middleware);
 }
+
+const _notFoundResponse = RpcHttpResponse(
+  statusCode: HttpStatus.notFound,
+  headers: {'content-type': 'text/plain; charset=utf-8'},
+  body: 'Not Found',
+);
 
 RpcHttpHandler _applyMiddleware(
   RpcHttpHandler handler,
@@ -946,12 +1014,13 @@ Future<RpcHttpResponse> _handleRpcRequest(
     }
     final rpcRequest = RpcRequest.fromJson(jsonBody);
     currentRpcCallObservation()?.identify(rpcRequest.method);
-    final context = await _buildContext(
+    final built = _buildContext(
       request,
       path: path,
       bindings: bindings,
       contextFactory: contextFactory,
     );
+    final context = built is Future<RpcContext> ? await built : built;
 
     final data = await procedures.dispatchUnary(context, rpcRequest);
     final response = _jsonResponse(
@@ -976,7 +1045,9 @@ Future<RpcHttpResponse> _handleRpcRequest(
   }
 }
 
-Future<RpcHttpResponse> _handleRestRequest(
+/// Answers a matched REST route. Without a context factory, guards or an
+/// async controller method, the answer needs no Future.
+FutureOr<RpcHttpResponse> _handleRestRequest(
   RpcHttpRequest request, {
   required String path,
   required RestRouteMatch match,
@@ -985,71 +1056,144 @@ Future<RpcHttpResponse> _handleRestRequest(
   required Duration sseHeartbeatInterval,
   required bool sseFlushEachChunk,
   required Object Function(Object?) encodeJson,
-}) async {
+}) {
+  FutureOr<RpcHttpResponse> withContext(RpcContext context) {
+    final route = match.route;
+    final metadata = route.metadata;
+    if (metadata != null) {
+      currentRpcCallObservation()?.identify(metadata.rpcMethod);
+    }
+    FutureOr<RpcHttpResponse> respond() => _respondRest(
+      route,
+      context,
+      request,
+      match.pathParameters,
+      sseHeartbeatInterval: sseHeartbeatInterval,
+      sseFlushEachChunk: sseFlushEachChunk,
+      encodeJson: encodeJson,
+    );
+    if (metadata != null && route.guards.isNotEmpty) {
+      return runRpcGuards(
+        route.guards,
+        rpcContext: context,
+        procedure: metadata,
+      ).then((_) => respond());
+    }
+    return respond();
+  }
+
   try {
-    final context = await _buildContext(
+    final context = _buildContext(
       request,
       path: path,
       bindings: bindings,
       contextFactory: contextFactory,
     );
-
-    final metadata = match.route.metadata;
-    if (metadata != null) {
-      currentRpcCallObservation()?.identify(metadata.rpcMethod);
-    }
-    if (metadata != null && match.route.guards.isNotEmpty) {
-      await runRpcGuards(
-        match.route.guards,
-        rpcContext: context,
-        procedure: metadata,
-      );
-    }
-
-    final response = switch (match.route) {
-      RestUnaryRoute() => await _handleRestUnaryRoute(
-        match.route as RestUnaryRoute,
-        context,
-        request,
-        match.pathParameters,
-        encodeJson,
-      ),
-      RestStreamRoute(:final handler) => RpcHttpResponse.streaming(
-        statusCode: metadata?.path?.statusCode ?? HttpStatus.ok,
-        headers: {
-          'content-type': 'text/event-stream; charset=utf-8',
-          'cache-control': 'no-cache',
-          'connection': 'keep-alive',
-          'x-accel-buffering': 'no',
-          ...?metadata?.path?.headers,
-        },
-        body: encodeSseResponseBody(
-          handler(context, request, match.pathParameters),
-          heartbeatInterval: sseHeartbeatInterval,
-          cancellation: context.cancellation,
-          onError: request.onError,
-        ),
-        flushEachChunk: sseFlushEachChunk,
-      ),
-    };
-    return context.binding(rpcHttpResponseKey)?.apply(response) ?? response;
-  } on RpcException catch (error, stack) {
-    request.onError?.call(error, stack);
-    return _rpcErrorResponse(error, request);
+    final response = context is Future<RpcContext>
+        ? context.then(withContext)
+        : withContext(context);
+    return response is Future<RpcHttpResponse>
+        ? _restFailures(response, request)
+        : response;
   } catch (error, stack) {
-    request.onError?.call(error, stack);
-    return _rpcErrorResponse(RpcException.internalError(), request);
+    return _restFailure(error, stack, request);
   }
 }
 
-Future<RpcHttpResponse> _handleRestUnaryRoute(
+/// [response], with a failure answered like [_restFailure].
+Future<RpcHttpResponse> _restFailures(
+  Future<RpcHttpResponse> response,
+  RpcHttpRequest request,
+) async {
+  try {
+    return await response;
+  } catch (error, stack) {
+    return _restFailure(error, stack, request);
+  }
+}
+
+/// Reports [error] and answers it: an [RpcException] as itself, anything
+/// else as a generic internal error.
+RpcHttpResponse _restFailure(
+  Object error,
+  StackTrace stack,
+  RpcHttpRequest request,
+) {
+  request.onError?.call(error, stack);
+  return _rpcErrorResponse(
+    error is RpcException ? error : RpcException.internalError(),
+    request,
+  );
+}
+
+FutureOr<RpcHttpResponse> _respondRest(
+  RegisteredRestRoute route,
+  RpcContext context,
+  RpcHttpRequest request,
+  Map<String, String> pathParameters, {
+  required Duration sseHeartbeatInterval,
+  required bool sseFlushEachChunk,
+  required Object Function(Object?) encodeJson,
+}) {
+  RpcHttpResponse controlled(RpcHttpResponse response) =>
+      context.binding(rpcHttpResponseKey)?.apply(response) ?? response;
+
+  switch (route) {
+    case RestUnaryRoute():
+      final response = _handleRestUnaryRoute(
+        route,
+        context,
+        request,
+        pathParameters,
+        encodeJson,
+      );
+      return response is Future<RpcHttpResponse>
+          ? response.then(controlled)
+          : controlled(response);
+    case RestStreamRoute(:final handler):
+      final metadata = route.metadata;
+      return controlled(
+        RpcHttpResponse.streaming(
+          statusCode: metadata?.path?.statusCode ?? HttpStatus.ok,
+          headers: {
+            'content-type': 'text/event-stream; charset=utf-8',
+            'cache-control': 'no-cache',
+            'connection': 'keep-alive',
+            'x-accel-buffering': 'no',
+            ...?metadata?.path?.headers,
+          },
+          body: encodeSseResponseBody(
+            handler(context, request, pathParameters),
+            heartbeatInterval: sseHeartbeatInterval,
+            cancellation: context.cancellation,
+            onError: request.onError,
+          ),
+          flushEachChunk: sseFlushEachChunk,
+        ),
+      );
+  }
+}
+
+FutureOr<RpcHttpResponse> _handleRestUnaryRoute(
   RestUnaryRoute route,
   RpcContext context,
   RpcHttpRequest request,
   Map<String, String> pathParameters,
   Object Function(Object?) encodeJson,
-) async {
-  final output = await route.handler(context, request, pathParameters);
+) {
+  final output = route.handler(context, request, pathParameters);
+  return output is Future<Object?>
+      ? output.then((output) => _restUnaryResponse(route, output, encodeJson))
+      : _restUnaryResponse(route, output, encodeJson);
+}
+
+const _jsonContentType = {'content-type': 'application/json; charset=utf-8'};
+
+RpcHttpResponse _restUnaryResponse(
+  RestUnaryRoute route,
+  Object? output,
+  Object Function(Object?) encodeJson,
+) {
   if (output is RpcHttpResponse) return output;
   final status = route.metadata?.path?.statusCode;
   final headers = route.metadata?.path?.headers ?? const <String, String>{};
@@ -1063,7 +1207,9 @@ Future<RpcHttpResponse> _handleRestUnaryRoute(
     return RpcHttpResponse(statusCode: status!, headers: headers);
   return RpcHttpResponse(
     statusCode: status ?? HttpStatus.ok,
-    headers: {'content-type': 'application/json; charset=utf-8', ...headers},
+    headers: headers.isEmpty
+        ? _jsonContentType
+        : {..._jsonContentType, ...headers},
     body: output is RpcJsonBytes ? output.toJsonBytes() : encodeJson(output),
   );
 }
@@ -1444,23 +1590,27 @@ Future<RpcHttpResponse> _handleMetricsRequest(
 
 final _startTime = DateTime.now().millisecondsSinceEpoch;
 
-Future<RpcContext> _buildContext(
+/// The request's context: no Future unless [contextFactory] returns one.
+FutureOr<RpcContext> _buildContext(
   RpcHttpRequest request, {
   required String path,
   required RpcContextBindings bindings,
   RpcContextFactory? contextFactory,
-}) async {
+}) {
   final localBindings = bindings.toBuilder()
     ..set(rpcHttpResponseKey, RpcHttpResponseControl());
   if (request.requestId case final id?) {
     localBindings.set(rpcRequestIdKey, id);
   }
   if (contextFactory != null) {
-    final context = await contextFactory(request);
-    return context.copyWith(
+    RpcContext complete(RpcContext context) => context.copyWith(
       bindings: (localBindings..addAll(context.bindings)).build(),
       cancellation: request.cancellation,
     );
+    final context = contextFactory(request);
+    return context is Future<RpcContext>
+        ? context.then(complete)
+        : complete(context);
   }
 
   return RpcContext(

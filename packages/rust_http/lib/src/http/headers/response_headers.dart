@@ -6,9 +6,10 @@ import 'rust_http_headers.dart';
 /// Mutable headers of a response, or the server's default headers.
 ///
 /// A response starts as a view of the server defaults and copies them on
-/// the first change (copy on write), so a plain response copies nothing.
-/// Setting only [contentType] keeps them shared too: the server then uses
-/// cached bytes for "defaults plus this type".
+/// the first change to a default (copy on write), so a plain response
+/// copies nothing. A content type and headers the defaults lack keep them
+/// shared too: the server then writes cached bytes for "defaults plus this
+/// type" and adds only those other headers.
 final class ResponseHeaders extends RustHttpHeaders {
   /// Headers of a response that start as [defaults].
   ResponseHeaders(ResponseHeaders defaults)
@@ -22,9 +23,11 @@ final class ResponseHeaders extends RustHttpHeaders {
   Map<String, List<String>> _entries;
   bool _shared;
 
-  /// A content type set while still shared.
-  ContentType? _sharedType;
+  /// The checked text of a content type set while still shared.
   String? _sharedTypeText;
+
+  /// Headers set while still shared whose names the defaults lack.
+  Map<String, List<String>>? _extra;
 
   int _contentLength = -1;
   bool _chunked = false;
@@ -39,28 +42,51 @@ final class ResponseHeaders extends RustHttpHeaders {
   bool get isHttp10 => false;
 
   /// Whether these are still the untouched defaults.
-  bool get isShared => _shared && _sharedType == null;
+  bool get isShared => _shared && _sharedTypeText == null && _extra == null;
 
-  /// The content type when the headers are the defaults plus only this
-  /// type; else null.
-  ContentType? get sharedType => _shared ? _sharedType : null;
+  /// Whether the defaults are unchanged: the lines are then the defaults,
+  /// with [sharedTypeText] as the content type when set, plus
+  /// [forEachExtraLine].
+  bool get keepsDefaults => _shared;
+
+  /// The content type set while the defaults are unchanged; else null.
+  String? get sharedTypeText => _shared ? _sharedTypeText : null;
+
+  /// Every header line beside the unchanged defaults and content type.
+  void forEachExtraLine(void Function(String name, String value) write) {
+    final extra = _extra;
+    if (extra == null) return;
+    for (final entry in extra.entries) {
+      for (final value in entry.value) {
+        write(entry.key, value);
+      }
+    }
+  }
 
   Map<String, List<String>> get _map {
-    if (_sharedType != null) _unshare();
+    if (_shared && (_sharedTypeText != null || _extra != null)) _unshare();
     return _entries;
   }
 
   /// Copies the shared defaults so they can change.
   void _unshare() {
     final type = _sharedTypeText;
-    _sharedType = null;
+    final extra = _extra;
     _sharedTypeText = null;
+    _extra = null;
     _shared = false;
     _entries = {
       for (final entry in _entries.entries) entry.key: List.of(entry.value),
       if (type != null) HttpHeaders.contentTypeHeader: [type],
+      ...?extra,
     };
   }
+
+  /// Whether [name] can change without copying the defaults: the content
+  /// type, or a header the defaults lack.
+  bool _besideDefaults(String name) =>
+      _shared &&
+      (name == HttpHeaders.contentTypeHeader || !_entries.containsKey(name));
 
   Map<String, List<String>> _own() {
     version++;
@@ -75,7 +101,7 @@ final class ResponseHeaders extends RustHttpHeaders {
     }
     final type = _sharedTypeText;
     if (type != null && name == HttpHeaders.contentTypeHeader) return [type];
-    return _entries[name];
+    return _entries[name] ?? _extra?[name];
   }
 
   /// Every header line for the wire. `content-length` and
@@ -102,6 +128,11 @@ final class ResponseHeaders extends RustHttpHeaders {
     if (_setsLength(name, value)) return;
     // Check every value first: a bad one changes nothing.
     final values = _values(value);
+    if (_besideDefaults(name) && name != HttpHeaders.contentTypeHeader) {
+      version++;
+      ((_extra ??= {})[name] ??= []).addAll(values);
+      return;
+    }
     (_own()[name] ??= []).addAll(values);
   }
 
@@ -110,6 +141,18 @@ final class ResponseHeaders extends RustHttpHeaders {
     name = checkHeaderName(name.toLowerCase());
     if (_setsLength(name, value)) return;
     final values = _values(value);
+    if (_besideDefaults(name)) {
+      if (name != HttpHeaders.contentTypeHeader) {
+        version++;
+        (_extra ??= {})[name] = values;
+        return;
+      }
+      if (values.length == 1) {
+        version++;
+        _sharedTypeText = values.single;
+        return;
+      }
+    }
     _own()[name] = values;
   }
 
@@ -118,6 +161,16 @@ final class ResponseHeaders extends RustHttpHeaders {
     name = name.toLowerCase();
     if (name == HttpHeaders.contentLengthHeader) {
       _contentLength = -1;
+      return;
+    }
+    if (_besideDefaults(name) && name != HttpHeaders.contentTypeHeader) {
+      final extra = _extra;
+      final values = extra?[name];
+      if (values == null) return;
+      version++;
+      values.remove(_text(value));
+      if (values.isEmpty) extra!.remove(name);
+      if (extra!.isEmpty) _extra = null;
       return;
     }
     final values = _own()[name];
@@ -131,6 +184,16 @@ final class ResponseHeaders extends RustHttpHeaders {
     name = name.toLowerCase();
     if (name == HttpHeaders.contentLengthHeader) {
       _contentLength = -1;
+      return;
+    }
+    if (_besideDefaults(name) && !_entries.containsKey(name)) {
+      version++;
+      if (name == HttpHeaders.contentTypeHeader) {
+        _sharedTypeText = null;
+      } else {
+        _extra?.remove(name);
+        if (_extra?.isEmpty ?? false) _extra = null;
+      }
       return;
     }
     _own().remove(name);
@@ -169,7 +232,6 @@ final class ResponseHeaders extends RustHttpHeaders {
     }
     final text = _lastTypeText!;
     if (_shared) {
-      _sharedType = type;
       _sharedTypeText = text;
     } else {
       set(HttpHeaders.contentTypeHeader, text);

@@ -1,7 +1,12 @@
 library dart_orpc_http;
 
 export 'src/rpc_http_app.dart';
-export 'src/rpc_http_handler.dart' hide nativeRpcHttpRequest;
+export 'src/rpc_http_handler.dart'
+    hide
+        nativeRpcHttpRequest,
+        RpcHttpDispatch,
+        createRpcHttpDispatch,
+        rpcHttpHandlerWith;
 export 'src/middleware/cors.dart';
 export 'src/rpc_http_options.dart';
 export 'src/rpc_http_metrics.dart';

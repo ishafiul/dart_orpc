@@ -10,7 +10,8 @@ import '../headers/response_headers.dart';
 ///
 /// Most answers carry the untouched server defaults, or the defaults with
 /// one content type; both are cached as encoded bytes, so a typical answer
-/// writes its headers with one copy.
+/// writes its headers with one copy, plus any headers the defaults lack
+/// (such as a request id) line by line.
 final class HeaderLineEncoder {
   /// An encoder over the server's default headers.
   HeaderLineEncoder(this._defaults);
@@ -20,7 +21,7 @@ final class HeaderLineEncoder {
   Uint8List _defaultLines = Uint8List(0);
   int _defaultVersion = -1;
 
-  ContentType? _typedFor;
+  String? _typedFor;
   Uint8List _typedLines = Uint8List(0);
   int _typedVersion = -1;
 
@@ -36,10 +37,6 @@ final class HeaderLineEncoder {
     bool withLength = false,
   }) {
     final headers = source.headers;
-    final type = headers.sharedType;
-    final cached = headers.isShared
-        ? _defaultsBytes()
-        : (type == null ? null : _typedBytes(type));
     var saysClose = false;
     void line(String name, String value) {
       if (name == HttpHeaders.contentLengthHeader ||
@@ -53,8 +50,10 @@ final class HeaderLineEncoder {
       writer.headerLine(name, value);
     }
 
-    if (cached != null) {
-      writer.headerBytes(cached);
+    if (headers.keepsDefaults) {
+      final type = headers.sharedTypeText;
+      writer.headerBytes(type == null ? _defaultsBytes() : _typedBytes(type));
+      headers.forEachExtraLine(line);
     } else {
       headers.forEachLine(line);
     }
@@ -82,8 +81,8 @@ final class HeaderLineEncoder {
 
   /// The defaults with another content type, cached for the last type:
   /// most apps answer with one type (e.g. JSON).
-  Uint8List _typedBytes(ContentType type) {
-    if (!identical(type, _typedFor) || _defaults.version != _typedVersion) {
+  Uint8List _typedBytes(String type) {
+    if (type != _typedFor || _defaults.version != _typedVersion) {
       final builder = BytesBuilder(copy: false)
         ..add(_encode(skipContentType: true))
         ..add(latin1.encode('${HttpHeaders.contentTypeHeader}: $type\r\n'));

@@ -26,7 +26,7 @@ cd "$(dirname "$0")"
 here=$PWD
 build=$here/build
 results=${RESULTS:-$here/results}
-servers=(${SERVERS:-rust_http rust_http_pub relic hyper deno dart_orpc serverpod shelf})
+servers=(${SERVERS:-rust_http rust_http_pub relic hyper deno dart_orpc dart_orpc_pub serverpod shelf})
 workloads=(${WORKLOADS:-plaintext headers})
 rounds=${ROUNDS:-5}
 duration=${DURATION:-8}
@@ -60,6 +60,7 @@ start() {
     rust_http_pub) exec ${server_cpu[@]+"${server_cpu[@]}"} "$build/dart_pub/bundle/bin/serve" rust_http ;;
     rust_http | relic | shelf) exec ${server_cpu[@]+"${server_cpu[@]}"} "$build/dart/bundle/bin/serve" "$1" ;;
     dart_orpc) exec ${server_cpu[@]+"${server_cpu[@]}"} "$build/dart_orpc/bundle/bin/serve" ;;
+    dart_orpc_pub) exec ${server_cpu[@]+"${server_cpu[@]}"} "$build/dart_orpc_pub/bundle/bin/serve" ;;
     hyper) exec ${server_cpu[@]+"${server_cpu[@]}"} "$build/hyper/release/hyper_server" ;;
     deno) exec ${server_cpu[@]+"${server_cpu[@]}"} deno run --allow-net "$here/servers/deno/server.ts" ;;
     serverpod)
