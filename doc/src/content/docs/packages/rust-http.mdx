@@ -47,4 +47,4 @@ Use `dart run`, `dart test` or `dart build cli`. `dart build cli` bundles the li
 - IPv4 clients are reported as plain IPv4 addresses such as `127.0.0.1`, like `dart:io`.
 - `request.uri` is the target as sent: `..` segments are not removed. Check paths before using them on the filesystem (the static file handler already does).
 
-A contract test suite runs the same tests against `dart:io` and `RustHttpServer` to keep them in step. See [Benchmarks](/dart-orpc/benchmarks) for throughput.
+A contract test suite runs the same tests against `dart:io` and `RustHttpServer` to keep them in step. On one isolate it answers about 239k plaintext requests per second, on par with Relic 2, Rust's hyper and Deno; see [Benchmarks](/dart-orpc/benchmarks).

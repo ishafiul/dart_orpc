@@ -5,8 +5,8 @@ import 'dart:io';
 import 'package:basic_app/basic_app.dart';
 import 'package:basic_app/database/app_database.dart';
 import 'package:basic_app/environment/app_env.dart';
+import 'package:basic_app/modules/auth/auth_user.dart';
 import 'package:basic_app/test_support/strip_module.orpc.dart';
-import 'package:basic_app/utils/require_permissions.dart';
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'package:dart_orpc/dart_orpc.dart';
 import 'package:test/test.dart';
@@ -46,14 +46,14 @@ void main() {
       'JWT_ISSUER': 'basic_app_acceptance',
       'JWT_EXPIRES_IN_SECONDS': '3600',
     });
-    final accessToken = _createAccessToken(env);
+    final accessToken = _createAccessToken(env, permissions: _allPermissions);
+    final deniedToken = _createAccessToken(env);
     final database = AppDatabase.atPath('${temporaryDirectory.path}/todos.db');
     final app = const TodoModule().buildRpcApp(
       appDatabase: database,
       openApi: const OpenApiDocumentOptions(title: 'Acceptance API'),
       webSocket: const RpcWebSocketServerOptions(),
       sseHeartbeatInterval: Duration.zero,
-      contextFactory: _permissionContext,
       bindings: const RpcContextBindings.empty().withValue(appEnvKey, env),
     );
     final server = await app.listen(
@@ -66,12 +66,11 @@ void main() {
     final httpClient = HttpClient();
     final authorizedHttp = HttpRpcTransport(
       baseUrl: baseUri.toString(),
-      interceptors: [_PermissionInterceptor(_allPermissions, accessToken)],
+      headers: {'authorization': 'Bearer $accessToken'},
     );
     final authorizedWebSocket = await WebSocketRpcTransport.connect(
       Uri.parse('ws://${server.address.address}:${server.port}/rpc/ws'),
       headers: {
-        'x-permissions': _allPermissions,
         'authorization': 'Bearer $accessToken',
       },
     );
@@ -119,13 +118,11 @@ void main() {
     final restSuccess = await _get(
       httpClient,
       baseUri.resolve('/todos/${created.id}'),
-      permissions: _allPermissions,
       authorization: accessToken,
     );
     final restMissing = await _get(
       httpClient,
       baseUri.resolve('/todos/999999'),
-      permissions: _allPermissions,
       authorization: accessToken,
     );
     expect(restSuccess.statusCode, HttpStatus.ok);
@@ -140,7 +137,6 @@ void main() {
       method,
       baseUri.resolve(path),
       body,
-      permissions: _allPermissions,
       authorization: accessToken,
     );
     final unknownKeyRequests = {
@@ -268,7 +264,6 @@ void main() {
     final sse = await _get(
       httpClient,
       baseUri.resolve('/todos/events'),
-      permissions: _allPermissions,
       authorization: accessToken,
     );
     expect(sse.statusCode, HttpStatus.ok);
@@ -349,7 +344,7 @@ void main() {
 
     final deniedHttpTransport = HttpRpcTransport(
       baseUrl: baseUri.toString(),
-      headers: {'authorization': 'Bearer $accessToken'},
+      headers: {'authorization': 'Bearer $deniedToken'},
     );
     final deniedHttpClient = const TodoModule().createClient(
       transports: RpcClientTransports.unary(deniedHttpTransport),
@@ -375,12 +370,12 @@ void main() {
     final deniedRest = await _get(
       httpClient,
       baseUri.resolve('/todos'),
-      authorization: accessToken,
+      authorization: deniedToken,
     );
     final deniedSse = await _get(
       httpClient,
       baseUri.resolve('/todos/events'),
-      authorization: accessToken,
+      authorization: deniedToken,
     );
     expect(deniedRest.statusCode, HttpStatus.forbidden);
     expect(deniedSse.statusCode, HttpStatus.forbidden);
@@ -394,7 +389,7 @@ void main() {
 
     final deniedWebSocket = await WebSocketRpcTransport.connect(
       Uri.parse('ws://${server.address.address}:${server.port}/rpc/ws'),
-      headers: {'authorization': 'Bearer $accessToken'},
+      headers: {'authorization': 'Bearer $deniedToken'},
     );
     addTearDown(deniedWebSocket.close);
     final deniedWebSocketClient = const TodoModule().createClient(
@@ -417,7 +412,7 @@ void main() {
       'JWT_ISSUER': 'basic_app_acceptance',
       'JWT_EXPIRES_IN_SECONDS': '3600',
     });
-    final accessToken = _createAccessToken(env);
+    final accessToken = _createAccessToken(env, permissions: _allPermissions);
     final database = AppDatabase.atPath('${temporaryDirectory.path}/todos.db');
     final server = await const TodoModule()
         .buildRpcApp(
@@ -425,7 +420,6 @@ void main() {
           openApi: const OpenApiDocumentOptions(title: 'Acceptance API'),
           webSocket: const RpcWebSocketServerOptions(),
           sseHeartbeatInterval: Duration.zero,
-          contextFactory: _permissionContext,
           bindings: const RpcContextBindings.empty().withValue(appEnvKey, env),
         )
         .listen(0, hostname: InternetAddress.loopbackIPv4.address);
@@ -435,12 +429,11 @@ void main() {
     final httpClient = HttpClient();
     final httpTransport = HttpRpcTransport(
       baseUrl: baseUri.toString(),
-      interceptors: [_PermissionInterceptor(_allPermissions, accessToken)],
+      headers: {'authorization': 'Bearer $accessToken'},
     );
     final webSocketTransport = await WebSocketRpcTransport.connect(
       Uri.parse('ws://${server.address.address}:${server.port}/rpc/ws'),
       headers: {
-        'x-permissions': _allPermissions,
         'authorization': 'Bearer $accessToken',
       },
     );
@@ -485,7 +478,6 @@ void main() {
     final rest = await _get(
       httpClient,
       baseUri.resolve('/todos/$missingId'),
-      permissions: _allPermissions,
       authorization: accessToken,
     );
     expect(rest.statusCode, HttpStatus.notFound, reason: 'REST');
@@ -497,7 +489,6 @@ void main() {
     final sse = await _get(
       httpClient,
       baseUri.resolve('/todos/$missingId/events'),
-      permissions: _allPermissions,
       authorization: accessToken,
     );
     final sseError = RegExp(r'event: dart-orpc-error\ndata: (.*)\n\n$')
@@ -534,11 +525,16 @@ void main() {
   }, timeout: const Timeout(Duration(seconds: 20)));
 }
 
-const _allPermissions = 'todo.read,todo.write,todo.admin,tenant.active';
+const _allPermissions = [
+  'todo.read',
+  'todo.write',
+  'todo.admin',
+  'tenant.active',
+];
 
-String _createAccessToken(AppEnv env) {
+String _createAccessToken(AppEnv env, {List<String> permissions = const []}) {
   return JWT(
-    {'sub': 'acceptance-user'},
+    {'sub': 'acceptance-user', permissionsClaim: permissions},
     issuer: env.jwtIssuer,
   ).sign(SecretKey(env.jwtSecret), expiresIn: env.jwtLifetime);
 }
@@ -556,54 +552,12 @@ final TypeMatcher<RpcException> _unauthorizedRpcError = isA<RpcException>()
       RpcErrorCode.unauthorized,
     );
 
-RpcContext _permissionContext(RpcHttpRequest request) {
-  final header = lookupRestHeader(request.headers, 'x-permissions') ?? '';
-  final permissions = header
-      .split(',')
-      .map((permission) => permission.trim())
-      .where((permission) => permission.isNotEmpty)
-      .toSet();
-  return RpcContext(
-    headers: request.headers,
-    httpMethod: request.method,
-    path: request.path,
-    attributes: {grantedPermissionsAttribute: permissions},
-  );
-}
-
-final class _PermissionInterceptor implements RpcInterceptorCore {
-  const _PermissionInterceptor(this.permissions, this.accessToken);
-
-  final String permissions;
-  final String accessToken;
-
-  @override
-  Future<HttpRpcResponse> intercept(
-    HttpRpcRequest request,
-    HttpRpcHandler next,
-  ) {
-    return next.next(
-      request.copyWith(
-        headers: {
-          ...request.headers,
-          'x-permissions': permissions,
-          'authorization': 'Bearer $accessToken',
-        },
-      ),
-    );
-  }
-}
-
 Future<_HttpResult> _get(
   HttpClient client,
   Uri uri, {
-  String? permissions,
   String? authorization,
 }) async {
   final request = await client.getUrl(uri);
-  if (permissions != null) {
-    request.headers.set('x-permissions', permissions);
-  }
   if (authorization != null) {
     request.headers.set('authorization', 'Bearer $authorization');
   }
@@ -620,14 +574,10 @@ Future<_HttpResult> _send(
   String method,
   Uri uri,
   Object? body, {
-  String? permissions,
   String? authorization,
 }) async {
   final request = await client.openUrl(method, uri);
   request.headers.contentType = ContentType.json;
-  if (permissions != null) {
-    request.headers.set('x-permissions', permissions);
-  }
   if (authorization != null) {
     request.headers.set('authorization', 'Bearer $authorization');
   }

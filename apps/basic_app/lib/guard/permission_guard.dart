@@ -1,7 +1,8 @@
+import 'package:basic_app/modules/auth/auth_user.dart';
 import 'package:basic_app/utils/require_permissions.dart';
 import 'package:dart_orpc/dart_orpc.dart';
 
-const _invalidPermissionContext = 'Invalid permission context.';
+const _notAuthenticated = 'Authentication is required.';
 const _missingPermission = 'Missing required permission.';
 
 final class TodoPermissionGuard implements RpcGuard {
@@ -19,16 +20,11 @@ final class TodoPermissionGuard implements RpcGuard {
     if (rules.isEmpty) {
       return;
     }
-    final configuredPermissions =
-        context.rpcContext.attributes[grantedPermissionsAttribute];
-    if (configuredPermissions == null) {
-      return;
+    final user = context.rpcContext.binding(authUserKey);
+    if (user == null) {
+      throw RpcException.unauthorized(_notAuthenticated);
     }
-    if (configuredPermissions is! Iterable ||
-        configuredPermissions.any((permission) => permission is! String)) {
-      throw RpcException.forbidden(_invalidPermissionContext);
-    }
-    final granted = configuredPermissions.cast<String>().toSet();
+    final granted = user.grantedPermissions;
     for (final rule in rules) {
       final anyOf = rule.anyOf;
       if (anyOf != null && anyOf.isNotEmpty && !anyOf.any(granted.contains)) {

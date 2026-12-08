@@ -41,11 +41,6 @@ No ready items.
 - [ ] **TRANSPORT-007 · P1 · Feature:** Add an SSE or HTTP-stream client transport
   that works on web; server streams are only consumable through the `dart:io`
   WebSocket transport.
-- [ ] **CORE-001 · P1 · Feature:** Let guards and middleware attach typed context
-  bindings (for example the authenticated user) that handlers can read.
-- [ ] **BUG-007 · P1 · Fix:** Make the `basic_app` `TodoPermissionGuard` fail closed;
-  it allows every request because nothing sets `attributes['permissions']`.
-  Depends on CORE-001.
 - [ ] **ERR-003 · P1 · Feature:** Allow application-defined typed error codes beyond
   the closed `RpcErrorCode` enum.
 - [ ] **ERR-004 · P1 · Feature:** Add a centralized exception-mapping hook that turns
@@ -91,6 +86,15 @@ No blocked items.
 
 ## Done
 
+- [x] **CORE-001 · P1 · Feature:** Guards attach typed values with
+  `RpcGuardContext.bind`, which later guards and the handler read as context
+  bindings over RPC, REST, SSE and WebSocket; `runRpcGuards` returns the
+  guarded context. HTTP middleware attaches them through
+  `RpcHttpRequest.bindings`.
+- [x] **BUG-007 · P1 · Fix:** The `basic_app` `TodoPermissionGuard` fails closed.
+  `BasicAppJwtAuthGuard` binds an `AuthUser` from the token's claims, tokens
+  carry a `permissions` claim, and the permission guard refuses a call that
+  requires permissions when no user is bound.
 - [x] **PERF-001 · P2 · Performance:** Established performance baselines and
   regression tracking. The HTTP benchmark compares rust_http and dart_orpc
   against their newest releases on plaintext, headers, and the realistic

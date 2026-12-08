@@ -1,7 +1,6 @@
 import 'package:dart_orpc/dart_orpc.dart';
 
 const permissionMetadataKey = 'permissions';
-const grantedPermissionsAttribute = 'permissions';
 
 const _anyOfField = 'anyOf';
 const _allOfField = 'allOf';

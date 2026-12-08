@@ -31,7 +31,7 @@ Most app code imports the facade. This lower-level package supplies shared runti
 
 `RpcContext.headerValue` and `lookupRpcHeader` are case-insensitive. Transports wrap request headers with `adoptRpcHeaders(headers, lowercaseNames: true)`, so the context shares them without copying and a missing header costs one map lookup.
 
-`RpcProcedureRegistry.dispatchUnary` invokes unary procedures; `dispatchStream` subscribes to server streams. `.dispatch` is the unary compatibility method. Duplicate methods are rejected. Procedure runtimes decode input, run guards, observe cancellation, invoke handlers, then encode outputs.
+`RpcProcedureRegistry.dispatchUnary` invokes unary procedures; `dispatchStream` subscribes to server streams. `.dispatch` is the unary compatibility method. Duplicate methods are rejected. Procedure runtimes decode input, run guards, observe cancellation, invoke handlers, then encode outputs. Values guards bind with `RpcGuardContext.bind` reach later guards and the handler; `runRpcGuards` returns the context with them.
 
 Metadata records namespace/name, input/output types, unary/stream kind, REST mapping, parameters, guards, security, and custom annotation values. Use generated metadata for inspection rather than separately parsing controllers at runtime.
 
