@@ -70,10 +70,13 @@ final class RpcUnaryProcedure<I, O> implements RpcCallableProcedure {
     context.cancellation.throwIfCancelled();
     final input = _decode(rawInput);
 
+    // The handler gets the context with what the guards bound.
+    final RpcContext guarded;
     if (guards.isEmpty) {
       await _invocationReady;
+      guarded = context;
     } else {
-      await runRpcGuards(
+      guarded = await runRpcGuards(
         guards,
         rpcContext: context,
         procedure: metadata,
@@ -83,9 +86,9 @@ final class RpcUnaryProcedure<I, O> implements RpcCallableProcedure {
 
     context.cancellation.throwIfCancelled();
     final before = beforeInvoke;
-    if (before != null) await before(context, input);
+    if (before != null) await before(guarded, input);
     context.cancellation.throwIfCancelled();
-    final output = await handler(context, input);
+    final output = await handler(guarded, input);
     context.cancellation.throwIfCancelled();
 
     try {
@@ -182,10 +185,13 @@ final class RpcStreamProcedure<I, O> implements RpcCallableStreamProcedure {
         context.cancellation.throwIfCancelled();
         final input = _decode(rawInput);
 
+        // The handler gets the context with what the guards bound.
+        final RpcContext guarded;
         if (guards.isEmpty) {
           await _invocationReady;
+          guarded = context;
         } else {
-          await runRpcGuards(
+          guarded = await runRpcGuards(
             guards,
             rpcContext: context,
             procedure: metadata,
@@ -195,13 +201,13 @@ final class RpcStreamProcedure<I, O> implements RpcCallableStreamProcedure {
 
         context.cancellation.throwIfCancelled();
         final before = beforeInvoke;
-        if (before != null) await before(context, input);
+        if (before != null) await before(guarded, input);
         context.cancellation.throwIfCancelled();
         if (consumerCancelled) {
           return;
         }
 
-        source = handler(context, input).listen(
+        source = handler(guarded, input).listen(
           (output) {
             if (terminated || consumerCancelled) {
               return;

@@ -178,6 +178,7 @@ final class RpcHttpRequest {
     this.requestId,
     this.onError,
     this.cancellation = RpcCancellationSignal.none,
+    this.bindings = const RpcContextBindings.empty(),
   }) : _body = body,
        _bodyBytes = bodyBytes,
        _remoteAddress = remoteAddress,
@@ -194,7 +195,8 @@ final class RpcHttpRequest {
     required this.requestId,
     required this.onError,
     required this.cancellation,
-  }) : _body = '',
+  }) : bindings = const RpcContextBindings.empty(),
+       _body = '',
        _bodyBytes = null,
        _remoteAddress = remoteAddress,
        _restRouting = null;
@@ -209,6 +211,7 @@ final class RpcHttpRequest {
     Map<String, List<String>>? queryParametersAll,
     String? body,
     List<int>? bodyBytes,
+    RpcContextBindings? bindings,
   }) : method = method ?? request.method,
        path = path ?? request.path,
        headers = headers ?? request.headers,
@@ -220,7 +223,8 @@ final class RpcHttpRequest {
        _remoteAddress = request._remoteAddress,
        requestId = request.requestId,
        onError = request.onError,
-       cancellation = request.cancellation;
+       cancellation = request.cancellation,
+       bindings = bindings ?? request.bindings;
 
   final _ResolvedRestRequest? _restRouting;
 
@@ -266,6 +270,19 @@ final class RpcHttpRequest {
   });
   final RpcCancellationSignal cancellation;
 
+  /// Typed values for the procedure's context, on top of the app's
+  /// bindings. Middleware attaches them, for example the authenticated user:
+  ///
+  /// ```dart
+  /// (next) => (request) => next(request.copyWith(
+  ///   bindings: request.bindings.withValue(userKey, user),
+  /// ))
+  /// ```
+  ///
+  /// Guards and handlers read them with [RpcContext.binding]. A context
+  /// factory's own bindings take precedence.
+  final RpcContextBindings bindings;
+
   /// Preserve transport metadata and observers when middleware rewrites a request.
   RpcHttpRequest copyWith({
     String? method,
@@ -275,6 +292,7 @@ final class RpcHttpRequest {
     Map<String, List<String>>? queryParametersAll,
     String? body,
     List<int>? bodyBytes,
+    RpcContextBindings? bindings,
   }) => RpcHttpRequest._withRouting(
     (method == null || method == this.method) &&
             (path == null || path == this.path)
@@ -288,6 +306,7 @@ final class RpcHttpRequest {
     queryParametersAll: queryParametersAll,
     body: body,
     bodyBytes: bodyBytes,
+    bindings: bindings,
   );
 }
 
@@ -1063,7 +1082,7 @@ FutureOr<RpcHttpResponse> _handleRestRequest(
     if (metadata != null) {
       currentRpcCallObservation()?.identify(metadata.rpcMethod);
     }
-    FutureOr<RpcHttpResponse> respond() => _respondRest(
+    FutureOr<RpcHttpResponse> respond(RpcContext context) => _respondRest(
       route,
       context,
       request,
@@ -1073,13 +1092,14 @@ FutureOr<RpcHttpResponse> _handleRestRequest(
       encodeJson: encodeJson,
     );
     if (metadata != null && route.guards.isNotEmpty) {
+      // The handler gets the context with what the guards bound.
       return runRpcGuards(
         route.guards,
         rpcContext: context,
         procedure: metadata,
-      ).then((_) => respond());
+      ).then(respond);
     }
-    return respond();
+    return respond(context);
   }
 
   try {
@@ -1598,6 +1618,7 @@ FutureOr<RpcContext> _buildContext(
   RpcContextFactory? contextFactory,
 }) {
   final localBindings = bindings.toBuilder()
+    ..addAll(request.bindings)
     ..set(rpcHttpResponseKey, RpcHttpResponseControl());
   if (request.requestId case final id?) {
     localBindings.set(rpcRequestIdKey, id);
