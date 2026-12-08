@@ -695,6 +695,7 @@ RpcHttpHandler createRpcHttpHandler({
   bool sseFlushEachChunk = true,
   bool encodeJsonToBytes = false,
   Iterable<RpcHttpMiddleware> middleware = const [],
+  RpcErrorMapper? mapError,
 }) => rpcHttpHandlerWith(
   createRpcHttpDispatch(
     procedures: procedures,
@@ -714,6 +715,7 @@ RpcHttpHandler createRpcHttpHandler({
     sseHeartbeatInterval: sseHeartbeatInterval,
     sseFlushEachChunk: sseFlushEachChunk,
     encodeJsonToBytes: encodeJsonToBytes,
+    mapError: mapError,
   ),
   middleware,
 );
@@ -759,6 +761,7 @@ RpcHttpDispatch createRpcHttpDispatch({
   Duration sseHeartbeatInterval = const Duration(seconds: 15),
   bool sseFlushEachChunk = true,
   bool encodeJsonToBytes = false,
+  RpcErrorMapper? mapError,
 }) {
   final effectiveRestRoutes = restRoutes ?? RestRouteRegistry(const []);
   final normalizedOpenApiPath = _normalizePath(openApiPath);
@@ -843,6 +846,7 @@ RpcHttpDispatch createRpcHttpDispatch({
         bindings: bindings,
         contextFactory: contextFactory,
         encodeJson: encodeJson,
+        mapError: mapError,
       );
     }
 
@@ -858,6 +862,7 @@ RpcHttpDispatch createRpcHttpDispatch({
         sseHeartbeatInterval: sseHeartbeatInterval,
         sseFlushEachChunk: sseFlushEachChunk,
         encodeJson: encodeJson,
+        mapError: mapError,
       );
     }
 
@@ -989,6 +994,7 @@ Future<RpcHttpResponse> _handleRpcRequest(
   required RpcContextBindings bindings,
   RpcContextFactory? contextFactory,
   required Object Function(Object?) encodeJson,
+  RpcErrorMapper? mapError,
 }) async {
   if (request.method != 'POST') {
     return _jsonResponse(
@@ -1060,7 +1066,10 @@ Future<RpcHttpResponse> _handleRpcRequest(
     return _rpcErrorResponse(error, request);
   } catch (error, stack) {
     request.onError?.call(error, stack);
-    return _rpcErrorResponse(RpcException.internalError(), request);
+    return _rpcErrorResponse(
+      toRpcException(error, stack, mapError: mapError),
+      request,
+    );
   }
 }
 
@@ -1075,6 +1084,7 @@ FutureOr<RpcHttpResponse> _handleRestRequest(
   required Duration sseHeartbeatInterval,
   required bool sseFlushEachChunk,
   required Object Function(Object?) encodeJson,
+  RpcErrorMapper? mapError,
 }) {
   FutureOr<RpcHttpResponse> withContext(RpcContext context) {
     final route = match.route;
@@ -1090,6 +1100,7 @@ FutureOr<RpcHttpResponse> _handleRestRequest(
       sseHeartbeatInterval: sseHeartbeatInterval,
       sseFlushEachChunk: sseFlushEachChunk,
       encodeJson: encodeJson,
+      mapError: mapError,
     );
     if (metadata != null && route.guards.isNotEmpty) {
       // The handler gets the context with what the guards bound.
@@ -1113,10 +1124,10 @@ FutureOr<RpcHttpResponse> _handleRestRequest(
         ? context.then(withContext)
         : withContext(context);
     return response is Future<RpcHttpResponse>
-        ? _restFailures(response, request)
+        ? _restFailures(response, request, mapError)
         : response;
   } catch (error, stack) {
-    return _restFailure(error, stack, request);
+    return _restFailure(error, stack, request, mapError);
   }
 }
 
@@ -1124,24 +1135,26 @@ FutureOr<RpcHttpResponse> _handleRestRequest(
 Future<RpcHttpResponse> _restFailures(
   Future<RpcHttpResponse> response,
   RpcHttpRequest request,
+  RpcErrorMapper? mapError,
 ) async {
   try {
     return await response;
   } catch (error, stack) {
-    return _restFailure(error, stack, request);
+    return _restFailure(error, stack, request, mapError);
   }
 }
 
 /// Reports [error] and answers it: an [RpcException] as itself, anything
-/// else as a generic internal error.
+/// else as what [mapError] makes of it, else a generic internal error.
 RpcHttpResponse _restFailure(
   Object error,
   StackTrace stack,
   RpcHttpRequest request,
+  RpcErrorMapper? mapError,
 ) {
   request.onError?.call(error, stack);
   return _rpcErrorResponse(
-    error is RpcException ? error : RpcException.internalError(),
+    toRpcException(error, stack, mapError: mapError),
     request,
   );
 }
@@ -1154,6 +1167,7 @@ FutureOr<RpcHttpResponse> _respondRest(
   required Duration sseHeartbeatInterval,
   required bool sseFlushEachChunk,
   required Object Function(Object?) encodeJson,
+  RpcErrorMapper? mapError,
 }) {
   RpcHttpResponse controlled(RpcHttpResponse response) =>
       context.binding(rpcHttpResponseKey)?.apply(response) ?? response;
@@ -1187,6 +1201,7 @@ FutureOr<RpcHttpResponse> _respondRest(
             heartbeatInterval: sseHeartbeatInterval,
             cancellation: context.cancellation,
             onError: request.onError,
+            mapError: mapError,
           ),
           flushEachChunk: sseFlushEachChunk,
         ),
@@ -1648,6 +1663,7 @@ Stream<List<int>> encodeSseResponseBody(
   Duration heartbeatInterval = const Duration(seconds: 15),
   RpcCancellationSignal cancellation = RpcCancellationSignal.none,
   void Function(Object error, StackTrace stackTrace)? onError,
+  RpcErrorMapper? mapError,
 }) {
   late StreamController<List<int>> controller;
   StreamSubscription<Object?>? subscription;
@@ -1669,9 +1685,7 @@ Stream<List<int>> encodeSseResponseBody(
     cancellationRegistration?.dispose();
     cancellationRegistration = null;
     onError?.call(error, stack);
-    final rpcError = error is RpcException
-        ? error
-        : RpcException.internalError();
+    final rpcError = toRpcException(error, stack, mapError: mapError);
     final encoding = encodeRpcError(rpcError);
     final detailsError = encoding.detailsError;
     if (detailsError != null) {

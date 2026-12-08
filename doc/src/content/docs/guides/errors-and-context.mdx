@@ -88,6 +88,33 @@ throw const RpcException(
 
 Client code can compare `error.code == RpcErrorCode.notFound` and inspect `error.message`. Unexpected transport/protocol failures use `RpcClientException`. Log original server exceptions through [`serverOptions.onError`](#observing-errors-with-onerror); keep exception text, credentials, and internals out of public errors.
 
+## Mapping domain exceptions
+
+Services can throw their own exceptions and let one hook turn them into `RpcException`s. Set `mapError` on the server options; it applies to HTTP RPC, REST, SSE and WebSocket calls alike:
+
+```dart
+final class TodoNotFound implements Exception {
+  const TodoNotFound(this.id);
+  final int id;
+}
+
+RpcException? mapError(Object error, StackTrace stackTrace) => switch (error) {
+  TodoNotFound(:final id) => RpcException.notFound('Todo $id not found.'),
+  _ => null,
+};
+
+final app = const AppModule().buildRpcApp(
+  serverOptions: RpcHttpServerOptions(mapError: mapError),
+);
+```
+
+- It sees only errors that are not already an `RpcException`; those pass through unchanged.
+- Returning `null` keeps the default: a generic `INTERNAL_ERROR`. So does a mapper that throws, so a bug in it never leaks its own error to clients.
+- The original exception still reaches [`onError`](#observing-errors-with-onerror), so logs keep the real cause.
+- What it returns is sent to the client: build messages and details for clients, not from internal state.
+
+`toRpcException(error, stackTrace, mapError: ...)` applies the same rule outside the HTTP adapter.
+
 ## Error details
 
 Attach optional structured context to an error with `details`, a JSON object:

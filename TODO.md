@@ -38,8 +38,6 @@ No ready items.
   WebSocket transport.
 - [ ] **ERR-003 · P1 · Feature:** Allow application-defined typed error codes beyond
   the closed `RpcErrorCode` enum.
-- [ ] **ERR-004 · P1 · Feature:** Add a centralized exception-mapping hook that turns
-  domain exceptions into `RpcException` for every transport.
 - [ ] **ERR-005 · P2 · Feature:** Add typed error-detail classes that the generated
   client decodes from `error.details`, keyed by error code and designed together
   with ERR-003. Deferred from ERR-001
@@ -66,11 +64,6 @@ No ready items.
   example `Paginated<T>`) and add pagination helpers.
 - [ ] **CORE-002 · P2 · Feature:** Add procedure-level interceptors with access to
   procedure metadata.
-- [ ] **CLIENT-004 · P2 · Feature:** Expose typed client transport errors instead of
-  message-only `RpcClientException`s.
-- [ ] **BUG-008 · P1 · Fix:** Cancel a waiting REST unary route when its client
-  disconnects. A route awaiting `context.cancellation` is never told on
-  rust_http; SSE routes are.
 ## In progress
 
 No items in progress.
@@ -81,6 +74,9 @@ No blocked items.
 
 ## Done
 
+- [x] **ERR-004 · P1 · Feature:** `RpcHttpServerOptions.mapError` turns domain
+  exceptions into `RpcException`s for HTTP RPC, REST, SSE and WebSocket
+  calls; `toRpcException` applies the same rule elsewhere.
 - [x] **CLIENT-002 · P1 · Feature:** `RpcRetryInterceptor` retries HTTP calls the
   server refused before running them (503, 429, honouring `Retry-After`) with
   `RetryPolicy` backoff; other retries need an explicit `retryIf`.

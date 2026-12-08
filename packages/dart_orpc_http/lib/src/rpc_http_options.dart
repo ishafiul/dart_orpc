@@ -1,5 +1,7 @@
 import 'dart:collection';
 
+import 'package:dart_orpc_core/dart_orpc_core.dart';
+
 import 'rpc_http_handler.dart';
 import 'middleware/cors.dart';
 
@@ -18,6 +20,7 @@ final class RpcHttpServerOptions {
     this.rateLimit,
     this.idleTimeout,
     this.maxConnections,
+    this.mapError,
   });
 
   /// Applies to all responses, including failures before request middleware.
@@ -45,6 +48,11 @@ final class RpcHttpServerOptions {
   /// accepting until one closes, and new clients wait in the OS listen queue.
   /// Null means no limit.
   final int? maxConnections;
+
+  /// Turns application exceptions into the [RpcException] clients get, for
+  /// HTTP RPC, REST, SSE and WebSocket calls alike. Errors it returns null
+  /// for become `INTERNAL_ERROR`. See [RpcErrorMapper].
+  final RpcErrorMapper? mapError;
 }
 
 /// The transport that produced an [RpcHttpErrorEvent].

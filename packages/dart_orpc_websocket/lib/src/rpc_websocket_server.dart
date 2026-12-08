@@ -387,7 +387,11 @@ final class _RpcWebSocketConnection {
     } on Object catch (error, stackTrace) {
       if (_calls.containsKey(id)) {
         _reportCallFailure(error, stackTrace, id, request.method);
-        _sendError(id, _asRpcException(error), rpcMethod: request.method);
+        _sendError(
+          id,
+          _asRpcException(error, stackTrace),
+          rpcMethod: request.method,
+        );
       }
     } finally {
       _removeCall(id);
@@ -420,7 +424,11 @@ final class _RpcWebSocketConnection {
           onError: (Object error, StackTrace stackTrace) {
             if (_calls.containsKey(id)) {
               _reportCallFailure(error, stackTrace, id, request.method);
-              _sendError(id, _asRpcException(error), rpcMethod: request.method);
+              _sendError(
+                id,
+                _asRpcException(error, stackTrace),
+                rpcMethod: request.method,
+              );
               unawaited(_finish(id));
             }
           },
@@ -616,9 +624,14 @@ final class _RpcWebSocketConnection {
     reportError(error, stackTrace, rpcMethod: method, callId: id);
   }
 
-  static RpcException _asRpcException(Object error) {
-    return error is RpcException ? error : RpcException.internalError();
-  }
+  /// [error] for the client, mapped by the app's [RpcErrorMapper] from the
+  /// connection context when it is not an [RpcException].
+  RpcException _asRpcException(Object error, StackTrace stackTrace) =>
+      toRpcException(
+        error,
+        stackTrace,
+        mapError: baseContext.binding(rpcErrorMapperKey),
+      );
 
   static Future<void> _cancelSubscription(
     StreamSubscription<Object?>? subscription,
