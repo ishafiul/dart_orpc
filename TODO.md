@@ -78,12 +78,12 @@ No ready items.
   procedure metadata.
 - [ ] **CLIENT-004 · P2 · Feature:** Expose typed client transport errors instead of
   message-only `RpcClientException`s.
+- [ ] **BUG-008 · P1 · Fix:** Cancel a waiting REST unary route when its client
+  disconnects. A route awaiting `context.cancellation` is never told on
+  rust_http; SSE routes are.
 ## In progress
 
-- [ ] **GEN-001 · P1 · Maintenance:** Refactor the generator into a maintainable,
-  well-structured, and approachable architecture.
-- [ ] **PERF-001 · P2 · Performance:** Establish performance baselines and regression
-  tracking.
+No items in progress.
 
 ## Blocked
 
@@ -91,6 +91,19 @@ No blocked items.
 
 ## Done
 
+- [x] **PERF-001 · P2 · Performance:** Established performance baselines and
+  regression tracking. The HTTP benchmark compares rust_http and dart_orpc
+  against their newest releases on plaintext, headers, and the realistic
+  catalog and checkout workloads
+  ([#136](https://github.com/ishafiul/dart_orpc/pull/136),
+  [#139](https://github.com/ishafiul/dart_orpc/pull/139)), fails a pull
+  request that is more than 10% slower than the release or answers with
+  errors, and keeps each main run's means in a history artifact.
+- [x] **GEN-001 · P1 · Maintenance:** Refactored the generator into a
+  maintainable architecture with regression coverage
+  ([#1](https://github.com/ishafiul/dart_orpc/pull/1)), then moved dependency
+  resolution into an analyzer-free DI layer
+  ([#124](https://github.com/ishafiul/dart_orpc/pull/124)).
 - [x] **ERR-002 · P1 · Feature:** Added structured validation issues
   (`path`, `code`, `message`) to `BAD_REQUEST` errors from luthor input
   validation and REST decoding across RPC, REST and WebSocket, with
@@ -140,14 +153,4 @@ No blocked items.
 
 ## Pull requests
 
-| Item | Branch | Pull request | Status |
-| --- | --- | --- | --- |
-| GEN-001 | `refactor/generator-architecture` | [#1](https://github.com/ishafiul/dart_orpc/pull/1) | In review |
-| BUG-001 | `refactor/generator-architecture` | [#1](https://github.com/ishafiul/dart_orpc/pull/1) | In review |
-| BUG-002 | `refactor/generator-architecture` | [#1](https://github.com/ishafiul/dart_orpc/pull/1) | In review |
-| BUG-003 | `refactor/generator-architecture` | [#1](https://github.com/ishafiul/dart_orpc/pull/1) | In review |
-| BUG-004 | `refactor/generator-architecture` | [#1](https://github.com/ishafiul/dart_orpc/pull/1) | In review |
-| BUG-005 | `refactor/generator-architecture` | [#1](https://github.com/ishafiul/dart_orpc/pull/1) | In review |
-| QA-002 | `refactor/generator-architecture` | [#1](https://github.com/ishafiul/dart_orpc/pull/1) | In review |
-| BUG-006 | `refactor/generator-architecture` | [#1](https://github.com/ishafiul/dart_orpc/pull/1) | In review |
-| DI-001 | `fix/di-applevel-singletone` | [#4](https://github.com/ishafiul/dart_orpc/pull/4) | In review |
+No open pull requests.
