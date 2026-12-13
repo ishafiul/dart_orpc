@@ -1,0 +1,38 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+// Copied from package:a/feature/feature_dtos.dart by dart_orpc_generator. Edit the original.
+
+import 'package:dart_orpc_contract/dart_orpc_contract.dart';
+import 'package:meta/meta.dart';
+
+part 'feature_dtos.g.dart';
+
+@immutable
+final class GetFeatureDto {
+  const GetFeatureDto({required this.id});
+
+  factory GetFeatureDto.fromJson(Object? json) {
+    final object = expectJsonObject(json, context: 'GetFeatureDto');
+    return GetFeatureDto(id: expectStringField(object, 'id', nonEmpty: true));
+  }
+
+  final String id;
+
+  JsonObject toJson() => {'id': id};
+}
+
+final class FeatureDto {
+  const FeatureDto({required this.id, required this.name});
+
+  factory FeatureDto.fromJson(Object? json) {
+    final object = expectJsonObject(json, context: 'FeatureDto');
+    return FeatureDto(
+      id: expectStringField(object, 'id', nonEmpty: true),
+      name: expectStringField(object, 'name', nonEmpty: true),
+    );
+  }
+
+  final String id;
+  final String name;
+
+  JsonObject toJson() => {'id': id, 'name': name};
+}

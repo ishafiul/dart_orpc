@@ -13,3 +13,13 @@ builders:
     auto_apply: dependents
     build_to: source
     required_inputs: [".g.dart"]
+  dart_orpc_contract:
+    import: "package:dart_orpc_generator/dart_orpc_generator.dart"
+    builder_factories: ["dartOrpcContractBuilder"]
+    # Off until a target sets `package_name`; see ContractPackageOptions.
+    build_extensions:
+      "lib/{{}}.dart": ["contract/lib/{{}}.dart", "contract/lib/{{}}.client.dart"]
+      "$package$": ["contract/pubspec.yaml", "contract/analysis_options.yaml"]
+    auto_apply: dependents
+    build_to: source
+    required_inputs: [".g.dart", ".freezed.dart"]

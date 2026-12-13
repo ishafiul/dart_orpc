@@ -1,0 +1,10 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+/// DTOs, typed RPC clients and client transports of the server package,
+/// safe to import from browser and Flutter web code.
+library;
+
+export 'package:a_contract/app.client.dart';
+export 'package:a_contract/feature/feature_dtos.dart';
+export 'package:a_contract/feature/feature_module.client.dart';
+export 'package:dart_orpc_contract/dart_orpc_contract.dart';

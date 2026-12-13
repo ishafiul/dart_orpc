@@ -15,6 +15,8 @@ import 'analysis/dto_field_discovery.dart';
 import 'analysis/dto_schema_extraction.dart';
 import 'analysis/json_serializable_config.dart';
 import 'analysis/luthor_build_config.dart';
+import 'contract_package/browser_safety.dart';
+import 'contract_package/contract_package_options.dart';
 import 'contracts/rest_route_pattern.dart';
 import 'di/di.dart' as di;
 
@@ -47,12 +49,14 @@ part 'rpc_module_generator/model/procedure_models.dart';
 // Dart source emission. Emitters do not inspect source annotations directly.
 part 'rpc_module_generator/emission/dto_schema_emitter.dart';
 part 'rpc_module_generator/emission/client_emitter.dart';
+part 'rpc_module_generator/emission/contract_client_emitter.dart';
 part 'rpc_module_generator/emission/container_and_registry_emitter.dart';
 part 'rpc_module_generator/emission/module_emitter.dart';
 part 'rpc_module_generator/emission/openapi_emitter.dart';
 part 'rpc_module_generator/emission/rest_and_metadata_emitter.dart';
 
 // High-level generation flow.
+part 'rpc_module_generator/pipeline/contract_client_generation.dart';
 part 'rpc_module_generator/pipeline/library_generation.dart';
 part 'rpc_module_generator/pipeline/module_generation.dart';
 

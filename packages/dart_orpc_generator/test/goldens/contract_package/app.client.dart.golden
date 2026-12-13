@@ -1,0 +1,21 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+// Generated from package:a/app.dart by dart_orpc_generator.
+
+// ignore_for_file: unnecessary_import
+
+export 'package:a_contract/feature/feature_module.client.dart';
+
+import 'package:a_contract/feature/feature_module.client.dart';
+import 'package:dart_orpc_contract/dart_orpc_contract.dart';
+
+class AppClient {
+  AppClient({required RpcClientTransports transports})
+    : _transports = transports;
+
+  final RpcClientTransports _transports;
+
+  late final FeatureClientRoot _featureModuleClient = FeatureClientRoot(
+    transports: _transports,
+  );
+  late final feature = _featureModuleClient.feature;
+}
