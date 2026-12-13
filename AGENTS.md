@@ -80,7 +80,9 @@ Suggested packages:
 - `packages/dart_orpc_openapi`
   OpenAPI model generation and Swagger UI integration built from shared metadata, not independent controller parsing.
 - `packages/dart_orpc_client`
-  Client-side transport abstractions, generated client support, and a default Dio transport.
+  Client-side transport abstractions, generated client support, and the HTTP and WebSocket transports. Must stay browser-safe.
+- `packages/dart_orpc_contract`
+  Browser-safe facade (annotations, core, luthor, client) for DTOs and the contract packages `dart_orpc_generator` writes for client apps. `dart_orpc` re-exports it.
 - `packages/dart_orpc_di`
   Compile-time DI container or DI integration seam for constructor injection.
 - `packages/dart_orpc_luthor`

@@ -75,9 +75,85 @@ Run `dart pub get` at the root. Generation still operates on the packages whose 
 
 Share intentional immutable DTO/domain contracts when multiple apps need them. Avoid making a client depend on database internals simply to reuse one class. Keep server secrets, persistence implementations, and application-only services behind appropriate package boundaries.
 
-The current module generator emits server wiring and clients in the same `.orpc.dart` library. The repository demonstrates a native client depending on the example server package's generated API. That is a usable current workflow, but do not assume the generator automatically separates a client-only library or makes it browser-safe.
+## Share the API through a generated contract package
 
-If you require independent SDK distribution, inspect generated imports, target platforms, and dependency graph before committing to a layout. Treat contract and client publishing as an explicit application design decision.
+A client app should not depend on the server package. The server's `.orpc.dart` libraries import controllers, services, persistence, and the native HTTP server (`dart:io`, `dart:ffi`), so `flutter build web` fails for any app that imports them.
+
+Instead, let the server's build write a **contract package**: the server's DTOs plus a typed client per module, generated from the same controller annotations as RPC, REST, and OpenAPI. Procedures stay declared once, on the controllers. Turn it on in the server package's `build.yaml`:
+
+```yaml
+targets:
+  $default:
+    builders:
+      dart_orpc_generator:dart_orpc_contract:
+        options:
+          package_name: todo_api_contract
+          root_module: lib/app.dart
+          workspace: true   # the generated pubspec uses resolution: workspace
+```
+
+Keep DTOs per module in files named `*_dtos.dart` (change the glob with `dto_files`). `dart run build_runner build` then writes `contract/` inside the server package:
+
+```text
+todo_api/                              # server package
+  build.yaml
+  lib/app.dart
+  lib/modules/todo/
+    todo_module.dart                   # not copied
+    todo_controller.dart               # read at build time only
+    todo_service.dart                  # not copied
+    todo_dtos.dart                     # copied
+  contract/                            # GENERATED package: todo_api_contract
+    pubspec.yaml
+    lib/todo_api_contract.dart         # exports everything below + dart_orpc_contract
+    lib/app.client.dart                # AppClient
+    lib/modules/todo/todo_dtos.dart    # + its .freezed.dart and .g.dart parts
+    lib/modules/todo/todo_module.client.dart   # TodoClient, TodoProcedures
+```
+
+| Generated | Contents |
+| --- | --- |
+| `<module>.client.dart` | The module's typed clients (the same code as in `.orpc.dart`), `…RequestOptions` classes, and a `…Procedures` class with each RPC method name. One per module that the root module reaches and that has procedures. |
+| `*_dtos.dart` and parts | The server's DTO files, unchanged except that `package:dart_orpc/dart_orpc.dart` becomes `package:dart_orpc_contract/dart_orpc_contract.dart` and `package:todo_api/…` URIs point into the contract package. |
+| `pubspec.yaml` | Depends on `dart_orpc_contract` and the packages the DTOs import, with the server's version constraints. Override any with the `dependencies` option. |
+| `lib/<package_name>.dart` | Exports every DTO and client library and the client transports. |
+
+Add `contract/` to the workspace and depend on it from client apps:
+
+```yaml
+# root pubspec.yaml
+workspace:
+  - apps/todo_api
+  - apps/todo_api/contract
+  - apps/todo_web
+
+# apps/todo_web/pubspec.yaml
+dependencies:
+  todo_api_contract: any
+```
+
+```dart
+import 'package:todo_api_contract/todo_api_contract.dart';
+
+final client = AppClient(
+  transports: RpcClientTransports.unary(HttpRpcTransport(baseUrl: apiUrl)),
+);
+final todo = await client.todo.getById(const GetTodoDto(id: 1));
+```
+
+The client app never sees a controller, service, or provider. The contract package imports only `dart_orpc_contract`, which leaves out the HTTP server, so it compiles with `dart compile js` and `flutter build web`. Regenerate it with the server. Its `lib/` can be git-ignored, but commit `contract/pubspec.yaml` when the package is a workspace member: `dart pub get` needs it before build_runner can run.
+
+### Guardrails
+
+The build fails, naming the offending import chain or symbol, when:
+
+- a DTO file imports anything in the server package other than another DTO file
+- a DTO file reaches `dart:io`, `dart:ffi`, `dart:isolate`, or `dart:mirrors` through any package (conditional imports are checked as a browser compiler resolves them)
+- a DTO file uses a server-only symbol, such as `RpcHttpApp`, from `package:dart_orpc`
+- a procedure's input or output type is declared outside a DTO file
+- a DTO file imports a package whose version constraint is unknown
+
+Without the builder options nothing changes: the single-package layout and `.orpc.dart` libraries work as before.
 
 ## Where Melos fits
 
@@ -87,7 +163,7 @@ For example, this framework repo defines `generate`, `analyze`, and `test` scrip
 
 ## A practical choice
 
-Start with one backend package and a local typed client entrypoint. Add a separate native client package when a second executable/product needs it. Extract shared contracts when a real reuse boundary is clear. Use a workspace/Melos when coordinating those packages becomes valuable.
+Start with one backend package and a local typed client entrypoint. Add a separate client package when a second executable/product needs it, and generate a contract package for it to depend on, so it never imports the server. Use a workspace/Melos when coordinating those packages becomes valuable.
 
 Regardless of layout, keep one contract source and test RPC, REST, OpenAPI, and client output together.
 

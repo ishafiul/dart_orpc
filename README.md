@@ -32,13 +32,14 @@ Docs describe the current source checkout. HTTP RPC uses `{method, input}` and `
 A Dart pub workspace (members listed in the root `pubspec.yaml`), with Melos for the scripts below:
 
 - `packages/dart_orpc` — public runtime facade
+- `packages/dart_orpc_contract` — browser-safe facade (annotations, core, validation, client transports) for DTOs and generated contract packages
 - `packages/dart_orpc_annotations` — `@Module`, `@Controller`, `@RpcMethod`, `@RpcInput`, REST `RestMapping`, etc.
 - `packages/dart_orpc_core` — envelopes, errors, registries
 - `packages/dart_orpc_http` — `POST /rpc`, REST/SSE dispatch, streaming bodies, lifecycle, static files, health/metrics hooks
 - `packages/rust_http` — the native HTTP/1.1 server under `dart_orpc_http`, with the `dart:io` `HttpServer` API
-- `packages/dart_orpc_websocket` — `dart-orpc.v1` protocol, server upgrade handler, and VM client transport
+- `packages/dart_orpc_websocket` — `dart-orpc.v1` server upgrade handler; re-exports the client transport
 - `packages/dart_orpc_openapi` — OpenAPI document + Scalar HTML helper
-- `packages/dart_orpc_client` — unary/streaming transport capabilities and `HttpRpcTransport`
+- `packages/dart_orpc_client` — unary/streaming transport capabilities, `HttpRpcTransport` and `WebSocketRpcTransport` (VM and browser)
 - `packages/dart_orpc_luthor` — Luthor validation bridge for DTOs
 - `packages/dart_orpc_logger` — structured logs and traces, with console and OpenTelemetry export
 - `packages/dart_orpc_generator` — `build_runner` / `source_gen` codegen
@@ -46,7 +47,9 @@ A Dart pub workspace (members listed in the root `pubspec.yaml`), with Melos for
 - `packages/dart_orpc_lints` — architecture and contract lint rules for dart_orpc apps
 - `packages/strict_dart_lints` — strict analyzer presets and rules that `dart_orpc_lints` builds on
 - `apps/basic_app` — todo + analysis example server (acceptance target)
-- `apps/client_app` — tiny CLI that calls the generated client against a running server
+- `apps/basic_app/contract` — basic_app's generated contract package: its DTOs and typed clients, without the server
+- `apps/client_app` — tiny CLI that calls basic_app through its contract package
+- `examples/flutter_web_client` — Flutter web app built from the contract package in CI (outside the Dart workspace)
 
 ## Quick taste: controller + REST + RPC
 
