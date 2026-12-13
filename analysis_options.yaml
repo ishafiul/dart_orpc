@@ -1,5 +1,8 @@
 analyzer:
   exclude:
     - benchmarks/**
+    # Flutter apps resolve outside the Dart workspace; CI builds them with
+    # Flutter.
+    - examples/**
     # Third-party reference sources, gitignored.
     - resources/**

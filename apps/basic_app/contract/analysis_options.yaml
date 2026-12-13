@@ -1,0 +1,5 @@
+# GENERATED CODE - DO NOT MODIFY BY HAND
+# The contract package is generated. Without this file the analyzer would apply
+# the server package's options and plugins to it.
+analyzer:
+  exclude: []

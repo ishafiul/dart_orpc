@@ -1,0 +1,33 @@
+name: flutter_web_client
+description: >-
+  Minimal Flutter web app that calls basic_app through its generated contract
+  package. CI builds it with `flutter build web` to prove the contract package
+  stays browser-safe.
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  basic_app_contract:
+    path: ../../apps/basic_app/contract
+  flutter:
+    sdk: flutter
+
+# The framework packages are not published at these versions yet; resolve them
+# from the repository. This app is not a workspace member, because the Dart
+# workspace must resolve without the Flutter SDK.
+dependency_overrides:
+  dart_orpc_annotations:
+    path: ../../packages/dart_orpc_annotations
+  dart_orpc_client:
+    path: ../../packages/dart_orpc_client
+  dart_orpc_contract:
+    path: ../../packages/dart_orpc_contract
+  dart_orpc_core:
+    path: ../../packages/dart_orpc_core
+  dart_orpc_luthor:
+    path: ../../packages/dart_orpc_luthor
+
+flutter:
+  uses-material-design: false

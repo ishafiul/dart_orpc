@@ -25,6 +25,11 @@ jobs:
       - name: Generate workspace code
         run: dart run melos run generate
 
+      # The contract package's pubspec is committed so the workspace resolves
+      # before generation; it must match what the build writes.
+      - name: Check the contract package pubspec is up to date
+        run: git diff --exit-code apps/basic_app/contract
+
       - name: Analyze workspace
         run: dart run melos run analyze
 
@@ -37,3 +42,35 @@ jobs:
 
       - name: Enforce runtime coverage
         run: dart run melos run test:runtime:coverage
+
+  # Builds a Flutter web app that imports only basic_app's generated contract
+  # package, so the package cannot silently start depending on server code.
+  # (The verify job also compiles a plain Dart program to JavaScript in
+  # apps/client_app/test/web_compile_test.dart.)
+  flutter-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      # The contract package's libraries are not committed; basic_app's build
+      # writes them.
+      - name: Generate the contract package
+        run: |
+          dart pub get
+          cd apps/basic_app && dart run build_runner build
+
+      - name: Resolve dependencies
+        working-directory: examples/flutter_web_client
+        run: flutter pub get
+
+      - name: Build for the web
+        working-directory: examples/flutter_web_client
+        run: flutter build web

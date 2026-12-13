@@ -7,3 +7,11 @@ targets:
             dialect: sqlite
             options:
               version: "3.34"
+      # Writes the browser-safe contract package into contract/: the DTOs
+      # (lib/**_dtos.dart) and a typed client per module. client_app and web
+      # clients depend on it instead of on this server package.
+      dart_orpc_generator:dart_orpc_contract:
+        options:
+          package_name: basic_app_contract
+          root_module: lib/app.dart
+          workspace: true

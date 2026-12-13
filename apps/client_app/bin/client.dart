@@ -1,19 +1,23 @@
 import 'dart:convert';
 
-import 'package:basic_app/basic_app.dart';
-import 'package:dart_orpc/dart_orpc.dart';
+import 'package:basic_app_contract/basic_app_contract.dart';
 
 Future<void> main(List<String> args) async {
   final baseUrl = args.isNotEmpty ? args.first : 'http://127.0.0.1:3000';
   final title = args.length > 1 ? args[1] : 'Client app RPC smoke test';
+  final accessToken = await _signIn(baseUrl);
   final transport = HttpRpcTransport(
     baseUrl: baseUrl,
     interceptors: const [BasicLoggerInterceptor()],
+    bearerTokenProvider: () => accessToken,
   );
+  // The server authorizes a WebSocket once, on upgrade. Browsers cannot send
+  // upgrade headers, so a web client would put the token in the URL instead.
   final webSocket = await WebSocketRpcTransport.connect(
     Uri.parse(baseUrl.replaceFirst('http', 'ws')).resolve('/rpc/ws'),
+    headers: {'authorization': 'Bearer $accessToken'},
   );
-  final client = const AppModule().createClient(
+  final client = AppClient(
     transports: RpcClientTransports.split(
       unary: transport,
       streaming: webSocket,
@@ -61,6 +65,37 @@ Future<void> main(List<String> args) async {
   } finally {
     transport.close();
     await webSocket.close();
+  }
+}
+
+const _demoEmail = 'client-app@example.com';
+const _demoPassword = 'client-app-1';
+
+/// Logs in as the demo user, creating it on the first run.
+Future<String> _signIn(String baseUrl) async {
+  final transport = HttpRpcTransport(baseUrl: baseUrl);
+  final auth = AppClient(transports: RpcClientTransports.unary(transport)).auth;
+  try {
+    final session = await auth.login(
+      const LoginDto(email: _demoEmail, password: _demoPassword),
+    );
+    _printStep('auth.login', {'tokenType': session.tokenType});
+    return session.accessToken;
+  } on RpcException catch (error) {
+    if (error.code != RpcErrorCode.unauthorized) {
+      rethrow;
+    }
+    final session = await auth.signUp(
+      const SignUpDto(
+        name: 'Client app',
+        email: _demoEmail,
+        password: _demoPassword,
+      ),
+    );
+    _printStep('auth.signUp', {'tokenType': session.tokenType});
+    return session.accessToken;
+  } finally {
+    transport.close();
   }
 }
 
