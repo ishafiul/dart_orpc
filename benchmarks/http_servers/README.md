@@ -14,7 +14,7 @@ Every server answers on port 18098, on one isolate or thread:
 | `serverpod` | Serverpod web `Route`s, from `../apps/serverpod_benchmark`, in production mode |
 | `shelf` | A `shelf_router` router on `dart:io` |
 
-Four workloads:
+Six workloads:
 
 - **plaintext**: `GET /plaintext` with no headers, answered with
   `Hello, World!`. It measures the server's own cost.
@@ -28,6 +28,17 @@ Four workloads:
 - **checkout** (dart_orpc servers only): `POST /checkout` with
   [../payloads/checkout.json](../payloads/checkout.json), a validated nested
   write with calculated totals.
+
+- **upload** (rust_http servers only): `POST /upload` with a 100 KiB body,
+  which the handler reads whole and answers with its length. The body is
+  bigger than a socket read, so it arrives in parts.
+- **upload_stream** (rust_http servers only): the same on port 18099,
+  where the server streams request bodies (`streamRequestBodies: true`),
+  so the handler gets the parts as they arrive.
+
+The upload workloads guard how request bodies cross from Rust to Dart,
+which the other workloads never touch. Streamed 100 KiB uploads once ran
+3× slower than they do now, and plaintext and headers did not show it.
 
 catalog and checkout are the realistic workloads of
 [the framework benchmark](../README.md), on the same

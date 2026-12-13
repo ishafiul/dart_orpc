@@ -4,7 +4,8 @@ name: HTTP benchmark
 # Serverpod and Shelf answer on two CPUs while oha loads them from the
 # runner's other CPUs, once with no headers (plaintext) and once with a
 # browser's headers and cookies (headers). The dart_orpc servers also run
-# the realistic catalog read and checkout write. All servers run on the
+# the realistic catalog read and checkout write, and the rust_http servers
+# a 100 KiB upload with buffered and with streamed request bodies. All servers run on the
 # same runner, in rotation, so their numbers can be compared.
 #
 # rust_http and dart_orpc are built from the checkout; rust_http_pub and
@@ -54,7 +55,7 @@ on:
         default: rust_http rust_http_pub relic hyper deno dart_orpc dart_orpc_pub serverpod shelf
       workloads:
         description: Workloads to run, separated by spaces
-        default: plaintext headers catalog checkout
+        default: plaintext headers catalog checkout upload upload_stream
       rounds:
         description: Rounds; each round runs every server once
         default: "5"
