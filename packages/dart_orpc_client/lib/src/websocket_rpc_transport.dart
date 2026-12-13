@@ -1,18 +1,19 @@
 import 'dart:async';
-import 'dart:io';
 
-import 'package:dart_orpc_client/dart_orpc_client.dart';
 import 'package:dart_orpc_core/dart_orpc_core.dart';
 
+import 'rpc_client_exception.dart';
+import 'rpc_transport.dart';
 import 'rpc_websocket_protocol.dart';
+import 'websocket/rpc_websocket_channel.dart';
 
 final class WebSocketRpcTransport implements RpcDuplexTransport {
   WebSocketRpcTransport._({
-    required WebSocket socket,
+    required RpcWebSocketChannel socket,
     required RpcWebSocketFrameCodec codec,
   }) : _socket = socket,
        _codec = codec {
-    _incoming = _socket.listen(
+    _incoming = _socket.messages.listen(
       _onMessage,
       onError: (Object error, StackTrace stackTrace) {
         _closed = true;
@@ -42,13 +43,15 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
     int maxFrameBytes = 1024 * 1024,
     Map<String, Object?> headers = const {},
   }) async {
-    final WebSocket socket;
+    final RpcWebSocketChannel socket;
     try {
-      socket = await WebSocket.connect(
-        uri.toString(),
+      socket = await connectRpcWebSocketChannel(
+        uri,
         protocols: const [rpcWebSocketSubprotocol],
         headers: headers,
       );
+    } on ArgumentError {
+      rethrow;
     } on Object catch (error) {
       throw RpcClientException(
         'Failed to connect WebSocket RPC transport to $uri: $error',
@@ -58,7 +61,7 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
     }
     if (socket.protocol != rpcWebSocketSubprotocol) {
       await socket.close(
-        WebSocketStatus.protocolError,
+        rpcWebSocketProtocolError,
         'Unsupported WebSocket subprotocol.',
       );
       throw RpcClientException(
@@ -72,7 +75,7 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
     );
   }
 
-  final WebSocket _socket;
+  final RpcWebSocketChannel _socket;
   final RpcWebSocketFrameCodec _codec;
   final Map<String, _PendingClientCall> _pending = {};
   late final StreamSubscription<Object?> _incoming;
@@ -85,9 +88,7 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
   @override
   Future<Object?> send(RpcRequest request) {
     if (_closed) {
-      return Future<Object?>.error(
-        _closedTransport,
-      );
+      return Future<Object?>.error(_closedTransport);
     }
     final id = _allocateId();
     final completer = Completer<Object?>();
@@ -117,9 +118,7 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
     controller = StreamController<Object?>(
       onListen: () {
         if (_closed) {
-          controller.addError(
-            _closedTransport,
-          );
+          controller.addError(_closedTransport);
           unawaited(controller.close());
           return;
         }
@@ -160,10 +159,7 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
     } on Object catch (error) {
       _failAll(_asClientException(error, RpcClientErrorKind.invalidResponse));
       unawaited(
-        close(
-          code: WebSocketStatus.protocolError,
-          reason: 'Invalid server frame.',
-        ),
+        close(code: rpcWebSocketProtocolError, reason: 'Invalid server frame.'),
       );
       return;
     }
@@ -230,10 +226,7 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
     );
     _failAll(error);
     unawaited(
-      close(
-        code: WebSocketStatus.protocolError,
-        reason: 'Invalid server frame.',
-      ),
+      close(code: rpcWebSocketProtocolError, reason: 'Invalid server frame.'),
     );
   }
 
@@ -241,7 +234,7 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
     if (_closed) {
       throw _closedTransport;
     }
-    _socket.add(_codec.encode(frame));
+    _socket.sendText(_codec.encode(frame));
   }
 
   String _allocateId() {
@@ -250,7 +243,7 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
   }
 
   Future<void> close({
-    int code = WebSocketStatus.normalClosure,
+    int code = rpcWebSocketNormalClosure,
     String reason = 'Client closed.',
   }) {
     return _closing ??= _close(code, reason);

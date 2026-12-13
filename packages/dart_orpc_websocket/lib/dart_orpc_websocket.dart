@@ -1,5 +1,21 @@
 library dart_orpc_websocket;
 
-export 'src/rpc_websocket_protocol.dart';
+// The client transport and frame protocol live in dart_orpc_client so that
+// browser code can use them without the server. They stay exported here for
+// existing imports.
+export 'package:dart_orpc_client/dart_orpc_client.dart'
+    show
+        RpcWebSocketCallFrame,
+        RpcWebSocketCallKind,
+        RpcWebSocketCancelFrame,
+        RpcWebSocketCompleteFrame,
+        RpcWebSocketErrorFrame,
+        RpcWebSocketFrame,
+        RpcWebSocketFrameCodec,
+        RpcWebSocketNextFrame,
+        RpcWebSocketProtocolException,
+        RpcWebSocketResultFrame,
+        WebSocketRpcTransport,
+        rpcWebSocketSubprotocol;
+
 export 'src/rpc_websocket_server.dart';
-export 'src/websocket_rpc_transport.dart';

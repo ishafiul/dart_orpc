@@ -1,5 +1,5 @@
 name: dart_orpc_websocket
-description: WebSocket server and VM client transport for dart_orpc.
+description: WebSocket server for dart_orpc. Re-exports the WebSocket client transport from dart_orpc_client.
 version: 0.1.0-dev.19
 repository: https://github.com/ishafiul/dart_orpc/tree/main/packages/dart_orpc_websocket
 issue_tracker: https://github.com/ishafiul/dart_orpc/issues

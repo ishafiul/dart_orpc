@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:dart_orpc_core/dart_orpc_core.dart';
-import 'package:dart_orpc_websocket/dart_orpc_websocket.dart';
+import 'package:dart_orpc_client/dart_orpc_client.dart';
 import 'package:test/test.dart';
 
 void main() {

@@ -8,3 +8,7 @@ export 'src/rpc_client_exception.dart';
 export 'src/rpc_retry_interceptor.dart';
 export 'src/rpc_stream_caller.dart';
 export 'src/rpc_transport.dart';
+export 'src/rpc_websocket_protocol.dart';
+export 'src/websocket/rpc_websocket_channel.dart'
+    show rpcWebSocketNormalClosure, rpcWebSocketProtocolError;
+export 'src/websocket_rpc_transport.dart';

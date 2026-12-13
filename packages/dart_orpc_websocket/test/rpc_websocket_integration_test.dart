@@ -319,6 +319,57 @@ void main() {
     );
 
     test(
+      'When a client sends a server-only frame then the server closes with protocol error',
+      () async {
+        final fixture = await _startRawFixture();
+        final socket = await _connectRaw(fixture.server);
+        final subscription = socket.listen((_) {});
+        addTearDown(subscription.cancel);
+
+        socket.add(
+          const RpcWebSocketFrameCodec().encode(
+            const RpcWebSocketResultFrame(id: '1', data: null),
+          ),
+        );
+        await socket.done.timeout(const Duration(seconds: 2));
+
+        expect(socket.closeCode, WebSocketStatus.protocolError);
+        await fixture.server.close(force: true);
+      },
+    );
+
+    test('When an observer is set then it sees each call start and end', () async {
+      final observer = _RecordingObserver();
+      final fixture = await _startRawFixture(observer: observer);
+      final socket = await _connectRaw(fixture.server);
+      final frames = StreamIterator(socket);
+      addTearDown(frames.cancel);
+      const codec = RpcWebSocketFrameCodec();
+
+      socket.add(
+        codec.encode(
+          const RpcWebSocketCallFrame(
+            id: '1',
+            kind: RpcWebSocketCallKind.unary,
+            method: 'echo.value',
+            input: {'value': 1},
+          ),
+        ),
+      );
+      expect(await frames.moveNext(), isTrue);
+
+      expect(fixture.upgradeHandler.activeConnections, 1);
+      expect(observer.starts.single.rpcMethod, 'echo.value');
+      expect(observer.starts.single.transport, RpcTransportKind.webSocket);
+      expect(observer.starts.single.callId, '1');
+      expect(observer.ends.single.streaming, isFalse);
+      expect(observer.ends.single.failed, isFalse);
+
+      await socket.close();
+      await fixture.server.close(force: true);
+    });
+
+    test(
       'When a binary frame is sent then the server closes with protocol error',
       () async {
         final fixture = await _startRawFixture();
@@ -1057,6 +1108,7 @@ RpcException _outputValidationFailure(String method) => RpcException(
 
 Future<_RawFixture> _startRawFixture({
   RpcWebSocketServerOptions options = const RpcWebSocketServerOptions(),
+  RpcObserver? observer,
   void Function(RpcHttpErrorEvent event)? onError,
 }) async {
   final cancelled = Completer<void>();
@@ -1222,6 +1274,7 @@ Future<_RawFixture> _startRawFixture({
   final upgradeHandler = RpcWebSocketUpgradeHandler(
     procedures: procedures,
     options: options,
+    observer: observer,
   );
   final app = RpcHttpApp(
     procedures: procedures,
@@ -1266,4 +1319,39 @@ final class _RawFixture {
   final RpcHttpServer server;
   final Completer<void> cancelled;
   final RpcWebSocketUpgradeHandler upgradeHandler;
+}
+
+final class _RecordingObserver implements RpcObserver {
+  final List<RpcObservedCallStart> starts = [];
+  final List<RpcObservedCallEnd> ends = [];
+
+  @override
+  RpcCallObservation startCall(RpcObservedCallStart start) {
+    starts.add(start);
+    return _RecordingObservation(ends);
+  }
+
+  @override
+  void serverStarted(RpcObservedServer server) {}
+
+  @override
+  void serverStopped(RpcObservedServer server) {}
+
+  @override
+  Future<void> close() async {}
+}
+
+final class _RecordingObservation implements RpcCallObservation {
+  _RecordingObservation(this._ends);
+
+  final List<RpcObservedCallEnd> _ends;
+
+  @override
+  void identify(String rpcMethod) {}
+
+  @override
+  void recordError(Object error, StackTrace stackTrace) {}
+
+  @override
+  void end(RpcObservedCallEnd end) => _ends.add(end);
 }
