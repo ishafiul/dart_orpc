@@ -10,6 +10,7 @@ workspace:
   - packages/dart_orpc_cli
   - packages/dart_orpc_core
   - packages/dart_orpc_client
+  - packages/dart_orpc_contract
   - packages/dart_orpc_generator
   - packages/dart_orpc_http
   - packages/dart_orpc_luthor
