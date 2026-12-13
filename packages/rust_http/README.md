@@ -243,6 +243,21 @@ cd packages/rust_http
 dart analyze --fatal-infos && dart test
 ```
 
+### Benchmarks
+
+`benchmark/run.sh` measures request bodies (buffered or streamed, several
+sizes) and handlers that await, against the release library in
+`native/target/release`. It needs [oha](https://github.com/hatoo/oha) and
+`jq`:
+
+```bash
+cd packages/rust_http
+(cd native && cargo build --release)
+bash benchmark/run.sh rust          # buffered bodies
+bash benchmark/run.sh rust stream   # streamed bodies
+bash benchmark/run.sh io            # dart:io, for comparison
+```
+
 ### Releasing prebuilt libraries
 
 After the Rust sources change, and before publishing the package:
