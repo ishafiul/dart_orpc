@@ -1,3 +1,8 @@
+## 0.1.0-dev.11
+
+ - **PERF**(rust_http): Move request bodies of 16 KiB or more to Dart without a copy.
+ - **FEAT**(rust_http): Use the prebuilt native libraries from rust_http-native-fed6ba8c8335c698.
+
 ## 0.1.0-dev.10
 
  - **PERF**: Faster dart_orpc on rust_http, and compare dart_orpc against its release (#139).

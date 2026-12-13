@@ -3,6 +3,41 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-13
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`rust_http` - `v0.1.0-dev.11`](#rust_http---v010-dev11)
+ - [`dart_orpc_http` - `v0.1.0-dev.19`](#dart_orpc_http---v010-dev19)
+ - [`dart_orpc_websocket` - `v0.1.0-dev.19`](#dart_orpc_websocket---v010-dev19)
+ - [`dart_orpc` - `v0.1.0-dev.19`](#dart_orpc---v010-dev19)
+ - [`dart_orpc_logger` - `v0.1.0-dev.9`](#dart_orpc_logger---v010-dev9)
+
+Packages with dependency updates only:
+
+> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
+
+ - `dart_orpc_http` - `v0.1.0-dev.19`
+ - `dart_orpc_websocket` - `v0.1.0-dev.19`
+ - `dart_orpc` - `v0.1.0-dev.19`
+ - `dart_orpc_logger` - `v0.1.0-dev.9`
+
+---
+
+#### `rust_http` - `v0.1.0-dev.11`
+
+ - **PERF**(rust_http): Move request bodies of 16 KiB or more to Dart without a copy.
+ - **FEAT**(rust_http): Use the prebuilt native libraries from rust_http-native-fed6ba8c8335c698.
+
+
 ## 2026-12-09
 
 ### Changes
