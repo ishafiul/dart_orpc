@@ -5,6 +5,10 @@ import 'kinds.dart';
 /// Size of the head of a record from Rust.
 const int inboundHeadLength = 44;
 
+/// Size of the reference to a body in native memory: `u64` address,
+/// `u64` token, `u64` length.
+const int externalBodyLength = 24;
+
 /// Turns the reference of a body in native memory into a typed list that
 /// frees the memory when it is collected.
 abstract interface class ExternalBodyResolver {

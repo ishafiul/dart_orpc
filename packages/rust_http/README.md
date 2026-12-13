@@ -243,6 +243,25 @@ cd packages/rust_http
 dart analyze --fatal-infos && dart test
 ```
 
+### The record layout
+
+Rust and Dart exchange binary records (`native/src/protocol/` and its
+mirror in `lib/src/protocol/`). Golden fixtures in `test/fixtures/protocol/`
+keep the two sides in step: Rust writes `inbound.bin` and `constants.txt`,
+which the Dart tests decode and compare, and Dart writes `outbound.bin`,
+which the Rust tests decode. After an intended layout change, bump
+`ABI_VERSION` on both sides and rewrite the fixtures:
+
+```bash
+cd packages/rust_http
+(cd native && RUST_HTTP_UPDATE_FIXTURES=1 cargo test fixtures)
+RUST_HTTP_UPDATE_FIXTURES=1 dart test test/unit/protocol/fixtures_test.dart
+```
+
+Keep Rust to framing and limits for request bodies: it hands Dart bytes,
+chunks and an end status. Body policy (parsing, multipart, what to do with
+the bytes) belongs in Dart, so a change to it does not touch the records.
+
 ### Benchmarks
 
 `benchmark/run.sh` measures request bodies (buffered or streamed, several

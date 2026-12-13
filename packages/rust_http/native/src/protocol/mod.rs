@@ -8,6 +8,8 @@
 //! - Dart to Rust: [`response_record`] records — answers, streamed body
 //!   parts and WebSocket messages.
 
+#[cfg(test)]
+mod fixtures;
 pub mod header_names;
 pub mod kinds;
 pub mod outbox;
