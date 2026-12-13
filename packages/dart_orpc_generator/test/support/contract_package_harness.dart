@@ -26,10 +26,10 @@ Future<ContractBuilderRun> runContractBuilder(
     {
       'a|pubspec.yaml': _pubspec,
       // Real builds read it to pin dart_orpc_contract; the test loader only
-      // provides lib/ files.
-      'dart_orpc_contract|pubspec.yaml': File.fromUri(
-        (await _packageRoot('dart_orpc_contract')).resolve('pubspec.yaml'),
-      ).readAsStringSync(),
+      // provides lib/ files. A fixed version keeps the goldens stable across
+      // releases.
+      'dart_orpc_contract|pubspec.yaml':
+          'name: dart_orpc_contract\nversion: 1.0.0\n',
       for (final entry in sources.entries) 'a|${entry.key}': entry.value,
       ...otherPackages,
     },

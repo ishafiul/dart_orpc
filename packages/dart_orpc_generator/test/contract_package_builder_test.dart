@@ -145,7 +145,7 @@ void main() {
       final pubspec = run.read('contract/pubspec.yaml');
       expect(pubspec, contains('resolution: workspace'));
       expect(pubspec, contains("description: 'Feature API''s contract.'"));
-      expect(pubspec, contains("meta: '^1.17.0'"));
+      expect(pubspec, contains('meta: ^1.17.0'));
     });
 
     for (final (name, options, message) in [
@@ -335,7 +335,7 @@ void main() {
       );
 
       expect(run.errors, isEmpty);
-      expect(run.read('contract/pubspec.yaml'), contains("  b: '^1.2.0'"));
+      expect(run.read('contract/pubspec.yaml'), contains('  b: ^1.2.0'));
     });
 
     test('When a DTO library imports a server facade library other than '

@@ -96,13 +96,13 @@ Future<String> generatePubspec(
     buffer
       ..writeln()
       ..writeln('environment:')
-      ..writeln('  sdk: ${_yamlString(sdk)}');
+      ..writeln('  sdk: ${_yamlScalar(sdk)}');
   }
   buffer
     ..writeln()
     ..writeln('dependencies:');
   for (final entry in dependencies.entries) {
-    buffer.writeln('  ${entry.key}: ${_yamlString(entry.value)}');
+    buffer.writeln('  ${entry.key}: ${_yamlScalar(entry.value)}');
   }
   return buffer.toString();
 }
@@ -188,3 +188,11 @@ Future<String?> _versionOfDependency(
 }
 
 String _yamlString(String value) => "'${value.replaceAll("'", "''")}'";
+
+/// [value] as YAML, quoted only when a plain scalar would not parse as the
+/// same string. Version constraints such as `^1.2.0` stay plain, the way
+/// `melos version` writes them when it bumps a dependency.
+String _yamlScalar(String value) =>
+    _plainConstraint.hasMatch(value) ? value : _yamlString(value);
+
+final _plainConstraint = RegExp(r'^(?:any|[\^~]?[0-9][0-9A-Za-z.+-]*)$');
