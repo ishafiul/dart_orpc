@@ -557,7 +557,7 @@ impl Connection {
         if let Some(id) = self.streaming_body {
             let bytes = body.take_chunk();
             if !bytes.is_empty() {
-                cx.outbox.push(id, InboundKind::RequestBody, 0, &bytes);
+                cx.outbox.push_body_chunk(id, bytes);
             }
             match progress {
                 BodyProgress::More if !self.eof => {

@@ -2,7 +2,7 @@
 //! progress. They are queued as request records and copied to Dart at the
 //! end of the next `rust_http_run` call.
 
-use crate::limits::EXTERNAL_MIN;
+use crate::limits::{BODY_EXTERNAL_MIN, EXTERNAL_MIN};
 use crate::native_memory::ExternalBody;
 
 use super::kinds::{InboundKind, request_flags};
@@ -25,18 +25,32 @@ impl Outbox {
         ) {
             self.unacked_websocket_bytes += data.len();
         }
-        let external = data.len() >= EXTERNAL_MIN;
-        let reference;
-        let body: &[u8] = if external {
-            reference = ExternalBody::leak(data.to_vec());
-            &reference
+        if data.len() >= EXTERNAL_MIN {
+            let reference = ExternalBody::leak(data.to_vec());
+            self.push_raw(
+                id,
+                kind.flags() | request_flags::EXTERNAL_BODY,
+                code,
+                &reference,
+            );
         } else {
-            data
-        };
-        let mut flags = kind.flags();
-        if external {
-            flags |= request_flags::EXTERNAL_BODY;
+            self.push_raw(id, kind.flags(), code, data);
         }
+    }
+
+    /// Queues a chunk of a streamed request body. A big chunk moves to
+    /// Dart as it is, without a copy.
+    pub fn push_body_chunk(&mut self, id: u64, chunk: Vec<u8>) {
+        let flags = InboundKind::RequestBody.flags();
+        if chunk.len() >= BODY_EXTERNAL_MIN {
+            let reference = ExternalBody::leak(chunk);
+            self.push_raw(id, flags | request_flags::EXTERNAL_BODY, 0, &reference);
+        } else {
+            self.push_raw(id, flags, 0, &chunk);
+        }
+    }
+
+    fn push_raw(&mut self, id: u64, flags: u32, code: u16, body: &[u8]) {
         let head = RecordHead {
             id,
             flags,
@@ -53,7 +67,7 @@ impl Outbox {
     /// Queues a request record whose head and names are `head_and_names`,
     /// with `id` and `body`; a big body moves to Dart without a copy.
     pub fn push_record(&mut self, head_and_names: &[u8], id: u64, body: Vec<u8>) {
-        let body_len = if body.len() >= EXTERNAL_MIN {
+        let body_len = if body.len() >= BODY_EXTERNAL_MIN {
             crate::native_memory::EXTERNAL_BODY_LEN
         } else {
             body.len()
@@ -64,7 +78,7 @@ impl Outbox {
             head_and_names,
             id,
             body,
-            EXTERNAL_MIN,
+            BODY_EXTERNAL_MIN,
             &mut self.bytes[at..],
         );
         debug_assert!(written.is_ok(), "sized above");
@@ -153,9 +167,30 @@ mod tests {
     }
 
     #[test]
+    fn moves_big_body_chunks_and_copies_small_ones() {
+        let mut outbox = Outbox::default();
+        outbox.push_body_chunk(1, b"tiny".to_vec());
+        outbox.push_body_chunk(1, vec![7; BODY_EXTERNAL_MIN]);
+        let mut out = vec![0; 256];
+        let len = outbox.drain_into(&mut out);
+        let small = RecordHead::read(&out);
+        assert!(!small.has_external_body());
+        assert_eq!(&out[HEAD_LEN..small.record_len()], b"tiny");
+        let big_at = small.record_len();
+        let big = RecordHead::read(&out[big_at..]);
+        assert!(big.has_external_body());
+        assert_eq!(big.flags >> request_flags::KIND_SHIFT, 6);
+        assert_eq!(big_at + big.record_len(), len);
+        // SAFETY: just leaked by `push_body_chunk`.
+        let bytes = unsafe { ExternalBody::take(&out[big_at + HEAD_LEN..len]) };
+        assert_eq!(bytes, vec![7; BODY_EXTERNAL_MIN]);
+    }
+
+    #[test]
     fn frees_external_bodies_that_never_reached_dart() {
         let mut outbox = Outbox::default();
         outbox.push(1, InboundKind::WebSocketBinary, 0, &vec![0; EXTERNAL_MIN]);
+        outbox.push_body_chunk(2, vec![0; BODY_EXTERNAL_MIN]);
         drop(outbox); // must not leak; run under miri or a leak checker
     }
 }

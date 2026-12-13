@@ -9,7 +9,8 @@ use std::io::Write;
 use std::mem::MaybeUninit;
 use std::time::Instant;
 
-use crate::limits::{DRAIN_MAX, EXTERNAL_MIN, Limits, MAX_HEAD, MAX_HEADERS, MAX_RESERVE};
+use crate::limits::{BODY_EXTERNAL_MIN, DRAIN_MAX, Limits, MAX_HEAD, MAX_HEADERS, MAX_RESERVE};
+use crate::native_memory::{EXTERNAL_BODY_LEN, ExternalBody};
 use crate::protocol::kinds::request_flags;
 use crate::protocol::request_record::{HEAD_LEN, Peer, RecordHead, header_entry_len, write_names};
 
@@ -212,18 +213,21 @@ pub fn parse_request(
     let mut head = RecordHead::request(flags, method.len(), target.len(), facts.headers_len, peer);
     let names_len = HEAD_LEN + method.len() + target.len() + facts.headers_len;
     let whole = !facts.chunked && data.len() - head_len >= content_length;
-    if whole && content_length < EXTERNAL_MIN && content_length <= max {
+    if whole && content_length <= max {
         // The common case: the whole request is here.
-        let size = names_len + content_length;
+        let size = names_len + encoded_body_len(content_length);
         if out.len() - at < size {
             return HeadParse::NoRoom(size);
         }
         let record = &mut out[at..at + size];
         head.id = id;
-        head.body_len = u32::try_from(content_length).unwrap_or(u32::MAX);
+        write_whole_body(
+            &mut head,
+            &mut record[names_len..],
+            &data[head_len..head_len + content_length],
+        );
         head.write(record);
         write_names(&mut record[HEAD_LEN..], method, target, request.headers);
-        record[names_len..].copy_from_slice(&data[head_len..head_len + content_length]);
         return HeadParse::Complete {
             used: head_len + content_length,
             info,
@@ -263,6 +267,28 @@ pub fn parse_request(
         used: head_len,
         body: Box::new(body),
         send_continue: facts.expect_continue && !whole && content_length <= max,
+    }
+}
+
+/// Bytes a whole body of `len` takes in its record.
+fn encoded_body_len(len: usize) -> usize {
+    if len >= BODY_EXTERNAL_MIN {
+        EXTERNAL_BODY_LEN
+    } else {
+        len
+    }
+}
+
+/// Writes `body` into `out`, which has [`encoded_body_len`] bytes, and
+/// sets the body fields of `head`. A big body is copied once, out of the
+/// read buffer, and moved to Dart.
+fn write_whole_body(head: &mut RecordHead, out: &mut [u8], body: &[u8]) {
+    head.body_len = u32::try_from(out.len()).unwrap_or(u32::MAX);
+    if body.len() >= BODY_EXTERNAL_MIN {
+        head.flags |= request_flags::EXTERNAL_BODY;
+        out.copy_from_slice(&ExternalBody::leak(body.to_vec()));
+    } else {
+        out.copy_from_slice(body);
     }
 }
 

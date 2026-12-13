@@ -423,9 +423,14 @@ final class RustHttpServer extends Stream<HttpRequest>
         if (record.streamingBody) _requestBodies[record.id] = request;
         _batch.add(request);
         _requests.add(request);
-      case RequestBodyRecord(:final id, :final bytes, :final status):
+      case RequestBodyRecord(
+        :final id,
+        :final bytes,
+        :final status,
+        :final isExternal,
+      ):
         if (status == null) {
-          _requestBodies[id]?.addBodyChunk(bytes);
+          _requestBodies[id]?.addBodyChunk(bytes, isExternal: isExternal);
         } else {
           _requestBodies.remove(id)?.endBody(status);
         }

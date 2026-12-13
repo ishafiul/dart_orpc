@@ -3,7 +3,7 @@
 
 use std::time::Instant;
 
-use crate::limits::{DRAIN_MAX, EXTERNAL_MIN, MAX_CHUNK_LINE, MAX_HEAD};
+use crate::limits::{BODY_EXTERNAL_MIN, DRAIN_MAX, MAX_CHUNK_LINE, MAX_HEAD};
 use crate::protocol::request_record::finish_with_body;
 
 use super::head::RequestInfo;
@@ -102,7 +102,7 @@ impl BodyReader {
     /// Size of the record once the body is whole.
     #[must_use]
     pub fn record_size(&self) -> usize {
-        let body = if self.data.len() >= EXTERNAL_MIN {
+        let body = if self.data.len() >= BODY_EXTERNAL_MIN {
             crate::native_memory::EXTERNAL_BODY_LEN
         } else {
             self.data.len()
@@ -127,7 +127,8 @@ impl BodyReader {
         let Self {
             prefix, info, data, ..
         } = self;
-        let written = finish_with_body(&prefix, id, data, EXTERNAL_MIN, out).unwrap_or_default();
+        let written =
+            finish_with_body(&prefix, id, data, BODY_EXTERNAL_MIN, out).unwrap_or_default();
         Ok((written, info))
     }
 

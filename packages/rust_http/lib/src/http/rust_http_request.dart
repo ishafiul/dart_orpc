@@ -88,9 +88,10 @@ final class RustHttpRequest extends Stream<Uint8List>
       ? _body.length
       : headers.contentLength;
 
-  /// Queues a chunk without retaining the native batch.
-  void addBodyChunk(Uint8List bytes) =>
-      _bodyStream?.add(Uint8List.fromList(bytes));
+  /// Queues a chunk without retaining the batch: a view into it is
+  /// copied, and [isExternal] bytes, which own their memory, are not.
+  void addBodyChunk(Uint8List bytes, {bool isExternal = false}) =>
+      _bodyStream?.add(isExternal ? bytes : Uint8List.fromList(bytes));
 
   /// Ends the input, optionally with a native HTTP read error.
   void endBody(int status) {

@@ -15,8 +15,15 @@ pub const DRAIN_MAX: usize = 64 * 1024 * 1024;
 /// Most memory reserved up front for a body. `Content-Length` comes from
 /// the client, so a bigger body grows the buffer only as bytes arrive.
 pub const MAX_RESERVE: usize = 64 * 1024;
-/// A body this big or bigger moves to Dart without a copy.
+/// A WebSocket message this big or bigger moves to Dart without a copy.
 pub const EXTERNAL_MIN: usize = 64 * 1024;
+/// A request body or streamed body chunk this big or bigger moves to Dart
+/// without a copy. A smaller one is copied into Dart's batch, from which
+/// Dart copies it again (out of the native inbox, and once more when an
+/// async handler keeps the request). Set with `benchmark/run.sh`: moving
+/// gained nothing at 8 KiB, about 10% at 16 KiB, and 2.4x for streamed
+/// 64 KiB to 100 KiB bodies.
+pub const BODY_EXTERNAL_MIN: usize = 16 * 1024;
 /// Free room kept in a read buffer before a read.
 pub const READ_ROOM: usize = 16 * 1024;
 /// Most requests of one connection that wait for an answer.

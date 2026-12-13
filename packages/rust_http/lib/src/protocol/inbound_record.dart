@@ -67,10 +67,19 @@ final class RequestRecord extends InboundRecord {
 /// A body chunk, or completion with zero for success and an HTTP error otherwise.
 final class RequestBodyRecord extends InboundRecord {
   /// Creates a body chunk or end record.
-  const RequestBodyRecord(super.id, this.bytes, this.status);
+  const RequestBodyRecord(
+    super.id,
+    this.bytes,
+    this.status, {
+    this.isExternal = false,
+  });
 
   /// Bytes of this chunk, empty for an end record.
   final Uint8List bytes;
+
+  /// Whether [bytes] live in native memory of their own. Otherwise they
+  /// are a view into the batch.
+  final bool isExternal;
 
   /// Null for a chunk. Zero for success, or an HTTP status on error.
   final int? status;
@@ -150,7 +159,8 @@ final class InboundBatchReader {
         cursor + headersLength,
       );
       cursor += headersLength;
-      final body = flags & RequestFlags.externalBody != 0
+      final external = flags & RequestFlags.externalBody != 0;
+      final body = external
           ? externalBodies.resolve(
               data.getUint64(cursor, Endian.little),
               data.getUint64(cursor + 8, Endian.little),
@@ -177,7 +187,7 @@ final class InboundBatchReader {
             ),
           );
         case InboundKind.requestBody:
-          action(RequestBodyRecord(id, body, null));
+          action(RequestBodyRecord(id, body, null, isExternal: external));
         case InboundKind.requestBodyEnd:
           action(RequestBodyRecord(id, body, port));
         case InboundKind.streamSent:
