@@ -1,3 +1,8 @@
+## 0.1.0-dev.16
+
+ - **FIX**(dart_orpc_generator): Write contract pubspec constraints the way melos does.
+ - **FEAT**(dart_orpc_generator): Generate a browser-safe contract package for client apps.
+
 ## 0.1.0-dev.15
 
  - Update a dependency to the latest release.

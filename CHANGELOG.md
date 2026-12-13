@@ -3,6 +3,48 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-14
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`dart_orpc` - `v0.1.0-dev.20`](#dart_orpc---v010-dev20)
+ - [`dart_orpc_client` - `v0.1.0-dev.12`](#dart_orpc_client---v010-dev12)
+ - [`dart_orpc_contract` - `v0.1.0-dev.2`](#dart_orpc_contract---v010-dev2)
+ - [`dart_orpc_generator` - `v0.1.0-dev.16`](#dart_orpc_generator---v010-dev16)
+ - [`dart_orpc_websocket` - `v0.1.0-dev.20`](#dart_orpc_websocket---v010-dev20)
+
+---
+
+#### `dart_orpc` - `v0.1.0-dev.20`
+
+ - **FEAT**(dart_orpc_contract): Add a browser-safe facade for DTOs and clients.
+
+#### `dart_orpc_client` - `v0.1.0-dev.12`
+
+ - **FEAT**(dart_orpc_client): Run the WebSocket client transport in browsers.
+
+#### `dart_orpc_contract` - `v0.1.0-dev.2`
+
+ - **FEAT**(dart_orpc_contract): Add a browser-safe facade for DTOs and clients.
+
+#### `dart_orpc_generator` - `v0.1.0-dev.16`
+
+ - **FIX**(dart_orpc_generator): Write contract pubspec constraints the way melos does.
+ - **FEAT**(dart_orpc_generator): Generate a browser-safe contract package for client apps.
+
+#### `dart_orpc_websocket` - `v0.1.0-dev.20`
+
+ - **FEAT**(dart_orpc_client): Run the WebSocket client transport in browsers.
+
+
 ## 2026-12-13
 
 ### Changes

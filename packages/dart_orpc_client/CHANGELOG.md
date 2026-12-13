@@ -1,3 +1,7 @@
+## 0.1.0-dev.12
+
+ - **FEAT**(dart_orpc_client): Run the WebSocket client transport in browsers.
+
 ## 0.1.0-dev.11
 
  - **FEAT**(client): Add an opt-in retry interceptor for refused calls (#147).

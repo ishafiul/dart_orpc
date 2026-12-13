@@ -1,6 +1,6 @@
 name: dart_orpc_websocket
 description: WebSocket server for dart_orpc. Re-exports the WebSocket client transport from dart_orpc_client.
-version: 0.1.0-dev.19
+version: 0.1.0-dev.20
 repository: https://github.com/ishafiul/dart_orpc/tree/main/packages/dart_orpc_websocket
 issue_tracker: https://github.com/ishafiul/dart_orpc/issues
 resolution: workspace
@@ -9,7 +9,7 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
-  dart_orpc_client: ^0.1.0-dev.11
+  dart_orpc_client: ^0.1.0-dev.12
   dart_orpc_core: ^0.1.0-dev.11
   dart_orpc_http: ^0.1.0-dev.19
   rust_http: ^0.1.0-dev.11

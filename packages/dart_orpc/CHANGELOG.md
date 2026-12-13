@@ -1,3 +1,7 @@
+## 0.1.0-dev.20
+
+ - **FEAT**(dart_orpc_contract): Add a browser-safe facade for DTOs and clients.
+
 ## 0.1.0-dev.19
 
  - Update a dependency to the latest release.
