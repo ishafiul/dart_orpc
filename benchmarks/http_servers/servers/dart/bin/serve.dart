@@ -6,6 +6,12 @@
 // GET /plaintext answers `Hello, World!`. GET /headers reads what a page
 // handler reads on a browser request (the user agent, the languages and
 // the session cookie) and answers their sizes as text.
+//
+// rust_http also answers POST /upload: it reads the whole body and answers
+// its length. Port 18098 buffers request bodies; a second server on port
+// 18099 streams them (`streamRequestBodies`), for the upload_stream
+// workload.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:relic/relic.dart';
@@ -16,6 +22,7 @@ import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:shelf_router/shelf_router.dart' as shelf_router;
 
 const _port = 18098;
+const _streamPort = 18099;
 const _hello = 'Hello, World!';
 
 Future<void> main(List<String> args) async {
@@ -27,6 +34,12 @@ Future<void> main(List<String> args) async {
         address: InternetAddress.loopbackIPv4,
       );
       http.listen(_handle);
+      final streaming = await RustHttpServer.bind(
+        _streamPort,
+        address: InternetAddress.loopbackIPv4,
+        streamRequestBodies: true,
+      );
+      streaming.listen(_handle);
     case 'relic':
       final app = RelicApp()
         ..get('/plaintext', (req) => Response.ok(body: Body.fromString(_hello)))
@@ -78,10 +91,26 @@ void _handle(HttpRequest request) {
       }
       response.headers.contentType = ContentType.text;
       response.write(_sizes(agent, languages, session));
+    case '/upload':
+      unawaited(_upload(request));
+      return;
     default:
       response.statusCode = HttpStatus.notFound;
   }
   response.close();
+}
+
+/// Reads the whole body, as a handler that stores an upload does, and
+/// answers its length.
+Future<void> _upload(HttpRequest request) async {
+  var length = 0;
+  await for (final chunk in request) {
+    length += chunk.length;
+  }
+  request.response
+    ..headers.contentType = ContentType.text
+    ..write(length);
+  await request.response.close();
 }
 
 String _sizes(String agent, int languages, String? session) =>

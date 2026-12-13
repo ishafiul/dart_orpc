@@ -10,6 +10,10 @@
 #              and a nested ~2.5 KiB response (dart_orpc servers only).
 #   checkout   POST /checkout with ../payloads/checkout.json: a validated
 #              nested write (dart_orpc servers only).
+#   upload     POST /upload with a 100 KiB body, which the handler reads
+#              whole (rust_http servers only).
+#   upload_stream  The same on port 18099, where rust_http streams request
+#              bodies (rust_http servers only).
 #
 # Each server answers on port 18098. On Linux the server is
 # pinned to SERVER_CPUS CPUs and oha to the others, so the load generator
@@ -18,7 +22,8 @@
 # the isolate, as it would in production. Every round runs each server once,
 # in rotation, so a change in machine load affects them all alike.
 #
-#   WORKLOADS workloads to run (default: plaintext headers catalog checkout)
+#   WORKLOADS workloads to run (default: plaintext headers catalog checkout
+#             upload upload_stream)
 #   SERVERS   servers to run, in order (default: all)
 #   SERVER_CPUS  CPUs for the server (default: 2)
 #   ROUNDS    rounds (default: 5)
@@ -31,7 +36,7 @@ here=$PWD
 build=$here/build
 results=${RESULTS:-$here/results}
 servers=(${SERVERS:-rust_http rust_http_pub relic hyper deno dart_orpc dart_orpc_pub serverpod shelf})
-workloads=(${WORKLOADS:-plaintext headers catalog checkout})
+workloads=(${WORKLOADS:-plaintext headers catalog checkout upload upload_stream})
 rounds=${ROUNDS:-5}
 duration=${DURATION:-8}
 warmup=${WARMUP:-2}
@@ -44,6 +49,9 @@ while IFS= read -r line; do
 done < "$here/tool/browser_headers.txt"
 
 mkdir -p "$results/raw"
+# 100 KiB: bigger than a socket read, so the body arrives in parts.
+upload_body=$results/upload.bin
+head -c 102400 /dev/zero | tr '\0' 'u' > "$upload_body"
 server_cpus=${SERVER_CPUS:-2}
 server_cpu=() load_cpu=()
 cpus="not pinned"
@@ -110,6 +118,7 @@ for round in $(seq "$rounds"); do
     for workload in "${workloads[@]}"; do
       request=()
       path=/$workload
+      origin=$base
       case $workload in
         headers) request=("${browser[@]}") ;;
         catalog | checkout)
@@ -119,12 +128,19 @@ for round in $(seq "$rounds"); do
           [[ $workload == checkout ]] &&
             request=(-m POST -T application/json -D "$here/../payloads/checkout.json")
           ;;
+        upload | upload_stream)
+          # Only the rust_http servers have the route and the streaming port.
+          [[ $server == rust_http* ]] || continue
+          path=/upload
+          [[ $workload == upload_stream ]] && origin=http://127.0.0.1:18099
+          request=(-m POST -T application/octet-stream -D "$upload_body")
+          ;;
       esac
       raw=$results/raw/$workload-$server-$round.json
       ${load_cpu[@]+"${load_cpu[@]}"} oha --no-tui -c "$connections" -z "${warmup}s" \
-        ${request[@]+"${request[@]}"} "$base$path" > /dev/null
+        ${request[@]+"${request[@]}"} "$origin$path" > /dev/null
       ${load_cpu[@]+"${load_cpu[@]}"} oha --no-tui --output-format json -c "$connections" -z "${duration}s" \
-        ${request[@]+"${request[@]}"} "$base$path" > "$raw"
+        ${request[@]+"${request[@]}"} "$origin$path" > "$raw"
       python3 -I "$here/tool/row.py" "$raw" "$workload" "$server" "$round" >> "$results/runs.tsv"
       echo "round $round: $(tail -n 1 "$results/runs.tsv")"
     done
