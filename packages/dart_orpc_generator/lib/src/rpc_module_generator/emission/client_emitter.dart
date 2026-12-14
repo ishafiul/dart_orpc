@@ -274,10 +274,10 @@ void _writeGeneratedExtension(
       'extension DartOrpc${context.moduleName}Generated on ${context.moduleName} {',
     )
     ..writeln(
-      '  RpcProcedureRegistry procedureRegistry(${_dependencyParameterDeclaration(context)}) => ${names.composeProcedureRegistryName}(${_dependencyArgumentList(context)});',
+      '  Future<RpcProcedureRegistry> procedureRegistry(${_containerParameterDeclaration(context)}) => ${names.composeProcedureRegistryName}(${_containerArgumentList(context)});',
     )
     ..writeln(
-      '  RestRouteRegistry restRouteRegistry(${_dependencyParameterDeclaration(context)}) => ${names.composeRestRouteRegistryName}(${_dependencyArgumentList(context)});',
+      '  Future<RestRouteRegistry> restRouteRegistry(${_containerParameterDeclaration(context)}) => ${names.composeRestRouteRegistryName}(${_containerArgumentList(context)});',
     )
     ..writeln(
       '  ProcedureMetadataRegistry procedureMetadata() => ${names.composeMetadataRegistryName}();',
@@ -289,7 +289,7 @@ void _writeGeneratedExtension(
       '  JsonObject openApiDocument({OpenApiDocumentOptions? options}) => ${names.composeOpenApiDocumentName}(options: options);',
     )
     ..writeln(
-      '  RpcHttpApp buildRpcApp(${_buildAppParameterBlock(context)}) => ${names.composeBuildAppName}(${_buildAppForwardedArguments(context)});',
+      '  Future<RpcHttpApp> buildRpcApp(${_buildAppParameterBlock(context)}) => ${names.composeBuildAppName}(${_buildAppForwardedArguments(context)});',
     )
     ..writeln(
       '  ${names.rootClientName} createClient({required RpcClientTransports transports}) => ${names.rootClientName}(transports: transports);',

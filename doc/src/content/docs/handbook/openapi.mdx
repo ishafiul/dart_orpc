@@ -14,7 +14,7 @@ In dart_orpc, the document comes from generated procedure, REST, and DTO schema 
 Generated buildRpcApp already supplies a document and docs HTML. Configure their identity explicitly:
 
 ```dart
-final app = const AppModule().buildRpcApp(
+final app = await const AppModule().buildRpcApp(
   openApi: const OpenApiDocumentOptions(
     title: 'Todo API',
     version: '1.0.0',

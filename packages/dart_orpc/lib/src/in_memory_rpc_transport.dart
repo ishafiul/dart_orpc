@@ -9,7 +9,7 @@ import 'package:dart_orpc_http/dart_orpc_http.dart';
 /// without a socket, for application tests:
 ///
 /// ```dart
-/// final app = const TodoModule().buildRpcApp(appDatabase: database);
+/// final app = await const TodoModule().buildRpcApp(appDatabase: database);
 /// final client = const TodoModule().createClient(
 ///   transports: RpcClientTransports.duplex(
 ///     InMemoryRpcTransport(app, headers: {'authorization': 'Bearer $token'}),

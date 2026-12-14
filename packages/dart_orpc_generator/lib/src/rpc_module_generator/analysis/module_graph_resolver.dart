@@ -55,8 +55,7 @@ _ResolvedModuleGraph _resolveModuleGraph(
             controller.declaration.origin! as InterfaceElement,
             availableProviders: availableProviders,
             instanceName: names[controller.instance]!,
-            instantiationCode: _constructionCode(
-              names[controller.instance]!,
+            creationExpression: _creationExpression(
               creationTarget: controller.declaration.token.typeName,
               arguments: controller.arguments,
               names: names,
@@ -123,18 +122,17 @@ _ResolvedInstantiation _providerInstantiation(
     variableName: variableName,
     providerElement: definition.providerElement,
     tokenElement: definition.tokenElement,
-    code: _constructionCode(
-      variableName,
+    creationExpression: _creationExpression(
       creationTarget: definition.creationTarget,
       arguments: construction.arguments,
       names: names,
     ),
+    isAsync: definition.isAsync,
   );
 }
 
-/// `final name = Target(positional..., named: ...);`
-String _constructionCode(
-  String variableName, {
+/// `Target(positional..., named: ...)`
+String _creationExpression({
   required String creationTarget,
   required List<di.ResolvedArgument> arguments,
   required Map<di.InstanceRef, String> names,
@@ -148,5 +146,5 @@ String _constructionCode(
       if (argument.parameter.kind.isNamed)
         '${argument.parameter.name}: ${names[argument.instance]!}',
   ];
-  return 'final $variableName = $creationTarget(${[...positional, ...named].join(', ')});';
+  return '$creationTarget(${[...positional, ...named].join(', ')})';
 }

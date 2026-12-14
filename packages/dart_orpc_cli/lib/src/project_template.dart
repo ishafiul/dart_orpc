@@ -52,7 +52,7 @@ import 'dart:io';
 import 'package:$packageName/$packageName.dart';
 
 Future<void> main() async {
-  final app = const AppModule().buildRpcApp();
+  final app = await const AppModule().buildRpcApp();
   final port = int.tryParse(Platform.environment['PORT'] ?? '') ?? 3000;
   final server = await app.listen(port);
 

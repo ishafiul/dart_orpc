@@ -68,7 +68,7 @@ import 'package:dart_orpc/dart_orpc.dart';
 import 'package:hello_app/app.orpc.dart';
 
 Future<void> main() async {
-  final app = const AppModule().buildRpcApp(
+  final app = await const AppModule().buildRpcApp(
     openApi: const OpenApiDocumentOptions(
       title: 'Hello API',
       description: 'My first dart_orpc backend.',

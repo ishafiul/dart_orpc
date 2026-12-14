@@ -12,30 +12,49 @@ export 'package:dart_orpc_benchmark/benchmark_app.dart';
 import 'package:dart_orpc/dart_orpc.dart';
 import 'package:dart_orpc_benchmark/benchmark_app.dart';
 
+/// Replacements for the providers of an app built from
+/// [BenchmarkModule], for tests.
+///
+/// Each field that is set replaces that provider for everything
+/// that depends on it. The app does not build, initialize or
+/// dispose a replacement: whoever passes it owns it.
+final class BenchmarkModuleOverrides {
+  const BenchmarkModuleOverrides({this.benchmarkService});
+
+  final BenchmarkService? benchmarkService;
+}
+
 class _$BenchmarkModuleContainer {
-  _$BenchmarkModuleContainer({
+  _$BenchmarkModuleContainer(
+    this._scope, {
     required this.benchmarkService,
     required this.benchmarkController,
   });
+
+  final RpcProviderScope _scope;
 
   final BenchmarkService benchmarkService;
 
   final BenchmarkController benchmarkController;
 
-  Future<void> dispose() =>
-      disposeRpcProviders([benchmarkController, benchmarkService]);
+  /// Disposes what the container built, in reverse build order.
+  Future<void> dispose() => _scope.dispose();
 }
 
-_$BenchmarkModuleContainer _$createBenchmarkModuleContainer() {
-  final benchmarkService = BenchmarkService();
-
-  final benchmarkController = BenchmarkController(benchmarkService);
-
+Future<_$BenchmarkModuleContainer> _$createBenchmarkModuleContainer({
+  BenchmarkModuleOverrides overrides = const BenchmarkModuleOverrides(),
+}) => RpcProviderScope.build((scope) async {
+  final benchmarkService =
+      overrides.benchmarkService ?? await scope.own(BenchmarkService());
+  final benchmarkController = await scope.own(
+    BenchmarkController(benchmarkService),
+  );
   return _$BenchmarkModuleContainer(
+    scope,
     benchmarkService: benchmarkService,
     benchmarkController: benchmarkController,
   );
-}
+});
 
 RpcProcedureRegistry _$createBenchmarkModuleProcedureRegistryFromContainer(
   _$BenchmarkModuleContainer container,
@@ -82,17 +101,31 @@ RpcProcedureRegistry _$createBenchmarkModuleProcedureRegistryFromContainer(
   ]);
 }
 
-RpcProcedureRegistry _$createBenchmarkModuleProcedureRegistry() =>
-    _$createBenchmarkModuleProcedureRegistryFromContainer(
-      _$createBenchmarkModuleContainer(),
-    );
+/// Builds the providers and returns the procedures; nothing disposes
+/// the providers. Use `buildRpcApp`, whose `close` does, to manage them.
+Future<RpcProcedureRegistry> _$createBenchmarkModuleProcedureRegistry({
+  BenchmarkModuleOverrides overrides = const BenchmarkModuleOverrides(),
+}) async => _$createBenchmarkModuleProcedureRegistryFromContainer(
+  await _$createBenchmarkModuleContainer(overrides: overrides),
+);
 
-RpcProcedureRegistry dartOrpcCreateBenchmarkModuleProcedureRegistry() =>
-    _$createBenchmarkModuleProcedureRegistry();
+Future<RpcProcedureRegistry> dartOrpcCreateBenchmarkModuleProcedureRegistry({
+  BenchmarkModuleOverrides overrides = const BenchmarkModuleOverrides(),
+}) => _$createBenchmarkModuleProcedureRegistry(overrides: overrides);
 
-({RpcProcedureRegistry procedures, RestRouteRegistry restRoutes})
-_$createBenchmarkModuleRuntime() {
-  final container = _$createBenchmarkModuleContainer();
+Future<
+  ({
+    RpcProcedureRegistry procedures,
+    RestRouteRegistry restRoutes,
+    Future<void> Function() dispose,
+  })
+>
+_$createBenchmarkModuleRuntime({
+  BenchmarkModuleOverrides overrides = const BenchmarkModuleOverrides(),
+}) async {
+  final container = await _$createBenchmarkModuleContainer(
+    overrides: overrides,
+  );
   return (
     procedures: _$createBenchmarkModuleProcedureRegistryFromContainer(
       container,
@@ -100,11 +133,20 @@ _$createBenchmarkModuleRuntime() {
     restRoutes: _$createBenchmarkModuleRestRouteRegistryFromContainer(
       container,
     ),
+    dispose: container.dispose,
   );
 }
 
-({RpcProcedureRegistry procedures, RestRouteRegistry restRoutes})
-dartOrpcCreateBenchmarkModuleRuntime() => _$createBenchmarkModuleRuntime();
+Future<
+  ({
+    RpcProcedureRegistry procedures,
+    RestRouteRegistry restRoutes,
+    Future<void> Function() dispose,
+  })
+>
+dartOrpcCreateBenchmarkModuleRuntime({
+  BenchmarkModuleOverrides overrides = const BenchmarkModuleOverrides(),
+}) => _$createBenchmarkModuleRuntime(overrides: overrides);
 
 RestRouteRegistry _$createBenchmarkModuleRestRouteRegistryFromContainer(
   _$BenchmarkModuleContainer container,
@@ -166,13 +208,17 @@ RestRouteRegistry _$createBenchmarkModuleRestRouteRegistryFromContainer(
   ]);
 }
 
-RestRouteRegistry _$createBenchmarkModuleRestRouteRegistry() =>
-    _$createBenchmarkModuleRestRouteRegistryFromContainer(
-      _$createBenchmarkModuleContainer(),
-    );
+/// Builds the providers and returns the REST routes; nothing disposes
+/// the providers. Use `buildRpcApp`, whose `close` does, to manage them.
+Future<RestRouteRegistry> _$createBenchmarkModuleRestRouteRegistry({
+  BenchmarkModuleOverrides overrides = const BenchmarkModuleOverrides(),
+}) async => _$createBenchmarkModuleRestRouteRegistryFromContainer(
+  await _$createBenchmarkModuleContainer(overrides: overrides),
+);
 
-RestRouteRegistry dartOrpcCreateBenchmarkModuleRestRouteRegistry() =>
-    _$createBenchmarkModuleRestRouteRegistry();
+Future<RestRouteRegistry> dartOrpcCreateBenchmarkModuleRestRouteRegistry({
+  BenchmarkModuleOverrides overrides = const BenchmarkModuleOverrides(),
+}) => _$createBenchmarkModuleRestRouteRegistry(overrides: overrides);
 
 final ProcedureMetadataRegistry _$benchmarkModuleProcedureMetadata =
     ProcedureMetadataRegistry([
@@ -266,7 +312,8 @@ JsonObject dartOrpcCreateBenchmarkModuleOpenApiDocument({
   OpenApiDocumentOptions? options,
 }) => _$createBenchmarkModuleOpenApiDocument(options: options);
 
-RpcHttpApp _$buildBenchmarkModuleRpcApp({
+Future<RpcHttpApp> _$buildBenchmarkModuleRpcApp({
+  BenchmarkModuleOverrides overrides = const BenchmarkModuleOverrides(),
   OpenApiDocumentOptions? openApi,
   RpcHttpDocsOptions? docs,
   RpcHttpStaticOptions? staticAssets,
@@ -282,12 +329,16 @@ RpcHttpApp _$buildBenchmarkModuleRpcApp({
   Duration? requestBodyIdleTimeout,
   RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
   Iterable<RpcHttpMiddleware> middleware = const [],
-}) {
+  Iterable<RpcHttpRoute> routes = const [],
+  RpcObserver? observer,
+}) async {
   final effectiveOpenApi = openApi ?? const OpenApiDocumentOptions();
   final effectiveDocs = docs ?? const RpcHttpDocsOptions();
   final effectiveOpenApiTitle = effectiveOpenApi.title ?? 'Benchmark API';
   final effectiveOpenApiPath = effectiveDocs.openApiPath;
-  final container = _$createBenchmarkModuleContainer();
+  final container = await _$createBenchmarkModuleContainer(
+    overrides: overrides,
+  );
   final procedures = _$createBenchmarkModuleProcedureRegistryFromContainer(
     container,
   );
@@ -322,14 +373,21 @@ RpcHttpApp _$buildBenchmarkModuleRpcApp({
     requestBodyIdleTimeout: requestBodyIdleTimeout,
     serverOptions: serverOptions,
     middleware: middleware,
+    routes: routes,
+    observer: observer,
     upgradeHandlers: [
       if (webSocket != null)
-        RpcWebSocketUpgradeHandler(procedures: procedures, options: webSocket),
+        RpcWebSocketUpgradeHandler(
+          procedures: procedures,
+          options: webSocket,
+          observer: observer,
+        ),
     ],
   );
 }
 
-RpcHttpApp dartOrpcBuildBenchmarkModuleRpcApp({
+Future<RpcHttpApp> dartOrpcBuildBenchmarkModuleRpcApp({
+  BenchmarkModuleOverrides overrides = const BenchmarkModuleOverrides(),
   OpenApiDocumentOptions? openApi,
   RpcHttpDocsOptions? docs,
   RpcHttpStaticOptions? staticAssets,
@@ -345,7 +403,10 @@ RpcHttpApp dartOrpcBuildBenchmarkModuleRpcApp({
   Duration? requestBodyIdleTimeout,
   RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
   Iterable<RpcHttpMiddleware> middleware = const [],
+  Iterable<RpcHttpRoute> routes = const [],
+  RpcObserver? observer,
 }) => _$buildBenchmarkModuleRpcApp(
+  overrides: overrides,
   openApi: openApi,
   docs: docs,
   staticAssets: staticAssets,
@@ -361,6 +422,8 @@ RpcHttpApp dartOrpcBuildBenchmarkModuleRpcApp({
   requestBodyIdleTimeout: requestBodyIdleTimeout,
   serverOptions: serverOptions,
   middleware: middleware,
+  routes: routes,
+  observer: observer,
 );
 
 DtoSchemaRegistry _$createBenchmarkModuleLocalDtoSchemaRegistry() {
@@ -525,17 +588,20 @@ class BenchmarkClient {
 }
 
 extension DartOrpcBenchmarkModuleGenerated on BenchmarkModule {
-  RpcProcedureRegistry procedureRegistry() =>
-      dartOrpcCreateBenchmarkModuleProcedureRegistry();
-  RestRouteRegistry restRouteRegistry() =>
-      dartOrpcCreateBenchmarkModuleRestRouteRegistry();
+  Future<RpcProcedureRegistry> procedureRegistry({
+    BenchmarkModuleOverrides overrides = const BenchmarkModuleOverrides(),
+  }) => dartOrpcCreateBenchmarkModuleProcedureRegistry(overrides: overrides);
+  Future<RestRouteRegistry> restRouteRegistry({
+    BenchmarkModuleOverrides overrides = const BenchmarkModuleOverrides(),
+  }) => dartOrpcCreateBenchmarkModuleRestRouteRegistry(overrides: overrides);
   ProcedureMetadataRegistry procedureMetadata() =>
       dartOrpcCreateBenchmarkModuleProcedureMetadataRegistry();
   DtoSchemaRegistry dtoSchemaRegistry() =>
       dartOrpcCreateBenchmarkModuleDtoSchemaRegistry();
   JsonObject openApiDocument({OpenApiDocumentOptions? options}) =>
       dartOrpcCreateBenchmarkModuleOpenApiDocument(options: options);
-  RpcHttpApp buildRpcApp({
+  Future<RpcHttpApp> buildRpcApp({
+    BenchmarkModuleOverrides overrides = const BenchmarkModuleOverrides(),
     OpenApiDocumentOptions? openApi,
     RpcHttpDocsOptions? docs,
     RpcHttpStaticOptions? staticAssets,
@@ -551,7 +617,10 @@ extension DartOrpcBenchmarkModuleGenerated on BenchmarkModule {
     Duration? requestBodyIdleTimeout,
     RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
     Iterable<RpcHttpMiddleware> middleware = const [],
+    Iterable<RpcHttpRoute> routes = const [],
+    RpcObserver? observer,
   }) => dartOrpcBuildBenchmarkModuleRpcApp(
+    overrides: overrides,
     openApi: openApi,
     docs: docs,
     staticAssets: staticAssets,
@@ -567,6 +636,8 @@ extension DartOrpcBenchmarkModuleGenerated on BenchmarkModule {
     requestBodyIdleTimeout: requestBodyIdleTimeout,
     serverOptions: serverOptions,
     middleware: middleware,
+    routes: routes,
+    observer: observer,
   );
   BenchmarkClientRoot createClient({required RpcClientTransports transports}) =>
       BenchmarkClientRoot(transports: transports);

@@ -28,7 +28,7 @@ import 'package:todo_api/todo_api.dart';
 
 Future<void> main() async {
   final config = AppConfig(EnvReader.load());
-  final app = const AppModule().buildRpcApp(
+  final app = await const AppModule().buildRpcApp(
     bindings: const RpcContextBindings.empty().withValue(appConfigKey, config),
     openApi: const OpenApiDocumentOptions(
       title: 'Todo API',

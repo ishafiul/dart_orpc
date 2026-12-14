@@ -36,18 +36,20 @@ void main() {
     ).sign(SecretKey(env.jwtSecret), expiresIn: env.jwtLifetime);
     final exporter = _CapturingExporter();
     final database = AppDatabase.atPath('${directory.path}/todos.db');
-    final server = await const TodoModule()
-        .buildRpcApp(
-          appDatabase: database,
-          webSocket: const RpcWebSocketServerOptions(),
-          bindings: const RpcContextBindings.empty().withValue(appEnvKey, env),
-          observer: RpcLogger(
-            backgroundExport: false,
-            minSeverity: RpcLogSeverity.debug,
-            exporters: [exporter],
-          ),
-        )
-        .listen(0, hostname: InternetAddress.loopbackIPv4.address);
+    final app = await const TodoModule().buildRpcApp(
+      appDatabase: database,
+      webSocket: const RpcWebSocketServerOptions(),
+      bindings: const RpcContextBindings.empty().withValue(appEnvKey, env),
+      observer: RpcLogger(
+        backgroundExport: false,
+        minSeverity: RpcLogSeverity.debug,
+        exporters: [exporter],
+      ),
+    );
+    final server = await app.listen(
+      0,
+      hostname: InternetAddress.loopbackIPv4.address,
+    );
     final headers = {'authorization': 'Bearer $token'};
     final http = HttpRpcTransport(
       baseUrl: 'http://127.0.0.1:${server.port}',

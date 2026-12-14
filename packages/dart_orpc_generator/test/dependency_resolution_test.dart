@@ -11,22 +11,17 @@ void main() {
           _source('First, Second, Consumer, Gap'),
         );
         expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
-        final output = run.generatedOutput;
-        expect(output, contains('final second = Second(first);'));
-        expect(output, contains('final consumer = Consumer(second: second);'));
-        expect(output, contains('final gap = Gap();'));
-        expect(
-          output.indexOf('final second = Second(first);'),
-          lessThan(output.indexOf('final consumer = Consumer(')),
-        );
-        expect(
-          output,
-          matches(
-            RegExp(
-              r'disposeRpcProviders\(\[\s*gap,\s*consumer,\s*second,\s*first\s*,?\s*\]\)',
-            ),
-          ),
-        );
+        final output = run.compactOutput;
+        // The scope disposes in reverse build order, so building in this
+        // order also fixes the disposal order.
+        final positions = [
+          builtProvider('first', 'First()'),
+          builtProvider('second', 'Second(first)'),
+          builtProvider('consumer', 'Consumer(second: second)'),
+          builtProvider('gap', 'Gap()'),
+        ].map(output.indexOf).toList();
+        expect(positions, everyElement(isNonNegative));
+        expect(positions, orderedEquals([...positions]..sort()));
       },
     );
 
@@ -37,9 +32,10 @@ void main() {
           _source('Consumer, Second, First, Gap'),
         );
         expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
-        expect(run.generatedOutput, contains('final consumer = Consumer();'));
-        expect(run.generatedOutput, contains('final second = Second(first);'));
-        expect(run.generatedOutput, contains('final gap = Gap();'));
+        final output = run.compactOutput;
+        expect(output, contains(builtProvider('consumer', 'Consumer()')));
+        expect(output, contains(builtProvider('second', 'Second(first)')));
+        expect(output, contains(builtProvider('gap', 'Gap()')));
       },
     );
 
@@ -52,10 +48,10 @@ final class Second { Second({First? first}); }
 final class AppModule { const AppModule(); }
 ''');
       expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
-      expect(run.generatedOutput, contains('final first = First();'));
+      expect(run.compactOutput, contains(builtProvider('first', 'First()')));
       expect(
-        run.generatedOutput,
-        contains('final second = Second(first: first);'),
+        run.compactOutput,
+        contains(builtProvider('second', 'Second(first: first)')),
       );
     });
   });

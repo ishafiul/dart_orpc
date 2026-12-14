@@ -1,6 +1,6 @@
 ---
 title: Modules and Dependency Injection
-description: Compose features, export dependencies, bind interfaces and factories, and dispose owned providers.
+description: Compose features, export dependencies, bind interfaces and factories, initialize and dispose owned providers, and override them in tests.
 ---
 
 **Learning this for the first time?** [Learn modules and dependency injection](/dart-orpc/handbook/modules) includes explanations, file-by-file examples, and verification steps.
@@ -71,7 +71,7 @@ Consumers inject `Clock`. Export the token other modules consume. Do not registe
 
 ## Factory bindings
 
-`RpcProviderBinding.useFactory(provide: Token, factory: createToken)` accepts a **synchronous factory: a top-level function, a static method, or a named or unnamed constructor tear-off** (`AppDatabase.atDefaultPath`, `Ledger.new`). Its typed parameters participate in dependency resolution.
+`RpcProviderBinding.useFactory(provide: Token, factory: createToken)` accepts **a top-level function, a static method, or a named or unnamed constructor tear-off** (`AppDatabase.atDefaultPath`, `Ledger.new`). Its typed parameters participate in dependency resolution.
 
 ```dart
 Clock createClock() => SystemClock();
@@ -85,6 +85,24 @@ final class TimeModule {
 ```
 
 Use either class or factory binding for this example. Factories help construct dependencies you cannot annotate or whose constructor policy belongs to the application.
+
+### Async factories
+
+A factory may return `Future<Token>` or `FutureOr<Token>`. The generated container awaits it before building anything that depends on `Token`, so dependents receive the finished value, never a future:
+
+```dart
+Future<SearchIndex> openSearchIndex(AppConfig config) =>
+    SearchIndex.connect(config.searchUrl);
+
+@Module(bindings: [
+  RpcProviderBinding.useFactory(provide: SearchIndex, factory: openSearchIndex),
+], exports: [SearchIndex])
+final class SearchModule {
+  const SearchModule();
+}
+```
+
+The awaited type must be assignable to `Token`; a `Future<String>` factory for a `SearchIndex` token fails generation.
 
 ## Root-scoped global modules
 
@@ -107,7 +125,41 @@ Global is a visibility rule, not a process-wide singleton. A global guard provid
 
 Module import cycles, required provider cycles, duplicate exporters, conflicting provider registrations, and ambiguous bindings fail generation. An isolated generated module may expose typed required dependencies that root composition must supply. Inspect the generated constructor/helper signature; do not replace typed dependencies with a public dynamic map.
 
-## Resource ownership and disposal
+## Provider lifecycle
+
+Building an app is asynchronous: `buildRpcApp`, `procedureRegistry` and `restRouteRegistry` return futures.
+
+```dart
+final app = await const AppModule().buildRpcApp();
+await app.listen(8080);
+```
+
+The container builds providers and controllers in dependency order. For each one it builds, it awaits an async factory, then calls `onInit` if the instance implements `RpcInitializable`, and only then builds what depends on it.
+
+### Initialization
+
+A provider that must do async work before use, such as opening a connection or running migrations, implements `RpcInitializable`:
+
+```dart
+@DriftDatabase(tables: [Todos])
+class AppDatabase extends _$AppDatabase
+    implements RpcInitializable, RpcDisposable {
+  AppDatabase(super.e);
+
+  // Opens the connection and runs migrations while the app starts.
+  @override
+  Future<void> onInit() => customSelect('SELECT 1').get();
+
+  @override
+  Future<void> dispose() => close();
+}
+```
+
+`onInit` runs once, before any dependent is built. If it throws, or an async factory fails, app creation fails with that error and every provider built so far is disposed in reverse order. A broken dependency stops startup instead of failing the first request.
+
+Use an async factory when you cannot construct the object until the async work finishes. Use `onInit` when the object exists first and prepares itself.
+
+### Ownership and disposal
 
 A resource-owning provider implements `RpcDisposable`:
 
@@ -120,6 +172,23 @@ final class EventBus implements RpcDisposable {
 }
 ```
 
-Import `dart:async` for `StreamController`. Generated containers dispose their owned disposable instances during app/server close. Identity duplicates are disposed once; cleanup attempts all providers before rethrowing the first failure. Keep ownership explicit for externally supplied dependencies and avoid closing the same resource from multiple owners.
+Import `dart:async` for `StreamController`. Closing the app disposes every provider and controller the container built, in reverse build order, so a provider is disposed before the providers it depends on. Identity duplicates are disposed once; cleanup attempts all providers before rethrowing the first failure.
+
+The container owns only what it built. A typed external dependency, such as `appDatabase` passed to an isolated `TodoModule`, and an override (below) belong to the caller, who closes them.
+
+## Overriding providers in tests
+
+For every module that has providers, the generator emits an overrides class, such as `AppModuleOverrides`, with one nullable field per provider in the app graph. `buildRpcApp`, `procedureRegistry` and `restRouteRegistry` accept it:
+
+```dart
+final app = await const AppModule().buildRpcApp(
+  overrides: AppModuleOverrides(
+    appDatabase: AppDatabase.atPath(tempPath),
+    llmClient: FakeLlmClient(),
+  ),
+);
+```
+
+An override replaces that provider for everything that depends on it, across every module. The container does not build it, does not call its `onInit` and does not dispose it: the test owns it. A field typed by the token, such as `LlmClient`, accepts any implementation, so fakes need no holder provider. Controllers cannot be overridden; override the services they use.
 
 Prefer explicit imports/exports for feature dependencies. Reserve globals for infrastructure used across the application. This keeps feature coupling visible as the codebase grows.

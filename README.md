@@ -115,7 +115,7 @@ final class AppModule {
 ```
 
 ```dart
-final app = const AppModule().buildRpcApp(
+final app = await const AppModule().buildRpcApp(
   openApi: const OpenApiDocumentOptions(
     title: 'Basic App API',
     description: 'Example todo API built with dart_orpc.',

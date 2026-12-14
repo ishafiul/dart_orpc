@@ -12,7 +12,7 @@ import 'package:dart_orpc/dart_orpc.dart';
 import 'package:todo_api/todo_api.dart';
 
 Future<void> main() async {
-  final app = const AppModule().buildRpcApp(
+  final app = await const AppModule().buildRpcApp(
     observer: RpcLogger(
       resource: const RpcTelemetryResource(
         serviceName: 'todo-api',

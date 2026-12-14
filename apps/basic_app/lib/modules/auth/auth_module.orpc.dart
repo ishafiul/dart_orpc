@@ -17,31 +17,48 @@ import 'package:basic_app/modules/auth/auth_module.dart';
 import 'package:basic_app/modules/auth/auth_service.dart';
 import 'package:dart_orpc/dart_orpc.dart';
 
+/// Replacements for the providers of an app built from
+/// [AuthModule], for tests.
+///
+/// Each field that is set replaces that provider for everything
+/// that depends on it. The app does not build, initialize or
+/// dispose a replacement: whoever passes it owns it.
+final class AuthModuleOverrides {
+  const AuthModuleOverrides({this.authService});
+
+  final AuthService? authService;
+}
+
 class _$AuthModuleContainer {
-  _$AuthModuleContainer({
+  _$AuthModuleContainer(
+    this._scope, {
     required this.authService,
     required this.authController,
   });
+
+  final RpcProviderScope _scope;
 
   final AuthService authService;
 
   final AuthController authController;
 
-  Future<void> dispose() => disposeRpcProviders([authController, authService]);
+  /// Disposes what the container built, in reverse build order.
+  Future<void> dispose() => _scope.dispose();
 }
 
-_$AuthModuleContainer _$createAuthModuleContainer({
+Future<_$AuthModuleContainer> _$createAuthModuleContainer({
   required AppDatabase appDatabase,
-}) {
-  final authService = AuthService(appDatabase);
-
-  final authController = AuthController(authService);
-
+  AuthModuleOverrides overrides = const AuthModuleOverrides(),
+}) => RpcProviderScope.build((scope) async {
+  final authService =
+      overrides.authService ?? await scope.own(AuthService(appDatabase));
+  final authController = await scope.own(AuthController(authService));
   return _$AuthModuleContainer(
+    scope,
     authService: authService,
     authController: authController,
   );
-}
+});
 
 RpcProcedureRegistry _$createAuthModuleProcedureRegistryFromContainer(
   _$AuthModuleContainer container,
@@ -87,28 +104,59 @@ RpcProcedureRegistry _$createAuthModuleProcedureRegistryFromContainer(
   ]);
 }
 
-RpcProcedureRegistry _$createAuthModuleProcedureRegistry({
+/// Builds the providers and returns the procedures; nothing disposes
+/// the providers. Use `buildRpcApp`, whose `close` does, to manage them.
+Future<RpcProcedureRegistry> _$createAuthModuleProcedureRegistry({
   required AppDatabase appDatabase,
-}) => _$createAuthModuleProcedureRegistryFromContainer(
-  _$createAuthModuleContainer(appDatabase: appDatabase),
+  AuthModuleOverrides overrides = const AuthModuleOverrides(),
+}) async => _$createAuthModuleProcedureRegistryFromContainer(
+  await _$createAuthModuleContainer(
+    appDatabase: appDatabase,
+    overrides: overrides,
+  ),
 );
 
-RpcProcedureRegistry dartOrpcCreateAuthModuleProcedureRegistry({
+Future<RpcProcedureRegistry> dartOrpcCreateAuthModuleProcedureRegistry({
   required AppDatabase appDatabase,
-}) => _$createAuthModuleProcedureRegistry(appDatabase: appDatabase);
+  AuthModuleOverrides overrides = const AuthModuleOverrides(),
+}) => _$createAuthModuleProcedureRegistry(
+  appDatabase: appDatabase,
+  overrides: overrides,
+);
 
-({RpcProcedureRegistry procedures, RestRouteRegistry restRoutes})
-_$createAuthModuleRuntime({required AppDatabase appDatabase}) {
-  final container = _$createAuthModuleContainer(appDatabase: appDatabase);
+Future<
+  ({
+    RpcProcedureRegistry procedures,
+    RestRouteRegistry restRoutes,
+    Future<void> Function() dispose,
+  })
+>
+_$createAuthModuleRuntime({
+  required AppDatabase appDatabase,
+  AuthModuleOverrides overrides = const AuthModuleOverrides(),
+}) async {
+  final container = await _$createAuthModuleContainer(
+    appDatabase: appDatabase,
+    overrides: overrides,
+  );
   return (
     procedures: _$createAuthModuleProcedureRegistryFromContainer(container),
     restRoutes: _$createAuthModuleRestRouteRegistryFromContainer(container),
+    dispose: container.dispose,
   );
 }
 
-({RpcProcedureRegistry procedures, RestRouteRegistry restRoutes})
-dartOrpcCreateAuthModuleRuntime({required AppDatabase appDatabase}) =>
-    _$createAuthModuleRuntime(appDatabase: appDatabase);
+Future<
+  ({
+    RpcProcedureRegistry procedures,
+    RestRouteRegistry restRoutes,
+    Future<void> Function() dispose,
+  })
+>
+dartOrpcCreateAuthModuleRuntime({
+  required AppDatabase appDatabase,
+  AuthModuleOverrides overrides = const AuthModuleOverrides(),
+}) => _$createAuthModuleRuntime(appDatabase: appDatabase, overrides: overrides);
 
 RestRouteRegistry _$createAuthModuleRestRouteRegistryFromContainer(
   _$AuthModuleContainer container,
@@ -166,15 +214,25 @@ RestRouteRegistry _$createAuthModuleRestRouteRegistryFromContainer(
   ]);
 }
 
-RestRouteRegistry _$createAuthModuleRestRouteRegistry({
+/// Builds the providers and returns the REST routes; nothing disposes
+/// the providers. Use `buildRpcApp`, whose `close` does, to manage them.
+Future<RestRouteRegistry> _$createAuthModuleRestRouteRegistry({
   required AppDatabase appDatabase,
-}) => _$createAuthModuleRestRouteRegistryFromContainer(
-  _$createAuthModuleContainer(appDatabase: appDatabase),
+  AuthModuleOverrides overrides = const AuthModuleOverrides(),
+}) async => _$createAuthModuleRestRouteRegistryFromContainer(
+  await _$createAuthModuleContainer(
+    appDatabase: appDatabase,
+    overrides: overrides,
+  ),
 );
 
-RestRouteRegistry dartOrpcCreateAuthModuleRestRouteRegistry({
+Future<RestRouteRegistry> dartOrpcCreateAuthModuleRestRouteRegistry({
   required AppDatabase appDatabase,
-}) => _$createAuthModuleRestRouteRegistry(appDatabase: appDatabase);
+  AuthModuleOverrides overrides = const AuthModuleOverrides(),
+}) => _$createAuthModuleRestRouteRegistry(
+  appDatabase: appDatabase,
+  overrides: overrides,
+);
 
 final ProcedureMetadataRegistry _$authModuleProcedureMetadata =
     ProcedureMetadataRegistry([
@@ -240,8 +298,9 @@ JsonObject dartOrpcCreateAuthModuleOpenApiDocument({
   OpenApiDocumentOptions? options,
 }) => _$createAuthModuleOpenApiDocument(options: options);
 
-RpcHttpApp _$buildAuthModuleRpcApp({
+Future<RpcHttpApp> _$buildAuthModuleRpcApp({
   required AppDatabase appDatabase,
+  AuthModuleOverrides overrides = const AuthModuleOverrides(),
   OpenApiDocumentOptions? openApi,
   RpcHttpDocsOptions? docs,
   RpcHttpStaticOptions? staticAssets,
@@ -257,13 +316,17 @@ RpcHttpApp _$buildAuthModuleRpcApp({
   Duration? requestBodyIdleTimeout,
   RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
   Iterable<RpcHttpMiddleware> middleware = const [],
+  Iterable<RpcHttpRoute> routes = const [],
   RpcObserver? observer,
-}) {
+}) async {
   final effectiveOpenApi = openApi ?? const OpenApiDocumentOptions();
   final effectiveDocs = docs ?? const RpcHttpDocsOptions();
   final effectiveOpenApiTitle = effectiveOpenApi.title ?? 'Auth API';
   final effectiveOpenApiPath = effectiveDocs.openApiPath;
-  final container = _$createAuthModuleContainer(appDatabase: appDatabase);
+  final container = await _$createAuthModuleContainer(
+    appDatabase: appDatabase,
+    overrides: overrides,
+  );
   final procedures = _$createAuthModuleProcedureRegistryFromContainer(
     container,
   );
@@ -298,6 +361,7 @@ RpcHttpApp _$buildAuthModuleRpcApp({
     requestBodyIdleTimeout: requestBodyIdleTimeout,
     serverOptions: serverOptions,
     middleware: middleware,
+    routes: routes,
     observer: observer,
     upgradeHandlers: [
       if (webSocket != null)
@@ -310,8 +374,9 @@ RpcHttpApp _$buildAuthModuleRpcApp({
   );
 }
 
-RpcHttpApp dartOrpcBuildAuthModuleRpcApp({
+Future<RpcHttpApp> dartOrpcBuildAuthModuleRpcApp({
   required AppDatabase appDatabase,
+  AuthModuleOverrides overrides = const AuthModuleOverrides(),
   OpenApiDocumentOptions? openApi,
   RpcHttpDocsOptions? docs,
   RpcHttpStaticOptions? staticAssets,
@@ -327,9 +392,11 @@ RpcHttpApp dartOrpcBuildAuthModuleRpcApp({
   Duration? requestBodyIdleTimeout,
   RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
   Iterable<RpcHttpMiddleware> middleware = const [],
+  Iterable<RpcHttpRoute> routes = const [],
   RpcObserver? observer,
 }) => _$buildAuthModuleRpcApp(
   appDatabase: appDatabase,
+  overrides: overrides,
   openApi: openApi,
   docs: docs,
   staticAssets: staticAssets,
@@ -345,6 +412,7 @@ RpcHttpApp dartOrpcBuildAuthModuleRpcApp({
   requestBodyIdleTimeout: requestBodyIdleTimeout,
   serverOptions: serverOptions,
   middleware: middleware,
+  routes: routes,
   observer: observer,
 );
 
@@ -481,18 +549,29 @@ class AuthClient {
 }
 
 extension DartOrpcAuthModuleGenerated on AuthModule {
-  RpcProcedureRegistry procedureRegistry({required AppDatabase appDatabase}) =>
-      dartOrpcCreateAuthModuleProcedureRegistry(appDatabase: appDatabase);
-  RestRouteRegistry restRouteRegistry({required AppDatabase appDatabase}) =>
-      dartOrpcCreateAuthModuleRestRouteRegistry(appDatabase: appDatabase);
+  Future<RpcProcedureRegistry> procedureRegistry({
+    required AppDatabase appDatabase,
+    AuthModuleOverrides overrides = const AuthModuleOverrides(),
+  }) => dartOrpcCreateAuthModuleProcedureRegistry(
+    appDatabase: appDatabase,
+    overrides: overrides,
+  );
+  Future<RestRouteRegistry> restRouteRegistry({
+    required AppDatabase appDatabase,
+    AuthModuleOverrides overrides = const AuthModuleOverrides(),
+  }) => dartOrpcCreateAuthModuleRestRouteRegistry(
+    appDatabase: appDatabase,
+    overrides: overrides,
+  );
   ProcedureMetadataRegistry procedureMetadata() =>
       dartOrpcCreateAuthModuleProcedureMetadataRegistry();
   DtoSchemaRegistry dtoSchemaRegistry() =>
       dartOrpcCreateAuthModuleDtoSchemaRegistry();
   JsonObject openApiDocument({OpenApiDocumentOptions? options}) =>
       dartOrpcCreateAuthModuleOpenApiDocument(options: options);
-  RpcHttpApp buildRpcApp({
+  Future<RpcHttpApp> buildRpcApp({
     required AppDatabase appDatabase,
+    AuthModuleOverrides overrides = const AuthModuleOverrides(),
     OpenApiDocumentOptions? openApi,
     RpcHttpDocsOptions? docs,
     RpcHttpStaticOptions? staticAssets,
@@ -508,9 +587,11 @@ extension DartOrpcAuthModuleGenerated on AuthModule {
     Duration? requestBodyIdleTimeout,
     RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
     Iterable<RpcHttpMiddleware> middleware = const [],
+    Iterable<RpcHttpRoute> routes = const [],
     RpcObserver? observer,
   }) => dartOrpcBuildAuthModuleRpcApp(
     appDatabase: appDatabase,
+    overrides: overrides,
     openApi: openApi,
     docs: docs,
     staticAssets: staticAssets,
@@ -526,6 +607,7 @@ extension DartOrpcAuthModuleGenerated on AuthModule {
     requestBodyIdleTimeout: requestBodyIdleTimeout,
     serverOptions: serverOptions,
     middleware: middleware,
+    routes: routes,
     observer: observer,
   );
   AuthClientRoot createClient({required RpcClientTransports transports}) =>

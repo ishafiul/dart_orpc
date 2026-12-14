@@ -13,19 +13,36 @@ import 'package:basic_app/database/app_database.dart';
 import 'package:basic_app/database/database_module.dart';
 import 'package:dart_orpc/dart_orpc.dart';
 
+/// Replacements for the providers of an app built from
+/// [DatabaseModule], for tests.
+///
+/// Each field that is set replaces that provider for everything
+/// that depends on it. The app does not build, initialize or
+/// dispose a replacement: whoever passes it owns it.
+final class DatabaseModuleOverrides {
+  const DatabaseModuleOverrides({this.appDatabase});
+
+  final AppDatabase? appDatabase;
+}
+
 class _$DatabaseModuleContainer {
-  _$DatabaseModuleContainer({required this.appDatabase});
+  _$DatabaseModuleContainer(this._scope, {required this.appDatabase});
+
+  final RpcProviderScope _scope;
 
   final AppDatabase appDatabase;
 
-  Future<void> dispose() => disposeRpcProviders([appDatabase]);
+  /// Disposes what the container built, in reverse build order.
+  Future<void> dispose() => _scope.dispose();
 }
 
-_$DatabaseModuleContainer _$createDatabaseModuleContainer() {
-  final appDatabase = AppDatabase.atDefaultPath();
-
-  return _$DatabaseModuleContainer(appDatabase: appDatabase);
-}
+Future<_$DatabaseModuleContainer> _$createDatabaseModuleContainer({
+  DatabaseModuleOverrides overrides = const DatabaseModuleOverrides(),
+}) => RpcProviderScope.build((scope) async {
+  final appDatabase =
+      overrides.appDatabase ?? await scope.own(AppDatabase.atDefaultPath());
+  return _$DatabaseModuleContainer(scope, appDatabase: appDatabase);
+});
 
 RpcProcedureRegistry _$createDatabaseModuleProcedureRegistryFromContainer(
   _$DatabaseModuleContainer container,
@@ -33,25 +50,46 @@ RpcProcedureRegistry _$createDatabaseModuleProcedureRegistryFromContainer(
   return RpcProcedureRegistry([]);
 }
 
-RpcProcedureRegistry _$createDatabaseModuleProcedureRegistry() =>
-    _$createDatabaseModuleProcedureRegistryFromContainer(
-      _$createDatabaseModuleContainer(),
-    );
+/// Builds the providers and returns the procedures; nothing disposes
+/// the providers. Use `buildRpcApp`, whose `close` does, to manage them.
+Future<RpcProcedureRegistry> _$createDatabaseModuleProcedureRegistry({
+  DatabaseModuleOverrides overrides = const DatabaseModuleOverrides(),
+}) async => _$createDatabaseModuleProcedureRegistryFromContainer(
+  await _$createDatabaseModuleContainer(overrides: overrides),
+);
 
-RpcProcedureRegistry dartOrpcCreateDatabaseModuleProcedureRegistry() =>
-    _$createDatabaseModuleProcedureRegistry();
+Future<RpcProcedureRegistry> dartOrpcCreateDatabaseModuleProcedureRegistry({
+  DatabaseModuleOverrides overrides = const DatabaseModuleOverrides(),
+}) => _$createDatabaseModuleProcedureRegistry(overrides: overrides);
 
-({RpcProcedureRegistry procedures, RestRouteRegistry restRoutes})
-_$createDatabaseModuleRuntime() {
-  final container = _$createDatabaseModuleContainer();
+Future<
+  ({
+    RpcProcedureRegistry procedures,
+    RestRouteRegistry restRoutes,
+    Future<void> Function() dispose,
+  })
+>
+_$createDatabaseModuleRuntime({
+  DatabaseModuleOverrides overrides = const DatabaseModuleOverrides(),
+}) async {
+  final container = await _$createDatabaseModuleContainer(overrides: overrides);
   return (
     procedures: _$createDatabaseModuleProcedureRegistryFromContainer(container),
     restRoutes: _$createDatabaseModuleRestRouteRegistryFromContainer(container),
+    dispose: container.dispose,
   );
 }
 
-({RpcProcedureRegistry procedures, RestRouteRegistry restRoutes})
-dartOrpcCreateDatabaseModuleRuntime() => _$createDatabaseModuleRuntime();
+Future<
+  ({
+    RpcProcedureRegistry procedures,
+    RestRouteRegistry restRoutes,
+    Future<void> Function() dispose,
+  })
+>
+dartOrpcCreateDatabaseModuleRuntime({
+  DatabaseModuleOverrides overrides = const DatabaseModuleOverrides(),
+}) => _$createDatabaseModuleRuntime(overrides: overrides);
 
 RestRouteRegistry _$createDatabaseModuleRestRouteRegistryFromContainer(
   _$DatabaseModuleContainer container,
@@ -59,13 +97,17 @@ RestRouteRegistry _$createDatabaseModuleRestRouteRegistryFromContainer(
   return RestRouteRegistry([]);
 }
 
-RestRouteRegistry _$createDatabaseModuleRestRouteRegistry() =>
-    _$createDatabaseModuleRestRouteRegistryFromContainer(
-      _$createDatabaseModuleContainer(),
-    );
+/// Builds the providers and returns the REST routes; nothing disposes
+/// the providers. Use `buildRpcApp`, whose `close` does, to manage them.
+Future<RestRouteRegistry> _$createDatabaseModuleRestRouteRegistry({
+  DatabaseModuleOverrides overrides = const DatabaseModuleOverrides(),
+}) async => _$createDatabaseModuleRestRouteRegistryFromContainer(
+  await _$createDatabaseModuleContainer(overrides: overrides),
+);
 
-RestRouteRegistry dartOrpcCreateDatabaseModuleRestRouteRegistry() =>
-    _$createDatabaseModuleRestRouteRegistry();
+Future<RestRouteRegistry> dartOrpcCreateDatabaseModuleRestRouteRegistry({
+  DatabaseModuleOverrides overrides = const DatabaseModuleOverrides(),
+}) => _$createDatabaseModuleRestRouteRegistry(overrides: overrides);
 
 final ProcedureMetadataRegistry _$databaseModuleProcedureMetadata =
     ProcedureMetadataRegistry([]);
@@ -95,7 +137,8 @@ JsonObject dartOrpcCreateDatabaseModuleOpenApiDocument({
   OpenApiDocumentOptions? options,
 }) => _$createDatabaseModuleOpenApiDocument(options: options);
 
-RpcHttpApp _$buildDatabaseModuleRpcApp({
+Future<RpcHttpApp> _$buildDatabaseModuleRpcApp({
+  DatabaseModuleOverrides overrides = const DatabaseModuleOverrides(),
   OpenApiDocumentOptions? openApi,
   RpcHttpDocsOptions? docs,
   RpcHttpStaticOptions? staticAssets,
@@ -111,13 +154,14 @@ RpcHttpApp _$buildDatabaseModuleRpcApp({
   Duration? requestBodyIdleTimeout,
   RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
   Iterable<RpcHttpMiddleware> middleware = const [],
+  Iterable<RpcHttpRoute> routes = const [],
   RpcObserver? observer,
-}) {
+}) async {
   final effectiveOpenApi = openApi ?? const OpenApiDocumentOptions();
   final effectiveDocs = docs ?? const RpcHttpDocsOptions();
   final effectiveOpenApiTitle = effectiveOpenApi.title ?? 'Database API';
   final effectiveOpenApiPath = effectiveDocs.openApiPath;
-  final container = _$createDatabaseModuleContainer();
+  final container = await _$createDatabaseModuleContainer(overrides: overrides);
   final procedures = _$createDatabaseModuleProcedureRegistryFromContainer(
     container,
   );
@@ -152,6 +196,7 @@ RpcHttpApp _$buildDatabaseModuleRpcApp({
     requestBodyIdleTimeout: requestBodyIdleTimeout,
     serverOptions: serverOptions,
     middleware: middleware,
+    routes: routes,
     observer: observer,
     upgradeHandlers: [
       if (webSocket != null)
@@ -164,7 +209,8 @@ RpcHttpApp _$buildDatabaseModuleRpcApp({
   );
 }
 
-RpcHttpApp dartOrpcBuildDatabaseModuleRpcApp({
+Future<RpcHttpApp> dartOrpcBuildDatabaseModuleRpcApp({
+  DatabaseModuleOverrides overrides = const DatabaseModuleOverrides(),
   OpenApiDocumentOptions? openApi,
   RpcHttpDocsOptions? docs,
   RpcHttpStaticOptions? staticAssets,
@@ -180,8 +226,10 @@ RpcHttpApp dartOrpcBuildDatabaseModuleRpcApp({
   Duration? requestBodyIdleTimeout,
   RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
   Iterable<RpcHttpMiddleware> middleware = const [],
+  Iterable<RpcHttpRoute> routes = const [],
   RpcObserver? observer,
 }) => _$buildDatabaseModuleRpcApp(
+  overrides: overrides,
   openApi: openApi,
   docs: docs,
   staticAssets: staticAssets,
@@ -197,6 +245,7 @@ RpcHttpApp dartOrpcBuildDatabaseModuleRpcApp({
   requestBodyIdleTimeout: requestBodyIdleTimeout,
   serverOptions: serverOptions,
   middleware: middleware,
+  routes: routes,
   observer: observer,
 );
 
@@ -221,17 +270,20 @@ class DatabaseClient {
 }
 
 extension DartOrpcDatabaseModuleGenerated on DatabaseModule {
-  RpcProcedureRegistry procedureRegistry() =>
-      dartOrpcCreateDatabaseModuleProcedureRegistry();
-  RestRouteRegistry restRouteRegistry() =>
-      dartOrpcCreateDatabaseModuleRestRouteRegistry();
+  Future<RpcProcedureRegistry> procedureRegistry({
+    DatabaseModuleOverrides overrides = const DatabaseModuleOverrides(),
+  }) => dartOrpcCreateDatabaseModuleProcedureRegistry(overrides: overrides);
+  Future<RestRouteRegistry> restRouteRegistry({
+    DatabaseModuleOverrides overrides = const DatabaseModuleOverrides(),
+  }) => dartOrpcCreateDatabaseModuleRestRouteRegistry(overrides: overrides);
   ProcedureMetadataRegistry procedureMetadata() =>
       dartOrpcCreateDatabaseModuleProcedureMetadataRegistry();
   DtoSchemaRegistry dtoSchemaRegistry() =>
       dartOrpcCreateDatabaseModuleDtoSchemaRegistry();
   JsonObject openApiDocument({OpenApiDocumentOptions? options}) =>
       dartOrpcCreateDatabaseModuleOpenApiDocument(options: options);
-  RpcHttpApp buildRpcApp({
+  Future<RpcHttpApp> buildRpcApp({
+    DatabaseModuleOverrides overrides = const DatabaseModuleOverrides(),
     OpenApiDocumentOptions? openApi,
     RpcHttpDocsOptions? docs,
     RpcHttpStaticOptions? staticAssets,
@@ -247,8 +299,10 @@ extension DartOrpcDatabaseModuleGenerated on DatabaseModule {
     Duration? requestBodyIdleTimeout,
     RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
     Iterable<RpcHttpMiddleware> middleware = const [],
+    Iterable<RpcHttpRoute> routes = const [],
     RpcObserver? observer,
   }) => dartOrpcBuildDatabaseModuleRpcApp(
+    overrides: overrides,
     openApi: openApi,
     docs: docs,
     staticAssets: staticAssets,
@@ -264,6 +318,7 @@ extension DartOrpcDatabaseModuleGenerated on DatabaseModule {
     requestBodyIdleTimeout: requestBodyIdleTimeout,
     serverOptions: serverOptions,
     middleware: middleware,
+    routes: routes,
     observer: observer,
   );
   DatabaseClient createClient({required RpcClientTransports transports}) =>

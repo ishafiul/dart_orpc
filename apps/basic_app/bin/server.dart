@@ -17,19 +17,16 @@ RpcLogger _telemetry(AppEnv env) => RpcLogger(
 
 Future<void> main() async {
   final env = AppEnv.load();
-  await const AppModule()
-      .buildRpcApp(
-        openApi: basicAppOpenApiOptions,
-        docs: const RpcHttpDocsOptions(title: _docsTitle),
-        middleware: [createCorsMiddleware()],
-        staticAssets: const RpcHttpStaticOptions(
-          directory: _staticAssetsFolder,
-        ),
-        health: const RpcHttpHealthOptions(),
-        metrics: const RpcHttpMetricsOptions(),
-        webSocket: const RpcWebSocketServerOptions(),
-        bindings: const RpcContextBindings.empty().withValue(appEnvKey, env),
-        observer: _telemetry(env),
-      )
-      .listen(env.port);
+  final app = await const AppModule().buildRpcApp(
+    openApi: basicAppOpenApiOptions,
+    docs: const RpcHttpDocsOptions(title: _docsTitle),
+    middleware: [createCorsMiddleware()],
+    staticAssets: const RpcHttpStaticOptions(directory: _staticAssetsFolder),
+    health: const RpcHttpHealthOptions(),
+    metrics: const RpcHttpMetricsOptions(),
+    webSocket: const RpcWebSocketServerOptions(),
+    bindings: const RpcContextBindings.empty().withValue(appEnvKey, env),
+    observer: _telemetry(env),
+  );
+  await app.listen(env.port);
 }

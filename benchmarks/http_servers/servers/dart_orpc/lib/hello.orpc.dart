@@ -14,12 +14,27 @@ import 'package:dart_orpc/dart_orpc.dart';
 import 'package:plaintext_dart_orpc_server/hello.dart';
 import 'package:plaintext_dart_orpc_server/workloads.dart';
 
+/// Replacements for the providers of an app built from
+/// [HelloModule], for tests.
+///
+/// Each field that is set replaces that provider for everything
+/// that depends on it. The app does not build, initialize or
+/// dispose a replacement: whoever passes it owns it.
+final class HelloModuleOverrides {
+  const HelloModuleOverrides({this.workloadService});
+
+  final WorkloadService? workloadService;
+}
+
 class _$HelloModuleContainer {
-  _$HelloModuleContainer({
+  _$HelloModuleContainer(
+    this._scope, {
     required this.workloadService,
     required this.helloController,
     required this.workloadController,
   });
+
+  final RpcProviderScope _scope;
 
   final WorkloadService workloadService;
 
@@ -27,26 +42,26 @@ class _$HelloModuleContainer {
 
   final WorkloadController workloadController;
 
-  Future<void> dispose() => disposeRpcProviders([
-    workloadController,
-    helloController,
-    workloadService,
-  ]);
+  /// Disposes what the container built, in reverse build order.
+  Future<void> dispose() => _scope.dispose();
 }
 
-_$HelloModuleContainer _$createHelloModuleContainer() {
-  final workloadService = WorkloadService();
-
-  final helloController = HelloController();
-
-  final workloadController = WorkloadController(workloadService);
-
+Future<_$HelloModuleContainer> _$createHelloModuleContainer({
+  HelloModuleOverrides overrides = const HelloModuleOverrides(),
+}) => RpcProviderScope.build((scope) async {
+  final workloadService =
+      overrides.workloadService ?? await scope.own(WorkloadService());
+  final helloController = await scope.own(HelloController());
+  final workloadController = await scope.own(
+    WorkloadController(workloadService),
+  );
   return _$HelloModuleContainer(
+    scope,
     workloadService: workloadService,
     helloController: helloController,
     workloadController: workloadController,
   );
-}
+});
 
 RpcProcedureRegistry _$createHelloModuleProcedureRegistryFromContainer(
   _$HelloModuleContainer container,
@@ -108,25 +123,46 @@ RpcProcedureRegistry _$createHelloModuleProcedureRegistryFromContainer(
   ]);
 }
 
-RpcProcedureRegistry _$createHelloModuleProcedureRegistry() =>
-    _$createHelloModuleProcedureRegistryFromContainer(
-      _$createHelloModuleContainer(),
-    );
+/// Builds the providers and returns the procedures; nothing disposes
+/// the providers. Use `buildRpcApp`, whose `close` does, to manage them.
+Future<RpcProcedureRegistry> _$createHelloModuleProcedureRegistry({
+  HelloModuleOverrides overrides = const HelloModuleOverrides(),
+}) async => _$createHelloModuleProcedureRegistryFromContainer(
+  await _$createHelloModuleContainer(overrides: overrides),
+);
 
-RpcProcedureRegistry dartOrpcCreateHelloModuleProcedureRegistry() =>
-    _$createHelloModuleProcedureRegistry();
+Future<RpcProcedureRegistry> dartOrpcCreateHelloModuleProcedureRegistry({
+  HelloModuleOverrides overrides = const HelloModuleOverrides(),
+}) => _$createHelloModuleProcedureRegistry(overrides: overrides);
 
-({RpcProcedureRegistry procedures, RestRouteRegistry restRoutes})
-_$createHelloModuleRuntime() {
-  final container = _$createHelloModuleContainer();
+Future<
+  ({
+    RpcProcedureRegistry procedures,
+    RestRouteRegistry restRoutes,
+    Future<void> Function() dispose,
+  })
+>
+_$createHelloModuleRuntime({
+  HelloModuleOverrides overrides = const HelloModuleOverrides(),
+}) async {
+  final container = await _$createHelloModuleContainer(overrides: overrides);
   return (
     procedures: _$createHelloModuleProcedureRegistryFromContainer(container),
     restRoutes: _$createHelloModuleRestRouteRegistryFromContainer(container),
+    dispose: container.dispose,
   );
 }
 
-({RpcProcedureRegistry procedures, RestRouteRegistry restRoutes})
-dartOrpcCreateHelloModuleRuntime() => _$createHelloModuleRuntime();
+Future<
+  ({
+    RpcProcedureRegistry procedures,
+    RestRouteRegistry restRoutes,
+    Future<void> Function() dispose,
+  })
+>
+dartOrpcCreateHelloModuleRuntime({
+  HelloModuleOverrides overrides = const HelloModuleOverrides(),
+}) => _$createHelloModuleRuntime(overrides: overrides);
 
 RestRouteRegistry _$createHelloModuleRestRouteRegistryFromContainer(
   _$HelloModuleContainer container,
@@ -216,13 +252,17 @@ RestRouteRegistry _$createHelloModuleRestRouteRegistryFromContainer(
   ]);
 }
 
-RestRouteRegistry _$createHelloModuleRestRouteRegistry() =>
-    _$createHelloModuleRestRouteRegistryFromContainer(
-      _$createHelloModuleContainer(),
-    );
+/// Builds the providers and returns the REST routes; nothing disposes
+/// the providers. Use `buildRpcApp`, whose `close` does, to manage them.
+Future<RestRouteRegistry> _$createHelloModuleRestRouteRegistry({
+  HelloModuleOverrides overrides = const HelloModuleOverrides(),
+}) async => _$createHelloModuleRestRouteRegistryFromContainer(
+  await _$createHelloModuleContainer(overrides: overrides),
+);
 
-RestRouteRegistry dartOrpcCreateHelloModuleRestRouteRegistry() =>
-    _$createHelloModuleRestRouteRegistry();
+Future<RestRouteRegistry> dartOrpcCreateHelloModuleRestRouteRegistry({
+  HelloModuleOverrides overrides = const HelloModuleOverrides(),
+}) => _$createHelloModuleRestRouteRegistry(overrides: overrides);
 
 final ProcedureMetadataRegistry _$helloModuleProcedureMetadata =
     ProcedureMetadataRegistry([
@@ -311,7 +351,8 @@ JsonObject dartOrpcCreateHelloModuleOpenApiDocument({
   OpenApiDocumentOptions? options,
 }) => _$createHelloModuleOpenApiDocument(options: options);
 
-RpcHttpApp _$buildHelloModuleRpcApp({
+Future<RpcHttpApp> _$buildHelloModuleRpcApp({
+  HelloModuleOverrides overrides = const HelloModuleOverrides(),
   OpenApiDocumentOptions? openApi,
   RpcHttpDocsOptions? docs,
   RpcHttpStaticOptions? staticAssets,
@@ -327,13 +368,14 @@ RpcHttpApp _$buildHelloModuleRpcApp({
   Duration? requestBodyIdleTimeout,
   RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
   Iterable<RpcHttpMiddleware> middleware = const [],
+  Iterable<RpcHttpRoute> routes = const [],
   RpcObserver? observer,
-}) {
+}) async {
   final effectiveOpenApi = openApi ?? const OpenApiDocumentOptions();
   final effectiveDocs = docs ?? const RpcHttpDocsOptions();
   final effectiveOpenApiTitle = effectiveOpenApi.title ?? 'Hello API';
   final effectiveOpenApiPath = effectiveDocs.openApiPath;
-  final container = _$createHelloModuleContainer();
+  final container = await _$createHelloModuleContainer(overrides: overrides);
   final procedures = _$createHelloModuleProcedureRegistryFromContainer(
     container,
   );
@@ -368,6 +410,7 @@ RpcHttpApp _$buildHelloModuleRpcApp({
     requestBodyIdleTimeout: requestBodyIdleTimeout,
     serverOptions: serverOptions,
     middleware: middleware,
+    routes: routes,
     observer: observer,
     upgradeHandlers: [
       if (webSocket != null)
@@ -380,7 +423,8 @@ RpcHttpApp _$buildHelloModuleRpcApp({
   );
 }
 
-RpcHttpApp dartOrpcBuildHelloModuleRpcApp({
+Future<RpcHttpApp> dartOrpcBuildHelloModuleRpcApp({
+  HelloModuleOverrides overrides = const HelloModuleOverrides(),
   OpenApiDocumentOptions? openApi,
   RpcHttpDocsOptions? docs,
   RpcHttpStaticOptions? staticAssets,
@@ -396,8 +440,10 @@ RpcHttpApp dartOrpcBuildHelloModuleRpcApp({
   Duration? requestBodyIdleTimeout,
   RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
   Iterable<RpcHttpMiddleware> middleware = const [],
+  Iterable<RpcHttpRoute> routes = const [],
   RpcObserver? observer,
 }) => _$buildHelloModuleRpcApp(
+  overrides: overrides,
   openApi: openApi,
   docs: docs,
   staticAssets: staticAssets,
@@ -413,6 +459,7 @@ RpcHttpApp dartOrpcBuildHelloModuleRpcApp({
   requestBodyIdleTimeout: requestBodyIdleTimeout,
   serverOptions: serverOptions,
   middleware: middleware,
+  routes: routes,
   observer: observer,
 );
 
@@ -602,17 +649,20 @@ class WorkloadClient {
 }
 
 extension DartOrpcHelloModuleGenerated on HelloModule {
-  RpcProcedureRegistry procedureRegistry() =>
-      dartOrpcCreateHelloModuleProcedureRegistry();
-  RestRouteRegistry restRouteRegistry() =>
-      dartOrpcCreateHelloModuleRestRouteRegistry();
+  Future<RpcProcedureRegistry> procedureRegistry({
+    HelloModuleOverrides overrides = const HelloModuleOverrides(),
+  }) => dartOrpcCreateHelloModuleProcedureRegistry(overrides: overrides);
+  Future<RestRouteRegistry> restRouteRegistry({
+    HelloModuleOverrides overrides = const HelloModuleOverrides(),
+  }) => dartOrpcCreateHelloModuleRestRouteRegistry(overrides: overrides);
   ProcedureMetadataRegistry procedureMetadata() =>
       dartOrpcCreateHelloModuleProcedureMetadataRegistry();
   DtoSchemaRegistry dtoSchemaRegistry() =>
       dartOrpcCreateHelloModuleDtoSchemaRegistry();
   JsonObject openApiDocument({OpenApiDocumentOptions? options}) =>
       dartOrpcCreateHelloModuleOpenApiDocument(options: options);
-  RpcHttpApp buildRpcApp({
+  Future<RpcHttpApp> buildRpcApp({
+    HelloModuleOverrides overrides = const HelloModuleOverrides(),
     OpenApiDocumentOptions? openApi,
     RpcHttpDocsOptions? docs,
     RpcHttpStaticOptions? staticAssets,
@@ -628,8 +678,10 @@ extension DartOrpcHelloModuleGenerated on HelloModule {
     Duration? requestBodyIdleTimeout,
     RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
     Iterable<RpcHttpMiddleware> middleware = const [],
+    Iterable<RpcHttpRoute> routes = const [],
     RpcObserver? observer,
   }) => dartOrpcBuildHelloModuleRpcApp(
+    overrides: overrides,
     openApi: openApi,
     docs: docs,
     staticAssets: staticAssets,
@@ -645,6 +697,7 @@ extension DartOrpcHelloModuleGenerated on HelloModule {
     requestBodyIdleTimeout: requestBodyIdleTimeout,
     serverOptions: serverOptions,
     middleware: middleware,
+    routes: routes,
     observer: observer,
   );
   HelloClientRoot createClient({required RpcClientTransports transports}) =>

@@ -4,7 +4,7 @@ final class _ControllerBinding {
   const _ControllerBinding({
     required this.typeName,
     required this.instanceName,
-    required this.instantiationCode,
+    required this.creationExpression,
     required this.controllerElement,
     required this.clientClassName,
     required this.clientGetterName,
@@ -13,7 +13,8 @@ final class _ControllerBinding {
 
   final String typeName;
   final String instanceName;
-  final String instantiationCode;
+  /// Builds the controller, for example `TodoController(todoService)`.
+  final String creationExpression;
   final InterfaceElement controllerElement;
   final String clientClassName;
   final String clientGetterName;

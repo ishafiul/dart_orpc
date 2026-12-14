@@ -70,17 +70,18 @@ const _buildAppParameters = <_BuildAppParameter>[
 ];
 
 /// `{…}` for a `buildRpcApp` declaration: the module's external
-/// dependencies, then every option.
+/// dependencies and provider overrides, then every option.
 String _buildAppParameterBlock(_ModuleGenerationPlan context) {
-  final dependencies = _dependencyParameterFields(context);
-  return '{${[if (dependencies.isNotEmpty) dependencies, for (final parameter in _buildAppParameters) parameter.declaration].join(', ')}}';
+  final container = _containerParameterFields(context);
+  return '{${[if (container.isNotEmpty) container, for (final parameter in _buildAppParameters) parameter.declaration].join(', ')}}';
 }
 
-/// The arguments that forward every dependency and option unchanged.
+/// The arguments that forward every dependency, override and option
+/// unchanged.
 String _buildAppForwardedArguments(_ModuleGenerationPlan context) {
-  final dependencies = _dependencyArgumentList(context);
+  final container = _containerArgumentList(context);
   return [
-    if (dependencies.isNotEmpty) dependencies,
+    if (container.isNotEmpty) container,
     for (final parameter in _buildAppParameters)
       '${parameter.name}: ${parameter.name}',
   ].join(', ');

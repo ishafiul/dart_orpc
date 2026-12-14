@@ -28,15 +28,15 @@ Without the contract builder, the generator emits no separate client file: the t
 
 For an `AppModule`, import `app.orpc.dart` and call:
 
-- `buildRpcApp(...)`: construct the application using one owned container.
+- `buildRpcApp(...)`: build the application, awaiting async providers, using one owned container.
 - `createClient(transports: ...)`: construct the generated `AppClient`.
-- `procedureRegistry()`: RPC registry for direct dispatch/testing.
-- `restRouteRegistry()`: generated REST routes.
+- `procedureRegistry(...)`: RPC registry for direct dispatch/testing.
+- `restRouteRegistry(...)`: generated REST routes.
 - `procedureMetadata()`: inspect contract metadata.
 - `dtoSchemaRegistry()`: DTO schema metadata used for OpenAPI components.
 - `openApiDocument(options: ...)`: generate a document without listening.
 
-Generated top-level functions/container APIs are also inspectable in the output. Some isolated module helpers require typed external dependencies. Use the actual emitted signature rather than assuming a dynamic override mechanism.
+Generated top-level functions/container APIs are also inspectable in the output. Some isolated module helpers require typed external dependencies. Use the actual emitted signature. To replace providers, pass the typed overrides class, such as `AppModuleOverrides`; see [Overriding providers in tests](/dart-orpc/guides/modules-and-providers#overriding-providers-in-tests).
 
 ## Optional builder filtering
 

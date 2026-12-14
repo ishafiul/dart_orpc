@@ -17,8 +17,27 @@ import 'package:dart_orpc_user_test_benchmark/challenge_database.dart';
 import 'package:dart_orpc_user_test_benchmark/challenge_dtos.dart';
 import 'package:dart_orpc_user_test_benchmark/challenge_service.dart';
 
+/// Replacements for the providers of an app built from
+/// [ChallengeModule], for tests.
+///
+/// Each field that is set replaces that provider for everything
+/// that depends on it. The app does not build, initialize or
+/// dispose a replacement: whoever passes it owns it.
+final class ChallengeModuleOverrides {
+  const ChallengeModuleOverrides({
+    this.challengeDatabase,
+    this.challengeService,
+    this.challengeBearerGuard,
+  });
+
+  final ChallengeDatabase? challengeDatabase;
+  final ChallengeService? challengeService;
+  final ChallengeBearerGuard? challengeBearerGuard;
+}
+
 class _$ChallengeModuleContainer {
-  _$ChallengeModuleContainer({
+  _$ChallengeModuleContainer(
+    this._scope, {
     required this.challengeDatabase,
     required this.challengeService,
     required this.challengeBearerGuard,
@@ -26,6 +45,8 @@ class _$ChallengeModuleContainer {
     required this.postReadController,
     required this.postWriteController,
   });
+
+  final RpcProviderScope _scope;
 
   final ChallengeDatabase challengeDatabase;
 
@@ -39,28 +60,29 @@ class _$ChallengeModuleContainer {
 
   final PostWriteController postWriteController;
 
-  Future<void> dispose() => disposeRpcProviders([
-    postWriteController,
-    postReadController,
-    healthController,
-    challengeBearerGuard,
-    challengeService,
-    challengeDatabase,
-  ]);
+  /// Disposes what the container built, in reverse build order.
+  Future<void> dispose() => _scope.dispose();
 }
 
-_$ChallengeModuleContainer _$createChallengeModuleContainer() {
-  final challengeDatabase = ChallengeDatabase();
-  final challengeService = ChallengeService(challengeDatabase);
-  final challengeBearerGuard = ChallengeBearerGuard();
-
-  final healthController = HealthController(challengeService);
-
-  final postReadController = PostReadController(challengeService);
-
-  final postWriteController = PostWriteController(challengeService);
-
+Future<_$ChallengeModuleContainer> _$createChallengeModuleContainer({
+  ChallengeModuleOverrides overrides = const ChallengeModuleOverrides(),
+}) => RpcProviderScope.build((scope) async {
+  final challengeDatabase =
+      overrides.challengeDatabase ?? await scope.own(ChallengeDatabase());
+  final challengeService =
+      overrides.challengeService ??
+      await scope.own(ChallengeService(challengeDatabase));
+  final challengeBearerGuard =
+      overrides.challengeBearerGuard ?? await scope.own(ChallengeBearerGuard());
+  final healthController = await scope.own(HealthController(challengeService));
+  final postReadController = await scope.own(
+    PostReadController(challengeService),
+  );
+  final postWriteController = await scope.own(
+    PostWriteController(challengeService),
+  );
   return _$ChallengeModuleContainer(
+    scope,
     challengeDatabase: challengeDatabase,
     challengeService: challengeService,
     challengeBearerGuard: challengeBearerGuard,
@@ -68,7 +90,7 @@ _$ChallengeModuleContainer _$createChallengeModuleContainer() {
     postReadController: postReadController,
     postWriteController: postWriteController,
   );
-}
+});
 
 RpcProcedureRegistry _$createChallengeModuleProcedureRegistryFromContainer(
   _$ChallengeModuleContainer container,
@@ -96,17 +118,31 @@ RpcProcedureRegistry _$createChallengeModuleProcedureRegistryFromContainer(
   ]);
 }
 
-RpcProcedureRegistry _$createChallengeModuleProcedureRegistry() =>
-    _$createChallengeModuleProcedureRegistryFromContainer(
-      _$createChallengeModuleContainer(),
-    );
+/// Builds the providers and returns the procedures; nothing disposes
+/// the providers. Use `buildRpcApp`, whose `close` does, to manage them.
+Future<RpcProcedureRegistry> _$createChallengeModuleProcedureRegistry({
+  ChallengeModuleOverrides overrides = const ChallengeModuleOverrides(),
+}) async => _$createChallengeModuleProcedureRegistryFromContainer(
+  await _$createChallengeModuleContainer(overrides: overrides),
+);
 
-RpcProcedureRegistry dartOrpcCreateChallengeModuleProcedureRegistry() =>
-    _$createChallengeModuleProcedureRegistry();
+Future<RpcProcedureRegistry> dartOrpcCreateChallengeModuleProcedureRegistry({
+  ChallengeModuleOverrides overrides = const ChallengeModuleOverrides(),
+}) => _$createChallengeModuleProcedureRegistry(overrides: overrides);
 
-({RpcProcedureRegistry procedures, RestRouteRegistry restRoutes})
-_$createChallengeModuleRuntime() {
-  final container = _$createChallengeModuleContainer();
+Future<
+  ({
+    RpcProcedureRegistry procedures,
+    RestRouteRegistry restRoutes,
+    Future<void> Function() dispose,
+  })
+>
+_$createChallengeModuleRuntime({
+  ChallengeModuleOverrides overrides = const ChallengeModuleOverrides(),
+}) async {
+  final container = await _$createChallengeModuleContainer(
+    overrides: overrides,
+  );
   return (
     procedures: _$createChallengeModuleProcedureRegistryFromContainer(
       container,
@@ -114,11 +150,20 @@ _$createChallengeModuleRuntime() {
     restRoutes: _$createChallengeModuleRestRouteRegistryFromContainer(
       container,
     ),
+    dispose: container.dispose,
   );
 }
 
-({RpcProcedureRegistry procedures, RestRouteRegistry restRoutes})
-dartOrpcCreateChallengeModuleRuntime() => _$createChallengeModuleRuntime();
+Future<
+  ({
+    RpcProcedureRegistry procedures,
+    RestRouteRegistry restRoutes,
+    Future<void> Function() dispose,
+  })
+>
+dartOrpcCreateChallengeModuleRuntime({
+  ChallengeModuleOverrides overrides = const ChallengeModuleOverrides(),
+}) => _$createChallengeModuleRuntime(overrides: overrides);
 
 RestRouteRegistry _$createChallengeModuleRestRouteRegistryFromContainer(
   _$ChallengeModuleContainer container,
@@ -194,13 +239,17 @@ RestRouteRegistry _$createChallengeModuleRestRouteRegistryFromContainer(
   ]);
 }
 
-RestRouteRegistry _$createChallengeModuleRestRouteRegistry() =>
-    _$createChallengeModuleRestRouteRegistryFromContainer(
-      _$createChallengeModuleContainer(),
-    );
+/// Builds the providers and returns the REST routes; nothing disposes
+/// the providers. Use `buildRpcApp`, whose `close` does, to manage them.
+Future<RestRouteRegistry> _$createChallengeModuleRestRouteRegistry({
+  ChallengeModuleOverrides overrides = const ChallengeModuleOverrides(),
+}) async => _$createChallengeModuleRestRouteRegistryFromContainer(
+  await _$createChallengeModuleContainer(overrides: overrides),
+);
 
-RestRouteRegistry dartOrpcCreateChallengeModuleRestRouteRegistry() =>
-    _$createChallengeModuleRestRouteRegistry();
+Future<RestRouteRegistry> dartOrpcCreateChallengeModuleRestRouteRegistry({
+  ChallengeModuleOverrides overrides = const ChallengeModuleOverrides(),
+}) => _$createChallengeModuleRestRouteRegistry(overrides: overrides);
 
 final ProcedureMetadataRegistry _$challengeModuleProcedureMetadata =
     ProcedureMetadataRegistry([
@@ -294,7 +343,8 @@ JsonObject dartOrpcCreateChallengeModuleOpenApiDocument({
   OpenApiDocumentOptions? options,
 }) => _$createChallengeModuleOpenApiDocument(options: options);
 
-RpcHttpApp _$buildChallengeModuleRpcApp({
+Future<RpcHttpApp> _$buildChallengeModuleRpcApp({
+  ChallengeModuleOverrides overrides = const ChallengeModuleOverrides(),
   OpenApiDocumentOptions? openApi,
   RpcHttpDocsOptions? docs,
   RpcHttpStaticOptions? staticAssets,
@@ -310,12 +360,16 @@ RpcHttpApp _$buildChallengeModuleRpcApp({
   Duration? requestBodyIdleTimeout,
   RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
   Iterable<RpcHttpMiddleware> middleware = const [],
-}) {
+  Iterable<RpcHttpRoute> routes = const [],
+  RpcObserver? observer,
+}) async {
   final effectiveOpenApi = openApi ?? const OpenApiDocumentOptions();
   final effectiveDocs = docs ?? const RpcHttpDocsOptions();
   final effectiveOpenApiTitle = effectiveOpenApi.title ?? 'Challenge API';
   final effectiveOpenApiPath = effectiveDocs.openApiPath;
-  final container = _$createChallengeModuleContainer();
+  final container = await _$createChallengeModuleContainer(
+    overrides: overrides,
+  );
   final procedures = _$createChallengeModuleProcedureRegistryFromContainer(
     container,
   );
@@ -350,14 +404,21 @@ RpcHttpApp _$buildChallengeModuleRpcApp({
     requestBodyIdleTimeout: requestBodyIdleTimeout,
     serverOptions: serverOptions,
     middleware: middleware,
+    routes: routes,
+    observer: observer,
     upgradeHandlers: [
       if (webSocket != null)
-        RpcWebSocketUpgradeHandler(procedures: procedures, options: webSocket),
+        RpcWebSocketUpgradeHandler(
+          procedures: procedures,
+          options: webSocket,
+          observer: observer,
+        ),
     ],
   );
 }
 
-RpcHttpApp dartOrpcBuildChallengeModuleRpcApp({
+Future<RpcHttpApp> dartOrpcBuildChallengeModuleRpcApp({
+  ChallengeModuleOverrides overrides = const ChallengeModuleOverrides(),
   OpenApiDocumentOptions? openApi,
   RpcHttpDocsOptions? docs,
   RpcHttpStaticOptions? staticAssets,
@@ -373,7 +434,10 @@ RpcHttpApp dartOrpcBuildChallengeModuleRpcApp({
   Duration? requestBodyIdleTimeout,
   RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
   Iterable<RpcHttpMiddleware> middleware = const [],
+  Iterable<RpcHttpRoute> routes = const [],
+  RpcObserver? observer,
 }) => _$buildChallengeModuleRpcApp(
+  overrides: overrides,
   openApi: openApi,
   docs: docs,
   staticAssets: staticAssets,
@@ -389,6 +453,8 @@ RpcHttpApp dartOrpcBuildChallengeModuleRpcApp({
   requestBodyIdleTimeout: requestBodyIdleTimeout,
   serverOptions: serverOptions,
   middleware: middleware,
+  routes: routes,
+  observer: observer,
 );
 
 DtoSchemaRegistry _$createChallengeModuleLocalDtoSchemaRegistry() {
@@ -457,17 +523,20 @@ class PostReadClient {
 }
 
 extension DartOrpcChallengeModuleGenerated on ChallengeModule {
-  RpcProcedureRegistry procedureRegistry() =>
-      dartOrpcCreateChallengeModuleProcedureRegistry();
-  RestRouteRegistry restRouteRegistry() =>
-      dartOrpcCreateChallengeModuleRestRouteRegistry();
+  Future<RpcProcedureRegistry> procedureRegistry({
+    ChallengeModuleOverrides overrides = const ChallengeModuleOverrides(),
+  }) => dartOrpcCreateChallengeModuleProcedureRegistry(overrides: overrides);
+  Future<RestRouteRegistry> restRouteRegistry({
+    ChallengeModuleOverrides overrides = const ChallengeModuleOverrides(),
+  }) => dartOrpcCreateChallengeModuleRestRouteRegistry(overrides: overrides);
   ProcedureMetadataRegistry procedureMetadata() =>
       dartOrpcCreateChallengeModuleProcedureMetadataRegistry();
   DtoSchemaRegistry dtoSchemaRegistry() =>
       dartOrpcCreateChallengeModuleDtoSchemaRegistry();
   JsonObject openApiDocument({OpenApiDocumentOptions? options}) =>
       dartOrpcCreateChallengeModuleOpenApiDocument(options: options);
-  RpcHttpApp buildRpcApp({
+  Future<RpcHttpApp> buildRpcApp({
+    ChallengeModuleOverrides overrides = const ChallengeModuleOverrides(),
     OpenApiDocumentOptions? openApi,
     RpcHttpDocsOptions? docs,
     RpcHttpStaticOptions? staticAssets,
@@ -483,7 +552,10 @@ extension DartOrpcChallengeModuleGenerated on ChallengeModule {
     Duration? requestBodyIdleTimeout,
     RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
     Iterable<RpcHttpMiddleware> middleware = const [],
+    Iterable<RpcHttpRoute> routes = const [],
+    RpcObserver? observer,
   }) => dartOrpcBuildChallengeModuleRpcApp(
+    overrides: overrides,
     openApi: openApi,
     docs: docs,
     staticAssets: staticAssets,
@@ -499,6 +571,8 @@ extension DartOrpcChallengeModuleGenerated on ChallengeModule {
     requestBodyIdleTimeout: requestBodyIdleTimeout,
     serverOptions: serverOptions,
     middleware: middleware,
+    routes: routes,
+    observer: observer,
   );
   ChallengeClient createClient({required RpcClientTransports transports}) =>
       ChallengeClient(transports: transports);

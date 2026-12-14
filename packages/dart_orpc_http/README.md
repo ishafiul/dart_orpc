@@ -41,7 +41,7 @@ such as `http://localhost/rpc`. Try it with
 Generated `buildRpcApp()` helpers and `RpcHttpApp` accept:
 
 ```dart
-final app = AppModule().buildRpcApp(
+final app = await AppModule().buildRpcApp(
   maxConcurrentRequests: 256,
   requestBodyIdleTimeout: const Duration(seconds: 10),
 );
@@ -97,7 +97,7 @@ consume `RpcStreamingHttpBody.chunks` instead of casting `body` to `List<int>`.
 ## Server policies and lifecycle hooks
 
 ```dart
-final app = const AppModule().buildRpcApp(
+final app = await const AppModule().buildRpcApp(
   metrics: const RpcHttpMetricsOptions(),
   health: RpcHttpHealthOptions(
     livenessPath: '/live',

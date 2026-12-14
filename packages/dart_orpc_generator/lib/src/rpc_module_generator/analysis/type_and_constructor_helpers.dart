@@ -70,6 +70,16 @@ DartType _unwrapFuture(DartType type) {
   return type;
 }
 
+/// Whether [type] is `Future<T>` or `FutureOr<T>`.
+bool _isAsyncResultType(DartType type) =>
+    type is InterfaceType &&
+    (type.isDartAsyncFuture || type.isDartAsyncFutureOr) &&
+    type.typeArguments.length == 1;
+
+/// `T` of `Future<T>` or `FutureOr<T>`.
+DartType _unwrapAsyncResult(DartType type) =>
+    (type as InterfaceType).typeArguments.single;
+
 bool _isFutureType(DartType type) {
   return type is InterfaceType &&
       type.element.name == 'Future' &&

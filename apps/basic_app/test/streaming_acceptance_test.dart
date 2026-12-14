@@ -13,7 +13,8 @@ import 'package:test/test.dart';
 
 void main() {
   test('Given a strip DTO When RPC and REST receive extra keys then both drop them before deserialization', () async {
-    final server = await const StripModule().buildRpcApp().listen(
+    final app = await const StripModule().buildRpcApp();
+    final server = await app.listen(
       0,
       hostname: InternetAddress.loopbackIPv4.address,
     );
@@ -49,7 +50,7 @@ void main() {
     final accessToken = _createAccessToken(env, permissions: _allPermissions);
     final deniedToken = _createAccessToken(env);
     final database = AppDatabase.atPath('${temporaryDirectory.path}/todos.db');
-    final app = const TodoModule().buildRpcApp(
+    final app = await const TodoModule().buildRpcApp(
       appDatabase: database,
       openApi: const OpenApiDocumentOptions(title: 'Acceptance API'),
       webSocket: const RpcWebSocketServerOptions(),
@@ -414,15 +415,17 @@ void main() {
     });
     final accessToken = _createAccessToken(env, permissions: _allPermissions);
     final database = AppDatabase.atPath('${temporaryDirectory.path}/todos.db');
-    final server = await const TodoModule()
-        .buildRpcApp(
-          appDatabase: database,
-          openApi: const OpenApiDocumentOptions(title: 'Acceptance API'),
-          webSocket: const RpcWebSocketServerOptions(),
-          sseHeartbeatInterval: Duration.zero,
-          bindings: const RpcContextBindings.empty().withValue(appEnvKey, env),
-        )
-        .listen(0, hostname: InternetAddress.loopbackIPv4.address);
+    final app = await const TodoModule().buildRpcApp(
+      appDatabase: database,
+      openApi: const OpenApiDocumentOptions(title: 'Acceptance API'),
+      webSocket: const RpcWebSocketServerOptions(),
+      sseHeartbeatInterval: Duration.zero,
+      bindings: const RpcContextBindings.empty().withValue(appEnvKey, env),
+    );
+    final server = await app.listen(
+      0,
+      hostname: InternetAddress.loopbackIPv4.address,
+    );
     final baseUri = Uri.parse(
       'http://${server.address.address}:${server.port}',
     );

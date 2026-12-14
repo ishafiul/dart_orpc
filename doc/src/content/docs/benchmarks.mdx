@@ -133,7 +133,7 @@ final class HelloController {
 }
 ```
 
-Generate it with `dart run build_runner build`, build it with `dart build cli`, and serve it with `const HelloModule().buildRpcApp().listen(8080, hostname: '0.0.0.0')`. Then load it the same way as above:
+Generate it with `dart run build_runner build`, build it with `dart build cli`, and serve it with `final app = await const HelloModule().buildRpcApp(); await app.listen(8080, hostname: '0.0.0.0');`. Then load it the same way as above:
 
 ```sh
 docker run --rm --cpuset-cpus 0 --memory 2g -p 8080:8080 <server-image>

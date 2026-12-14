@@ -35,6 +35,7 @@ final class _GeneratedModuleNames {
     required this.composeRuntimeName,
     required this.buildAppName,
     required this.composeBuildAppName,
+    required this.overridesClassName,
   });
 
   factory _GeneratedModuleNames.forModule(
@@ -80,6 +81,7 @@ final class _GeneratedModuleNames {
       composeRuntimeName: _publicModuleRuntimeFactoryNameFor(moduleName),
       buildAppName: '_\$build${moduleName}RpcApp',
       composeBuildAppName: _publicBuildAppFactoryNameFor(moduleName),
+      overridesClassName: '${moduleName}Overrides',
     );
   }
 
@@ -107,4 +109,7 @@ final class _GeneratedModuleNames {
   final String composeRuntimeName;
   final String buildAppName;
   final String composeBuildAppName;
+
+  /// The public class of typed provider replacements for tests.
+  final String overridesClassName;
 }

@@ -13,18 +13,21 @@ import 'package:basic_app/test_support/strip_module.dart';
 import 'package:dart_orpc/dart_orpc.dart';
 
 class _$StripModuleContainer {
-  _$StripModuleContainer({required this.stripController});
+  _$StripModuleContainer(this._scope, {required this.stripController});
+
+  final RpcProviderScope _scope;
 
   final StripController stripController;
 
-  Future<void> dispose() => disposeRpcProviders([stripController]);
+  /// Disposes what the container built, in reverse build order.
+  Future<void> dispose() => _scope.dispose();
 }
 
-_$StripModuleContainer _$createStripModuleContainer() {
-  final stripController = StripController();
-
-  return _$StripModuleContainer(stripController: stripController);
-}
+Future<_$StripModuleContainer> _$createStripModuleContainer() =>
+    RpcProviderScope.build((scope) async {
+      final stripController = await scope.own(StripController());
+      return _$StripModuleContainer(scope, stripController: stripController);
+    });
 
 RpcProcedureRegistry _$createStripModuleProcedureRegistryFromContainer(
   _$StripModuleContainer container,
@@ -51,24 +54,39 @@ RpcProcedureRegistry _$createStripModuleProcedureRegistryFromContainer(
   ]);
 }
 
-RpcProcedureRegistry _$createStripModuleProcedureRegistry() =>
+/// Builds the providers and returns the procedures; nothing disposes
+/// the providers. Use `buildRpcApp`, whose `close` does, to manage them.
+Future<RpcProcedureRegistry> _$createStripModuleProcedureRegistry() async =>
     _$createStripModuleProcedureRegistryFromContainer(
-      _$createStripModuleContainer(),
+      await _$createStripModuleContainer(),
     );
 
-RpcProcedureRegistry dartOrpcCreateStripModuleProcedureRegistry() =>
+Future<RpcProcedureRegistry> dartOrpcCreateStripModuleProcedureRegistry() =>
     _$createStripModuleProcedureRegistry();
 
-({RpcProcedureRegistry procedures, RestRouteRegistry restRoutes})
-_$createStripModuleRuntime() {
-  final container = _$createStripModuleContainer();
+Future<
+  ({
+    RpcProcedureRegistry procedures,
+    RestRouteRegistry restRoutes,
+    Future<void> Function() dispose,
+  })
+>
+_$createStripModuleRuntime() async {
+  final container = await _$createStripModuleContainer();
   return (
     procedures: _$createStripModuleProcedureRegistryFromContainer(container),
     restRoutes: _$createStripModuleRestRouteRegistryFromContainer(container),
+    dispose: container.dispose,
   );
 }
 
-({RpcProcedureRegistry procedures, RestRouteRegistry restRoutes})
+Future<
+  ({
+    RpcProcedureRegistry procedures,
+    RestRouteRegistry restRoutes,
+    Future<void> Function() dispose,
+  })
+>
 dartOrpcCreateStripModuleRuntime() => _$createStripModuleRuntime();
 
 RestRouteRegistry _$createStripModuleRestRouteRegistryFromContainer(
@@ -103,12 +121,14 @@ RestRouteRegistry _$createStripModuleRestRouteRegistryFromContainer(
   ]);
 }
 
-RestRouteRegistry _$createStripModuleRestRouteRegistry() =>
+/// Builds the providers and returns the REST routes; nothing disposes
+/// the providers. Use `buildRpcApp`, whose `close` does, to manage them.
+Future<RestRouteRegistry> _$createStripModuleRestRouteRegistry() async =>
     _$createStripModuleRestRouteRegistryFromContainer(
-      _$createStripModuleContainer(),
+      await _$createStripModuleContainer(),
     );
 
-RestRouteRegistry dartOrpcCreateStripModuleRestRouteRegistry() =>
+Future<RestRouteRegistry> dartOrpcCreateStripModuleRestRouteRegistry() =>
     _$createStripModuleRestRouteRegistry();
 
 final ProcedureMetadataRegistry _$stripModuleProcedureMetadata =
@@ -156,7 +176,7 @@ JsonObject dartOrpcCreateStripModuleOpenApiDocument({
   OpenApiDocumentOptions? options,
 }) => _$createStripModuleOpenApiDocument(options: options);
 
-RpcHttpApp _$buildStripModuleRpcApp({
+Future<RpcHttpApp> _$buildStripModuleRpcApp({
   OpenApiDocumentOptions? openApi,
   RpcHttpDocsOptions? docs,
   RpcHttpStaticOptions? staticAssets,
@@ -172,13 +192,14 @@ RpcHttpApp _$buildStripModuleRpcApp({
   Duration? requestBodyIdleTimeout,
   RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
   Iterable<RpcHttpMiddleware> middleware = const [],
+  Iterable<RpcHttpRoute> routes = const [],
   RpcObserver? observer,
-}) {
+}) async {
   final effectiveOpenApi = openApi ?? const OpenApiDocumentOptions();
   final effectiveDocs = docs ?? const RpcHttpDocsOptions();
   final effectiveOpenApiTitle = effectiveOpenApi.title ?? 'Strip API';
   final effectiveOpenApiPath = effectiveDocs.openApiPath;
-  final container = _$createStripModuleContainer();
+  final container = await _$createStripModuleContainer();
   final procedures = _$createStripModuleProcedureRegistryFromContainer(
     container,
   );
@@ -213,6 +234,7 @@ RpcHttpApp _$buildStripModuleRpcApp({
     requestBodyIdleTimeout: requestBodyIdleTimeout,
     serverOptions: serverOptions,
     middleware: middleware,
+    routes: routes,
     observer: observer,
     upgradeHandlers: [
       if (webSocket != null)
@@ -225,7 +247,7 @@ RpcHttpApp _$buildStripModuleRpcApp({
   );
 }
 
-RpcHttpApp dartOrpcBuildStripModuleRpcApp({
+Future<RpcHttpApp> dartOrpcBuildStripModuleRpcApp({
   OpenApiDocumentOptions? openApi,
   RpcHttpDocsOptions? docs,
   RpcHttpStaticOptions? staticAssets,
@@ -241,6 +263,7 @@ RpcHttpApp dartOrpcBuildStripModuleRpcApp({
   Duration? requestBodyIdleTimeout,
   RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
   Iterable<RpcHttpMiddleware> middleware = const [],
+  Iterable<RpcHttpRoute> routes = const [],
   RpcObserver? observer,
 }) => _$buildStripModuleRpcApp(
   openApi: openApi,
@@ -258,6 +281,7 @@ RpcHttpApp dartOrpcBuildStripModuleRpcApp({
   requestBodyIdleTimeout: requestBodyIdleTimeout,
   serverOptions: serverOptions,
   middleware: middleware,
+  routes: routes,
   observer: observer,
 );
 
@@ -311,9 +335,9 @@ class StripClient {
 }
 
 extension DartOrpcStripModuleGenerated on StripModule {
-  RpcProcedureRegistry procedureRegistry() =>
+  Future<RpcProcedureRegistry> procedureRegistry() =>
       dartOrpcCreateStripModuleProcedureRegistry();
-  RestRouteRegistry restRouteRegistry() =>
+  Future<RestRouteRegistry> restRouteRegistry() =>
       dartOrpcCreateStripModuleRestRouteRegistry();
   ProcedureMetadataRegistry procedureMetadata() =>
       dartOrpcCreateStripModuleProcedureMetadataRegistry();
@@ -321,7 +345,7 @@ extension DartOrpcStripModuleGenerated on StripModule {
       dartOrpcCreateStripModuleDtoSchemaRegistry();
   JsonObject openApiDocument({OpenApiDocumentOptions? options}) =>
       dartOrpcCreateStripModuleOpenApiDocument(options: options);
-  RpcHttpApp buildRpcApp({
+  Future<RpcHttpApp> buildRpcApp({
     OpenApiDocumentOptions? openApi,
     RpcHttpDocsOptions? docs,
     RpcHttpStaticOptions? staticAssets,
@@ -337,6 +361,7 @@ extension DartOrpcStripModuleGenerated on StripModule {
     Duration? requestBodyIdleTimeout,
     RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
     Iterable<RpcHttpMiddleware> middleware = const [],
+    Iterable<RpcHttpRoute> routes = const [],
     RpcObserver? observer,
   }) => dartOrpcBuildStripModuleRpcApp(
     openApi: openApi,
@@ -354,6 +379,7 @@ extension DartOrpcStripModuleGenerated on StripModule {
     requestBodyIdleTimeout: requestBodyIdleTimeout,
     serverOptions: serverOptions,
     middleware: middleware,
+    routes: routes,
     observer: observer,
   );
   StripClientRoot createClient({required RpcClientTransports transports}) =>

@@ -50,4 +50,11 @@ final class _ModuleGenerationPlan {
   final Map<String, String?> unannotatedDtoSchemas;
   final List<_GeneratedContainerMember> containerMembers;
   final List<_ExternalProviderRequirement> externalProviderRequirements;
+
+  /// Every provider the container builds, in build order: imported modules'
+  /// first, then the root module's. Each can be overridden.
+  List<_ResolvedInstantiation> get providerInstantiations => [
+    ...importedProviderInstantiations,
+    ...rootModule.providerInstantiations,
+  ];
 }
