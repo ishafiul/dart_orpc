@@ -57,6 +57,7 @@ Configure these before calling listen. Start with the few you need, then add pol
 | `docs` | `/docs`, `/openapi.json` | Docs paths, title/HTML, docs Basic Auth |
 | `webSocket` | Disabled | Enable unary/server-stream RPC upgrades |
 | `middleware` | Empty | Common HTTP logging, headers, request/response policies |
+| `routes` | Empty | Hand-written `RpcHttpRoute` endpoints outside the contract, such as webhooks |
 | `bindings` | Empty | Supply typed app configuration/state to context |
 | `contextFactory` | Default context | Add trusted per-request attributes/bindings |
 | `serverOptions` | Optional policies disabled | CORS, rate limits, deadlines, IDs, compression, observers |
@@ -70,6 +71,25 @@ Configure these before calling listen. Start with the few you need, then add pol
 | `encodeJsonToBytes` | true | Send JSON responses as UTF-8 bytes; pass `false` if middleware reads `body` as a `String` |
 
 The low-level HTTP body limit defaults to 1 MiB. The generated helper currently does not expose maxRequestBodyBytes. See the HTTP reference if you need custom low-level adapter composition.
+
+## Hand-written routes
+
+Some endpoints are not procedures: a payment provider's webhook, an MCP endpoint, a file download. Mount them with `routes`; each `RpcHttpRoute` answers with an `RpcHttpResponse` directly.
+
+```dart
+final app = await const AppModule().buildRpcApp(
+  routes: [
+    RpcHttpRoute.post('/webhooks/:provider', (context, request, path) async {
+      await webhooks.handle(path['provider']!, request.bodyBytes);
+      return const RpcHttpResponse(statusCode: 204);
+    }),
+  ],
+);
+```
+
+This fragment assumes an application `webhooks` handler. Routes share the router of the generated REST routes: `:name` segments become path parameters, another method on a known path answers `405` with `Allow`, a GET route also answers HEAD, and a route that repeats another's method and path fails when the app is built. Middleware, CORS, rate limits, metrics, `onError` and `mapError` apply; an exception the handler throws becomes the usual error envelope. The body is read in full first, up to the app's body size limit.
+
+The handler gets a context with the app's bindings and whatever middleware bound, so it can call procedures with `context.invoke`. A route is not a procedure: it has no guards, OpenAPI entry or client method, so authenticate inside the handler or in middleware. Routes cannot use `/rpc` or the paths under it.
 
 ## Every RpcHttpServerOptions option
 

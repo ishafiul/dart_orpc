@@ -251,6 +251,11 @@ final class SharedModule {
         contains('docsBasicAuth: effectiveDocs.basicAuth,'),
       );
       expect(generatedOutput, contains('middleware: middleware,'));
+      expect(generatedOutput, contains('routes: routes,'));
+      expect(
+        generatedOutput,
+        contains('Iterable<RpcHttpRoute> routes = const []'),
+      );
       expect(
         countMatches(generatedOutput, 'final userService = UserService();'),
         1,

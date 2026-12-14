@@ -160,7 +160,8 @@ final class RpcHttpApp {
     this.onClose,
     Iterable<RpcHttpUpgradeHandler> upgradeHandlers = const [],
     Iterable<RpcHttpMiddleware> middleware = const [],
-  }) : restRoutes = restRoutes ?? RestRouteRegistry(const []),
+    Iterable<RpcHttpRoute> routes = const [],
+  }) : restRoutes = _withRoutes(restRoutes, routes),
        upgradeHandlers = List.unmodifiable(upgradeHandlers),
        middleware = List.unmodifiable(middleware) {
     for (final value in [
@@ -217,6 +218,9 @@ final class RpcHttpApp {
   }
 
   final RpcProcedureRegistry procedures;
+
+  /// The generated REST routes and the hand-written [RpcHttpRoute]s, routed
+  /// together.
   final RestRouteRegistry restRoutes;
   final JsonObject? openApiDocument;
   final String openApiPath;
@@ -274,6 +278,14 @@ final class RpcHttpApp {
   Future<void>? _listenAttempt;
   RpcHttpServer? _server;
   var _listenPending = false;
+
+  static RestRouteRegistry _withRoutes(
+    RestRouteRegistry? restRoutes,
+    Iterable<RpcHttpRoute> routes,
+  ) {
+    if (routes.isEmpty) return restRoutes ?? RestRouteRegistry(const []);
+    return RestRouteRegistry([...?restRoutes?.routes, ...routes]);
+  }
 
   /// Calls the unary procedure [method] in-process, as a remote call with
   /// [headers] would run it, without a socket or HTTP middleware.
