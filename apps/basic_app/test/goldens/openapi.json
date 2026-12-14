@@ -280,7 +280,12 @@
             "type": "integer"
           },
           "metadata": {
-            "$ref": "#/components/schemas/TodoMetadataDto"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TodoMetadataDto"
+              }
+            ],
+            "nullable": true
           },
           "title": {
             "minLength": 1,
@@ -299,12 +304,14 @@
         "additionalProperties": false,
         "properties": {
           "completed": {
+            "nullable": true,
             "type": "boolean"
           },
           "id": {
             "type": "integer"
           },
           "title": {
+            "nullable": true,
             "type": "string"
           }
         },
@@ -1989,9 +1996,11 @@
                 "additionalProperties": false,
                 "properties": {
                   "completed": {
+                    "nullable": true,
                     "type": "boolean"
                   },
                   "title": {
+                    "nullable": true,
                     "type": "string"
                   }
                 },
