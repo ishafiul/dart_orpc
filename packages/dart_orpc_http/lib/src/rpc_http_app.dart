@@ -1043,6 +1043,11 @@ final class RpcHttpApp {
     final route = restRoutes.matchRequest(request)?.route;
     if (route != null) return route.path;
     if (path == '/rpc') return '/rpc';
+    // One label for every procedure keeps metric cardinality bounded. Only
+    // POST: a GET under /rpc is a WebSocket upgrade or a refused call.
+    if (path.startsWith('/rpc/') && request.method == 'POST') {
+      return '/rpc/:method';
+    }
     for (final known in [
       openApiPath,
       docsPath,

@@ -764,6 +764,16 @@ RpcHttpDispatch createRpcHttpDispatch({
   RpcErrorMapper? mapError,
 }) {
   final effectiveRestRoutes = restRoutes ?? RestRouteRegistry(const []);
+  for (final route in effectiveRestRoutes.routes) {
+    if (_isReservedRpcPath(route.path)) {
+      throw ArgumentError.value(
+        route.path,
+        'restRoutes',
+        'REST routes cannot use /rpc or the paths under it, which serve RPC '
+            'calls',
+      );
+    }
+  }
   final normalizedOpenApiPath = _normalizePath(openApiPath);
   final normalizedDocsPath = _normalizePath(docsPath);
   final normalizedStaticPath = staticAssets != null
@@ -838,7 +848,7 @@ RpcHttpDispatch createRpcHttpDispatch({
       return _handleDocsRequest(request, docsHtml: docsHtml);
     }
 
-    if (path == '/rpc') {
+    if (path == '/rpc' || path.startsWith(_rpcMethodPathPrefix)) {
       return _handleRpcRequest(
         request,
         path: path,
@@ -987,6 +997,18 @@ String _normalizePath(String path) {
   return normalized;
 }
 
+/// The paths under `/rpc` that each name one procedure: `/rpc/{method}`.
+const _rpcMethodPathPrefix = '/rpc/';
+
+/// Whether [path] is `/rpc` or under it, which REST routes may not use.
+bool _isReservedRpcPath(String path) {
+  final normalized = _normalizePath(path);
+  return normalized == '/rpc' || normalized.startsWith(_rpcMethodPathPrefix);
+}
+
+/// Answers an RPC call: `POST /rpc` with a `{method, input}` envelope, or
+/// `POST /rpc/{method}` with the input itself as the body (none when the
+/// body is empty). Both answer with the same envelope.
 Future<RpcHttpResponse> _handleRpcRequest(
   RpcHttpRequest request, {
   required String path,
@@ -1022,22 +1044,16 @@ Future<RpcHttpResponse> _handleRpcRequest(
         message: 'RPC requests require a JSON content type.',
       );
     }
-    Object? jsonBody;
-    try {
-      jsonBody = _utf8Json.convert(request.bodyBytes);
-    } on FormatException {
-      // Slow path for the exact error: invalid UTF-8 or invalid JSON.
-      try {
-        jsonBody = jsonDecode(request.body);
-      } on FormatException catch (error, stack) {
-        request.onError?.call(error, stack);
-        return _rpcErrorResponse(
-          RpcException.badRequest('RPC request body must be valid JSON.'),
-          request,
-        );
-      }
+    final RpcRequest rpcRequest;
+    if (path == '/rpc') {
+      rpcRequest = RpcRequest.fromJson(_decodeRpcJsonBody(request));
+    } else {
+      final bytes = request.bodyBytes;
+      rpcRequest = RpcRequest(
+        method: _rpcMethodFromPath(path),
+        input: _isBlankJson(bytes) ? null : _decodeRpcJsonBody(request),
+      );
     }
-    final rpcRequest = RpcRequest.fromJson(jsonBody);
     currentRpcCallObservation()?.identify(rpcRequest.method);
     final built = _buildContext(
       request,
@@ -1061,6 +1077,11 @@ Future<RpcHttpResponse> _handleRpcRequest(
             headers: {...response.headers, ...control.headers},
             cookies: [...response.cookies, ...control.cookies],
           );
+  } on _InvalidRpcJsonBody {
+    return _rpcErrorResponse(
+      RpcException.badRequest('RPC request body must be valid JSON.'),
+      request,
+    );
   } on RpcException catch (error, stack) {
     request.onError?.call(error, stack);
     return _rpcErrorResponse(error, request);
@@ -1071,6 +1092,40 @@ Future<RpcHttpResponse> _handleRpcRequest(
       request,
     );
   }
+}
+
+/// The request body as JSON. For invalid UTF-8 or JSON, reports the
+/// [FormatException], which says where parsing failed, and throws
+/// [_InvalidRpcJsonBody].
+Object? _decodeRpcJsonBody(RpcHttpRequest request) {
+  try {
+    return _utf8Json.convert(request.bodyBytes);
+  } on FormatException {
+    // Slow path for the exact error: invalid UTF-8 or invalid JSON.
+    try {
+      return jsonDecode(request.body);
+    } on FormatException catch (error, stack) {
+      request.onError?.call(error, stack);
+      throw const _InvalidRpcJsonBody();
+    }
+  }
+}
+
+/// An RPC body that is not JSON, already reported.
+final class _InvalidRpcJsonBody implements Exception {
+  const _InvalidRpcJsonBody();
+}
+
+/// The procedure `/rpc/{method}` names, percent-decoded.
+String _rpcMethodFromPath(String path) {
+  final encoded = path.substring(_rpcMethodPathPrefix.length);
+  final String method;
+  try {
+    method = Uri.decodeComponent(encoded);
+  } on ArgumentError {
+    throw RpcException.badRequest('RPC method in the path is malformed.');
+  }
+  return method;
 }
 
 /// Answers a matched REST route. Without a context factory, guards or an

@@ -486,11 +486,18 @@ _ResolvedPathMapping? _readPathMapping(ConstantReader annotationReader) {
   if (pathReader.read('isSse').boolValue && status != null && status != 200) {
     throw InvalidGenerationSourceError('SSE response status must be 200.');
   }
+  final route = RestRoutePattern.parse(pathReader.read('rawPath').stringValue);
+  if (route.collisionPath == '/rpc' || route.collisionPath.startsWith('/rpc/')) {
+    throw InvalidGenerationSourceError(
+      'REST path "${route.path}" is reserved: /rpc and the paths under it '
+      'serve RPC calls.',
+    );
+  }
   return _ResolvedPathMapping(
     statusCode: status,
     headers: headers,
     method: pathReader.read('method').stringValue,
-    route: RestRoutePattern.parse(pathReader.read('rawPath').stringValue),
+    route: route,
     isSse: pathReader.read('isSse').boolValue,
   );
 }

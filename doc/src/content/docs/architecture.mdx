@@ -25,6 +25,8 @@ HTTP middleware and WebSocket connection authorization are different extension p
 
 Endpoint: `POST /rpc`. This is a framework-specific envelope, not JSON-RPC 2.0. It uses `input`, not `params`, and `data`, not `result`. There is no JSON-RPC batch or notification contract.
 
+Each unary procedure is also reachable at `POST /rpc/{method}`, for example `POST /rpc/todo.getById`. Its body is the input itself (an empty body means no input), and it answers with the same envelope. OpenAPI documents procedures without a REST mapping there; the generated client keeps using `POST /rpc`.
+
 ```json
 {"method":"todo.getById","input":{"id":1}}
 ```
