@@ -1,0 +1,253 @@
+---
+title: Dart Kitchen
+description: A recipe sharing app with a Flutter web front end, built on dart_orpc's generated, browser-safe typed client.
+sidebar:
+  order: 1
+---
+
+import { LinkCard, CardGrid } from "@astrojs/starlight/components";
+
+Dart Kitchen is a recipe sharing app: browse and search recipes, scale servings, like a recipe, and add your own. No account needed, and everyone with the page open sees new recipes and likes as they happen.
+
+The server is a dart_orpc app; the front end is Flutter web, calling it only through the typed client that the server's build generates.
+
+<CardGrid>
+  <LinkCard title="Try it live" href="https://dart-kitchen-n2ukzw.craftiq.studio" description="dart-kitchen-n2ukzw.craftiq.studio" />
+  <LinkCard title="Read the source" href="https://github.com/ishafiul/dart_kitchen" description="github.com/ishafiul/dart_kitchen" />
+  <LinkCard title="Browse the API docs" href="https://dart-kitchen-n2ukzw.craftiq.studio/docs/" description="OpenAPI 3.0.3, generated from the controllers" />
+</CardGrid>
+
+![Dart Kitchen's home page: recipe cards with search, sorting and tag filters, and a live feed of new recipes and likes](../../../assets/showcase/dart-kitchen-home.png)
+
+## What it shows
+
+- **One contract, a typed client in the browser.** Procedures are declared once, on the server's controllers. The build generates RPC, REST, OpenAPI, and a [contract package](/dart-orpc/handbook/monorepo#share-the-api-through-a-generated-contract-package) with the DTOs and an `AppClient`. The Flutter app depends only on that package, so `flutter build web` never sees the server.
+- **OpenAPI docs for free.** The same controllers produce an OpenAPI 3.0.3 document at `/openapi.json`, with the Luthor rules as schema constraints, and interactive Scalar docs at [`/docs`](https://dart-kitchen-n2ukzw.craftiq.studio/docs/).
+- **Unary calls and a live stream.** Searching, loading a recipe, liking and adding one are unary calls over HTTP. The live feed is a typed `Stream<ActivityDto>` over a WebSocket.
+- **Validation errors, field by field.** Luthor rules on the input DTO and the server's own checks come back as structured issues with a path, and the form shows each one under its field.
+- **Typed errors.** `NOT_FOUND` gets its own page, and `RESOURCE_EXHAUSTED` and `UNAVAILABLE` get their own messages, by matching on `RpcException.code`.
+
+## The layout
+
+```text
+server/                  the dart_orpc server (package dart_kitchen)
+  lib/modules/recipe/    recipe.list, recipe.get, recipe.create, recipe.like
+  lib/modules/activity/  activity.live (a stream), activity.stats
+  lib/store/             KitchenStore and ActivityHub, shared by both modules
+  build.yaml             turns on the contract package
+  contract/              GENERATED: dart_kitchen_contract
+app/                     the Flutter web app; depends on dart_kitchen_contract only
+```
+
+`server/build.yaml` turns the contract package on:
+
+```yaml
+targets:
+  $default:
+    builders:
+      dart_orpc_generator:dart_orpc_contract:
+        options:
+          package_name: dart_kitchen_contract
+          root_module: lib/app.dart
+          workspace: false
+```
+
+and the Flutter app depends on the generated package by path:
+
+```yaml
+dependencies:
+  dart_kitchen_contract:
+    path: ../server/contract
+```
+
+## The procedures
+
+Each procedure is a controller method. The same declaration serves RPC on `POST /rpc`, a REST route, the OpenAPI document, and the generated client.
+
+```dart
+@Controller('recipe')
+final class RecipeController {
+  RecipeController(this.recipes);
+
+  final RecipeService recipes;
+
+  @RpcMethod(
+    name: 'list',
+    path: RestMapping.get('/recipes'),
+    description: 'Search and filter recipes, with every tag and its count.',
+    tags: ['recipes'],
+  )
+  Future<RecipeListDto> list(RpcContext _, @RpcInput() ListRecipesDto input) =>
+      recipes.list(input);
+
+  @RpcMethod(
+    name: 'create',
+    path: RestMapping.post('/recipes', statusCode: 201),
+    description: 'Add a recipe. It stays for a week.',
+    tags: ['recipes'],
+  )
+  Future<RecipeDto> create(RpcContext _, @RpcInput() CreateRecipeDto input) =>
+      recipes.create(input);
+
+  // get and like are the same shape
+}
+```
+
+| Procedure | REST | What it does |
+| --- | --- | --- |
+| `recipe.list` | `GET /recipes?q=&tag=&sort=` | Search and filter, with every tag and its count |
+| `recipe.get` | `GET /recipes/:id` | One recipe, or `NOT_FOUND` |
+| `recipe.create` | `POST /recipes` | Add a recipe |
+| `recipe.like` | `POST /recipes/:id/like` | Like it; returns the new count |
+| `activity.live` | `GET /activity` (SSE) | The latest events, then each one as it happens |
+| `activity.stats` | `GET /stats` | Recipes, chefs, likes, and people watching |
+
+The two modules share state through a third one, `StoreModule`, which provides and exports `KitchenStore` and `ActivityHub`. `RecipeService` publishes an event to the hub when a recipe is added or liked; `ActivityController` streams them.
+
+## OpenAPI and API docs
+
+Nothing extra is written for the docs. The server passes OpenAPI options to `buildRpcApp`, and the document is generated from the same controller annotations and DTOs as the RPC routes and the typed client:
+
+```dart
+final app = const AppModule().buildRpcApp(
+  openApi: const OpenApiDocumentOptions(
+    title: 'Dart Kitchen API',
+    description: 'Recipes, likes and a live feed, from one dart_orpc '
+        'contract. The Flutter web app calls it with the generated '
+        'typed client.',
+  ),
+  webSocket: const RpcWebSocketServerOptions(),
+);
+```
+
+- [`/openapi.json`](https://dart-kitchen-n2ukzw.craftiq.studio/openapi.json) is the OpenAPI 3.0.3 document: every REST route with its parameters, request and response schemas, and the typed error responses (`400 BAD_REQUEST`, `404 NOT_FOUND`, `429 RESOURCE_EXHAUSTED`, ...). The stream procedure is documented as `text/event-stream`.
+- Luthor rules become schema constraints: `@HasMin(3) @HasMax(80)` on `title` is `minLength: 3, maxLength: 80`, and `@HasMin(1) @HasMax(600)` on `minutes` is `minimum: 1, maximum: 600`.
+- [`/docs`](https://dart-kitchen-n2ukzw.craftiq.studio/docs/) is [Scalar](https://scalar.com), where you can read each route and send test requests. Dart Kitchen serves it as a small static page that loads `/openapi.json`, so viewing the docs doesn't wake the server on Dart on Demand. A server can also serve the docs page itself with `docs: RpcHttpDocsOptions(...)` (see [OpenAPI and Scalar](/dart-orpc/handbook/openapi)).
+
+![Scalar API docs for Dart Kitchen: POST /recipes with the CreateRecipeDto body, its field constraints, a curl example, and the response codes](../../../assets/showcase/dart-kitchen-openapi.png)
+
+Because the docs, the REST routes and the Flutter client all come from one declaration, they can't drift apart: rename a field in a DTO and the docs, the routes and the client change together, and the Flutter app stops compiling until it's updated.
+
+## Calling it from Flutter
+
+The app makes one client for calls over HTTP. The page's origin is the API's, because the server serves the app:
+
+```dart
+import 'package:dart_kitchen_contract/dart_kitchen_contract.dart';
+
+final api = AppClient(
+  transports: RpcClientTransports.unary(
+    HttpRpcTransport(
+      baseUrl: Uri.base.origin,
+      interceptors: const [RpcRetryInterceptor()],
+    ),
+  ),
+);
+
+final list = await api.recipe.list(
+  ListRecipesDto(q: 'garlic', tag: 'dinner', sort: RecipeSort.popular.name),
+);
+```
+
+![A recipe page: the emoji cover, title, chef and time, a like button, tags, and ingredients that rescale with the servings](../../../assets/showcase/dart-kitchen-recipe.png)
+
+The live feed uses a second client on a WebSocket, made with `RpcClientTransports.duplex`:
+
+```dart
+final socket = await WebSocketRpcTransport.connect(
+  Uri.base.replace(scheme: 'wss', path: '/rpc/ws'),
+);
+final live = AppClient(transports: RpcClientTransports.duplex(socket));
+
+live.activity.live().listen((ActivityDto event) {
+  // ActivityKind.added: reload the list; ActivityKind.liked: update one card
+});
+```
+
+Browsers can't send headers on a WebSocket handshake, so `connect` takes none in a browser. Dart Kitchen's feed is public; an app that needs credentials on the socket sends them another way (see [Create a client](/dart-orpc/handbook/client)).
+
+:::tip[Closing the socket]
+When the page with the feed goes away, the app closes the socket itself rather than relying on cancelling the subscription: a cancelled stream subscription only ends when the next event arrives, and a quiet feed may not have one for a long time.
+:::
+
+## Validation errors in the form
+
+`CreateRecipeDto` declares its rules with Luthor. The server checks them before the controller runs:
+
+```dart
+@Luthor(unknownKeys: .strict)
+@freezed
+abstract class CreateRecipeDto with _$CreateRecipeDto {
+  const factory CreateRecipeDto({
+    @HasMin(3) @HasMax(80) required String title,
+    @HasMax(200) @Default('') String summary,
+    @HasMin(2) @HasMax(40) required String chef,
+    @HasMin(1) @HasMax(16) required String emoji,
+    @HasMin(1) @HasMax(600) required int minutes,
+    @HasMin(1) @HasMax(24) required int servings,
+    @Default(<String>[]) List<String> tags,
+    required List<IngredientDto> ingredients,
+    required List<String> steps,
+  }) = _CreateRecipeDto;
+  // ...
+}
+```
+
+The service adds the checks Luthor can't express on the DTO, such as list sizes and each tag's format, and reports them the same way, with a path to the item:
+
+```dart
+throw RpcException.badRequest(
+  'Some fields need a look.',
+  details: rpcValidationIssueDetails([
+    RpcValidationIssue(
+      path: ['tags', 1],
+      code: 'invalid',
+      message: 'Tags are one word: letters, digits, -.',
+    ),
+  ]),
+);
+```
+
+The form does no checking of its own. It turns the issues into a map keyed by path (`title`, `ingredients.2.name`, `steps.0`) and shows each message under its field:
+
+```dart
+Map<String, String> fieldErrors(Object error) => switch (error) {
+  RpcException(:final validationIssues) => {
+    for (final issue in validationIssues.reversed)
+      issue.path.join('.'): issue.message,
+  },
+  _ => const {},
+};
+```
+
+![The add-a-recipe form after sending a name, a chef and minutes that are too short: each field shows the server's message under it](../../../assets/showcase/dart-kitchen-form.png)
+
+## Typed errors
+
+Error handling matches on the error's code, not on strings or HTTP statuses:
+
+```dart
+if (error case RpcException(code: RpcErrorCode.notFound)) {
+  return NotFoundPage(message: error.message);
+}
+```
+
+## Deploying it
+
+Dart Kitchen runs on [Dart on Demand](https://github.com/ishafiul/dart_on_demand) as a single app. The Flutter build goes into the server's `public/` folder, which the node serves itself without waking the server; pages like `/r/shakshuka` get `index.html` so the Flutter router can show them. The server starts on the first API call and stops when it's idle. Recipes people add and every recipe's likes live in the node's key-value store.
+
+`tool/deploy.sh` in the repository runs the three steps: regenerate the server code and the contract package, `flutter build web` into `server/public`, and `dod deploy server`.
+
+## Run it yourself
+
+```sh
+git clone https://github.com/ishafiul/dart_kitchen.git
+cd dart_kitchen/server
+dart run build_runner build      # the server code and the contract package
+dart run bin/server.dart         # the API on http://127.0.0.1:8080
+
+cd ../app
+flutter run -d chrome --dart-define=API_URL=http://127.0.0.1:8080
+```
+
+Run alone, the server keeps everything in memory and allows cross-origin calls from `flutter run`.
