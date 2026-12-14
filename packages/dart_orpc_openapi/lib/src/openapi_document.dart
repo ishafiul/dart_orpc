@@ -384,8 +384,7 @@ JsonObject _buildParameter(
     'required': parameter.source == ProcedureParameterSourceKind.path
         ? true
         : !_isNullableTypeCode(parameter.typeCode),
-    // An absent parameter is null; `required` already says whether it may be.
-    'schema': schemas.type(_nonNullableTypeCode(parameter.typeCode)),
+    'schema': schemas.parameter(parameter),
     'x-rpc-parameter': parameter.parameterName,
     'x-rpc-method': procedure.rpcMethod,
   };

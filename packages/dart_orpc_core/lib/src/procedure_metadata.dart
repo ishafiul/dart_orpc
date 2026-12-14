@@ -1,3 +1,4 @@
+import 'dto_schema_metadata.dart';
 import 'json_utils.dart';
 
 enum ProcedureParameterSourceKind { rpcInput, path, query, header, body }
@@ -19,12 +20,23 @@ final class ProcedureParameterMetadata {
     required this.wireName,
     required this.source,
     required this.typeCode,
+    this.valueType,
+    this.format,
   });
 
   final String parameterName;
   final String wireName;
   final ProcedureParameterSourceKind source;
   final String typeCode;
+
+  /// The JSON type a path, query or header value stands for, described like
+  /// a DTO field: an enum's values, or a list for a repeated query
+  /// parameter. `null` when [typeCode] alone describes it.
+  final DtoFieldType? valueType;
+
+  /// The string format of the value, or of each element of a list, such as
+  /// [DtoStringFormat.dateTime] for a `DateTime`.
+  final DtoStringFormat? format;
 }
 
 final class RestProcedureMetadata {
