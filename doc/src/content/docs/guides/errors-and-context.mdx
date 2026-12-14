@@ -58,7 +58,7 @@ throw RpcException.notFound('Todo not found.');
 throw RpcException.conflict('Version changed; reload and retry.');
 ```
 
-Factories also include `unauthorized`, `forbidden`, `cancelled`, `resourceExhausted`, `internalError`, `requestTimeout`, `payloadTooLarge`, `unavailable`, and `deadlineExceeded`. The general constructor accepts an enum:
+Factories also include `unauthorized`, `forbidden`, `cancelled`, `resourceExhausted`, `internalError`, `requestTimeout`, `payloadTooLarge`, `unavailable`, and `deadlineExceeded`. The general constructor takes any `RpcErrorCode`:
 
 ```dart
 throw const RpcException(
@@ -67,7 +67,7 @@ throw const RpcException(
 );
 ```
 
-`statusCode` comes from the code. `toResponse()` creates the public error envelope. Arbitrary string codes and custom `statusCode` arguments are not supported; attach structured context with [`details`](#error-details) instead.
+`statusCode` comes from the code. `toResponse()` creates the public error envelope. These are the built-in codes, also listed by `RpcErrorCode.builtIn`; for your own, see [Application error codes](#application-error-codes).
 
 | Wire code | HTTP status |
 | --- | --- |
@@ -86,7 +86,90 @@ throw const RpcException(
 | `UNAVAILABLE` | 503 |
 | `DEADLINE_EXCEEDED` | 504 |
 
-Client code can compare `error.code == RpcErrorCode.notFound` and inspect `error.message`. Unexpected transport/protocol failures use `RpcClientException`. Log original server exceptions through [`serverOptions.onError`](#observing-errors-with-onerror); keep exception text, credentials, and internals out of public errors.
+Client code can compare `error.code == RpcErrorCode.notFound` and inspect `error.message`. Codes are equal when their wire names are. Unexpected transport/protocol failures use `RpcClientException`. Log original server exceptions through [`serverOptions.onError`](#observing-errors-with-onerror); keep exception text, credentials, and internals out of public errors.
+
+## Application error codes
+
+When none of the built-in codes says what went wrong, declare your own as a constant, with a wire name in upper snake case and a 4xx or 5xx status:
+
+```dart
+const cartLocked = RpcErrorCode('CART_LOCKED', 423);
+
+throw const RpcException(
+  code: cartLocked,
+  message: 'The cart is being checked out elsewhere.',
+);
+```
+
+Every transport sends it like a built-in code, and the HTTP adapter answers with its status. A client decodes any upper snake case code it doesn't know as an application code: `HttpRpcTransport` and `InMemoryRpcTransport` give it the HTTP status, and `WebSocketRpcTransport`, which has none, gives it 500. So `error.code == cartLocked` holds on every client. A code that isn't upper snake case is a protocol error, an `RpcClientException` of kind `invalidResponse`.
+
+List the codes a procedure can fail with in `RpcMethod.errors`, so OpenAPI documents them:
+
+```dart
+@RpcMethod(
+  path: RestMapping.post('/orders'),
+  errors: [RpcErrorCode.notFound, cartLocked, OutOfStock],
+)
+```
+
+The generator fails the build for a name that isn't upper snake case, a status outside 400 to 599, a built-in name with another status, or a code that one procedure of the app declares differently from another.
+
+### Typed error details
+
+When an error carries data a client acts on, make the details a DTO and annotate it with `@RpcError`:
+
+```dart
+@RpcError('OUT_OF_STOCK', status: 409, message: 'The item is out of stock.')
+@JsonSerializable()
+final class OutOfStock with _$OutOfStockRpcError {
+  const OutOfStock({required this.sku, required this.available});
+
+  factory OutOfStock.fromJson(Map<String, Object?> json) =>
+      _$OutOfStockFromJson(json);
+
+  final String sku;
+  final int available;
+
+  @override
+  Map<String, Object?> toJson() => _$OutOfStockToJson(this);
+}
+```
+
+The generated `_$OutOfStockRpcError` mixin implements `RpcErrorDetails` with the code and default message. A freezed class mixes it in next to its own mixin and needs a private constructor, so the generated class inherits it:
+
+```dart
+@RpcError('OUT_OF_STOCK', status: 409, message: 'The item is out of stock.')
+@freezed
+abstract class OutOfStock with _$OutOfStock, _$OutOfStockRpcError {
+  const factory OutOfStock({required String sku, required int available}) =
+      _OutOfStock;
+
+  const OutOfStock._();
+
+  factory OutOfStock.fromJson(Map<String, dynamic> json) =>
+      _$OutOfStockFromJson(json);
+}
+```
+
+Throw it with `RpcException.withDetails`, which takes the code, the message (yours, or else the default) and the details from it:
+
+```dart
+throw RpcException.withDetails(OutOfStock(sku: sku, available: 0));
+```
+
+On the client, the generated getter decodes the details. It returns `null` for any other code, or when the details don't decode:
+
+```dart
+try {
+  await client.order.place(input);
+} on RpcException catch (error) {
+  if (error.outOfStock case final outOfStock?) {
+    showOutOfStock(outOfStock.sku, outOfStock.available);
+  }
+}
+```
+
+The getter comes from an extension in the DTO's library, so a client that imports the DTO, from the server package or its [contract package](/dart-orpc/handbook/monorepo), has it. List the class in `RpcMethod.errors` to document it: OpenAPI then describes the error's envelope with its code and a reference to the details schema.
 
 ## Mapping domain exceptions
 
@@ -165,7 +248,7 @@ try {
 }
 ```
 
-`HttpRpcTransport` sets `details` on the `RpcException` it throws for unary calls. `WebSocketRpcTransport` sets them for unary calls and for errors emitted by streams. In both, a missing value, or one that is not a JSON object, gives `null`; the code and message are kept. Details are an untyped `JsonObject`.
+`HttpRpcTransport` sets `details` on the `RpcException` it throws for unary calls. `WebSocketRpcTransport` sets them for unary calls and for errors emitted by streams. In both, a missing value, or one that is not a JSON object, gives `null`; the code and message are kept. Details are an untyped `JsonObject`; for typed details, see [Typed error details](#typed-error-details).
 
 ## Validation issues
 

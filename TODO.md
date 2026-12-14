@@ -10,16 +10,6 @@ Do not add release, package publication, or pub.dev tasks to this tracker.
 Framework gaps found while designing ShopChat, an AI shopping assistant built
 on dart_orpc. Ordered by dependency: each item builds on the ones above it.
 
-- [ ] **ERR-003 · P1 · Feature:** Allow application-defined error codes beyond
-  the built-in ones, each with a wire name and HTTP status, through the same
-  `RpcException` and envelope on every transport.
-- [ ] **ERR-005 · P2 · Feature:** Typed error-detail classes that procedures
-  declare and the generated client decodes from `error.details`, keyed by
-  error code and designed together with ERR-003. OpenAPI documents only the
-  errors each procedure declares or the framework can raise for it (closes
-  OAPI-002). Deferred from ERR-001
-  ([#18](https://github.com/ishafiul/dart_orpc/issues/18)), which ships
-  untyped `JsonObject` details on the same wire field.
 - [ ] **AUTH-001 · P1 · Feature:** JWT (HMAC, RSA and ECDSA signatures;
   `exp`, `nbf`, `iss` and `aud` checks; key rotation by `kid`) and API-key
   authentication guards that bind a typed principal, so apps stop
@@ -73,6 +63,20 @@ No blocked items.
 
 ## Done
 
+- [x] **ERR-003 · P1 · Feature:** `RpcErrorCode` is a class: apps declare
+  codes such as `const RpcErrorCode('CART_LOCKED', 423)`, sent through the
+  same `RpcException` and envelope on every transport. Clients decode an
+  unknown upper snake case code as an application code with the HTTP status
+  instead of rejecting it. `RpcErrorCode.values` became `builtIn`.
+- [x] **ERR-005 · P2 · Feature:** `@RpcError` DTOs are typed error details:
+  the generated mixin implements `RpcErrorDetails` for
+  `RpcException.withDetails`, and a generated `RpcException` getter decodes
+  them on clients. `RpcMethod.errors` declares a procedure's codes and
+  details, checked for conflicts at build time and recorded as
+  `ProcedureErrorMetadata`. OpenAPI documents only those errors and the ones
+  the framework can raise for each procedure, with typed details envelopes
+  (closes OAPI-002). Deferred from ERR-001
+  ([#18](https://github.com/ishafiul/dart_orpc/issues/18)).
 - [x] **GEN-003 · P2 · Feature:** REST path, query and header values, both
   `@PathParam`/`@QueryParam` parameters and DTO field bindings, may be enums
   (by their JSON value), `DateTime` (ISO 8601) and, for query parameters,

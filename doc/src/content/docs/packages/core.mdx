@@ -9,7 +9,7 @@ Most app code imports the facade. This lower-level package supplies shared runti
 | --- | --- |
 | JSON | `JsonObject`, `expectJsonObject`, normalization and typed-field helpers |
 | Envelopes | `RpcRequest`, `RpcSuccessResponse`, `RpcErrorBody`, `RpcErrorResponse` |
-| Errors | `RpcErrorCode`, `RpcException`, `encodeRpcError`, `RpcErrorEncoding`, `RpcErrorDetailsEncodingException` |
+| Errors | `RpcErrorCode`, `RpcErrorDetails`, `RpcException`, `encodeRpcError`, `RpcErrorEncoding`, `RpcErrorDetailsEncodingException` |
 | Validation issues | `RpcValidationIssue`, `rpcValidationIssueDetails`, `parseRpcValidationIssues`, `rpcValidationIssuesKey` |
 | Context | `RpcContext`, `RpcContextKey`, `RpcContextBindings`, bindings builder, `rpcRequestIdKey`, `adoptRpcHeaders`, `lookupRpcHeader` |
 | Cancellation | `RpcCancellationSignal`, `RpcCancellationSource`, listener/registration interfaces |
@@ -33,7 +33,7 @@ Most app code imports the facade. This lower-level package supplies shared runti
 
 `RpcProcedureRegistry.dispatchUnary` invokes unary procedures; `dispatchStream` subscribes to server streams. `.dispatch` is the unary compatibility method. Duplicate methods are rejected. Procedure runtimes decode input, run guards, observe cancellation, invoke handlers, then encode outputs. Values guards bind with `RpcGuardContext.bind` reach later guards and the handler; `runRpcGuards` returns the context with them.
 
-Metadata records namespace/name, input/output types, unary/stream kind, REST mapping, parameters, guards, security, and custom annotation values. Use generated metadata for inspection rather than separately parsing controllers at runtime.
+Metadata records namespace/name, input/output types, unary/stream kind, REST mapping, parameters, guards, security, declared errors (`ProcedureErrorMetadata`), and custom annotation values. Use generated metadata for inspection rather than separately parsing controllers at runtime.
 
 `Delay` gives intentional waits (backoff, rate limits, polling) one injectable owner: `SystemDelay` is backed by a `Timer` and stops when the call is cancelled, and `RecordingDelay` lets tests run instantly. `RetryPolicy.run` retries with exponential backoff and jitter, and requires a `retryIf` predicate. See [Retries and Delays](/dart-orpc/guides/retries-and-delays).
 

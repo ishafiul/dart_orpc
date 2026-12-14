@@ -88,7 +88,7 @@ SSE requires `Stream<T>` and explicit `RestMapping.sse`. Each item is an ordinar
 
 ## Error model
 
-`RpcException` uses the closed `RpcErrorCode` enum. The public envelope contains `code` and `message`; there is no built-in `details` payload or arbitrary string-code constructor. See [Errors and Context](/dart-orpc/guides/errors-and-context) for the full status table.
+`RpcException` carries an `RpcErrorCode`: a built-in code or an application code with its own wire name and status. The public envelope contains `code`, `message` and optional `details`, which `@RpcError` DTOs type. See [Errors and Context](/dart-orpc/guides/errors-and-context) for the full status table.
 
 ## Package boundaries
 

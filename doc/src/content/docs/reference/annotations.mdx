@@ -18,7 +18,9 @@ Providers are singleton instances per generated application container. Use [Modu
 
 ## Procedure metadata
 
-`RpcMethod({String? name, RestMapping? path, String? description, List<String> tags = const []})` marks an exposed controller method. `name` defaults to its Dart method name. `path` is the REST mapping argument; `rest:` is not the implemented constructor name.
+`RpcMethod({String? name, RestMapping? path, String? description, List<String> tags = const [], List<Object> errors = const []})` marks an exposed controller method. `name` defaults to its Dart method name. `path` is the REST mapping argument; `rest:` is not the implemented constructor name. `errors` lists the errors the procedure can answer with beyond those the framework raises: `RpcErrorCode` constants and `@RpcError` classes. OpenAPI documents them.
+
+`RpcError(String code, {required int status, required String message})` makes a DTO the typed details of an application error code, through the generated `_$<Name>RpcError` mixin and an `RpcException` getter that decodes it. See [Application error codes](/dart-orpc/guides/errors-and-context#application-error-codes).
 
 `RestMapping.get/post/put/patch/delete/sse(String path, {int? statusCode, Map<String, String> headers = const {}})` supplies verb/path and response metadata. `sse` uses GET and must correspond to a server stream. Leading slash is normalized by `.path`. `rawPath`, `method`, `isSse`, `statusCode`, and `headers` are readable fields.
 
