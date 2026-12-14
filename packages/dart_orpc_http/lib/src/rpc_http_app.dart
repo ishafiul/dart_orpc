@@ -186,6 +186,11 @@ final class RpcHttpApp {
     _metrics = metrics == null ? null : RpcHttpMetricsCollector();
     final cors = serverOptions.cors;
     _cors = cors == null ? null : CompiledCorsPolicy(cors);
+    invoker = createHttpRpcInvoker(
+      procedures,
+      mapError: serverOptions.mapError,
+    );
+    _callBindings = bindings.withValue(rpcInvokerKey, invoker);
     final dispatch = createRpcHttpDispatch(
       procedures: procedures,
       restRoutes: this.restRoutes,
@@ -199,7 +204,7 @@ final class RpcHttpApp {
       metrics: metrics,
       metricsCollector: _metrics,
       isReady: () => _requests.isAccepting,
-      bindings: bindings,
+      bindings: _callBindings,
       contextFactory: contextFactory,
       sseHeartbeatInterval: sseHeartbeatInterval,
       sseFlushEachChunk: sseFlushEachChunk,
@@ -240,6 +245,13 @@ final class RpcHttpApp {
   final List<RpcHttpUpgradeHandler> upgradeHandlers;
   final List<RpcHttpMiddleware> middleware;
   late final RpcHttpHandler handler;
+
+  /// Calls this app's procedures in-process. Every call's context binds it
+  /// under [rpcInvokerKey], so handlers reach it with `context.invoke`.
+  late final RpcInvoker invoker;
+
+  /// [bindings] plus [invoker]: what every call's context starts from.
+  late final RpcContextBindings _callBindings;
   late final RpcHttpDispatch _dispatch;
   late final RpcHttpRateLimiter? _rateLimiter;
   late final RpcHttpMetricsCollector? _metrics;
@@ -262,6 +274,50 @@ final class RpcHttpApp {
   Future<void>? _listenAttempt;
   RpcHttpServer? _server;
   var _listenPending = false;
+
+  /// Calls the unary procedure [method] in-process, as a remote call with
+  /// [headers] would run it, without a socket or HTTP middleware.
+  ///
+  /// The context starts from the app's bindings, with [bindings] on top, so
+  /// a caller can be bound directly instead of authenticated from headers.
+  /// Guards, validation and [RpcHttpServerOptions.mapError] apply; failures
+  /// are [RpcException]s. Inside a handler, prefer `context.invoke`, which
+  /// calls as that handler's caller.
+  Future<Object?> invoke(
+    String method, {
+    Object? input,
+    Map<String, String> headers = const {},
+    RpcContextBindings bindings = const RpcContextBindings.empty(),
+    RpcCancellationSignal cancellation = RpcCancellationSignal.none,
+  }) => invoker.invoke(
+    _invocationContext(headers, bindings, cancellation),
+    method,
+    input,
+  );
+
+  /// Subscribes to the server-stream procedure [method] in-process, like
+  /// [invoke].
+  Stream<Object?> invokeStream(
+    String method, {
+    Object? input,
+    Map<String, String> headers = const {},
+    RpcContextBindings bindings = const RpcContextBindings.empty(),
+    RpcCancellationSignal cancellation = RpcCancellationSignal.none,
+  }) => invoker.invokeStream(
+    _invocationContext(headers, bindings, cancellation),
+    method,
+    input,
+  );
+
+  RpcContext _invocationContext(
+    Map<String, String> headers,
+    RpcContextBindings bindings,
+    RpcCancellationSignal cancellation,
+  ) => RpcContext(
+    headers: headers,
+    bindings: _callBindings.merge(bindings),
+    cancellation: cancellation,
+  );
 
   /// Gracefully stops this app and disposes its generated provider container.
   ///
@@ -980,7 +1036,7 @@ final class RpcHttpApp {
   }
 
   Future<RpcContext> _createContext(RpcHttpRequest request) async {
-    var effectiveBindings = bindings;
+    var effectiveBindings = _callBindings;
     // Upgraded connections, such as WebSocket, map errors with the same hook.
     if (serverOptions.mapError case final mapError?)
       effectiveBindings = effectiveBindings.withValue(

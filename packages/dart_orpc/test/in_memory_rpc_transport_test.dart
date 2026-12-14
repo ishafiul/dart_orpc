@@ -71,6 +71,14 @@ void main() {
           handler: (_, _) => ticks.stream,
         ),
         RpcStreamProcedure<Null, Object?>(
+          method: 'clock.doubled',
+          metadata: _metadata('clock.doubled'),
+          decodeInput: (_) => null,
+          encodeOutput: (output) => output,
+          handler: (context, _) =>
+              Stream.fromFuture(context.invoke('math.double', {'value': 4})),
+        ),
+        RpcStreamProcedure<Null, Object?>(
           method: 'clock.missing',
           metadata: _metadata('clock.missing'),
           decodeInput: (_) => null,
@@ -189,6 +197,22 @@ void main() {
       );
       expect(reported, [isA<_Missing>()]);
     });
+
+    test(
+      'When the procedure invokes another Then it runs in-process',
+      () async {
+        final transport = InMemoryRpcTransport(app());
+
+        expect(
+          await transport
+              .subscribe(const RpcRequest(method: 'clock.doubled'))
+              .toList(),
+          [
+            {'value': 8},
+          ],
+        );
+      },
+    );
 
     test('When the method is unknown Then the subscriber gets NOT_FOUND', () {
       final transport = InMemoryRpcTransport(app());

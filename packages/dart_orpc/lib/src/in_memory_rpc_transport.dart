@@ -123,13 +123,13 @@ final class InMemoryRpcTransport
     return controller.stream;
   }
 
-  /// The context a WebSocket call gets: the app's bindings, its error
-  /// mapper and its context factory.
+  /// The context a WebSocket call gets: the app's bindings and invoker, its
+  /// error mapper and its context factory.
   Future<RpcContext> _streamContext(
     RpcHttpRequest request,
     RpcCancellationSource cancellation,
   ) async {
-    var bindings = app.bindings;
+    var bindings = app.bindings.withValue(rpcInvokerKey, app.invoker);
     if (app.serverOptions.mapError case final mapError?) {
       bindings = bindings.withValue(rpcErrorMapperKey, mapError);
     }
