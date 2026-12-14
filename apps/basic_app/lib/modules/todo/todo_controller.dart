@@ -54,6 +54,7 @@ final class TodoController {
     path: RestMapping.get('/todos/:id'),
     description: 'Get a single todo by id.',
     tags: ['todo'],
+    errors: [RpcErrorCode.notFound],
   )
   Future<TodoResponseDto> getById(RpcContext _, @RpcInput() GetTodoDto input) {
     return todoService.getById(input.id);
@@ -65,6 +66,7 @@ final class TodoController {
     path: RestMapping.sse('/todos/:id/events'),
     description: 'Stream the current state of a single todo.',
     tags: ['todo'],
+    errors: [RpcErrorCode.notFound],
   )
   Stream<TodoResponseDto> watchById(
     RpcContext _,
@@ -93,6 +95,7 @@ final class TodoController {
     path: RestMapping.patch('/todos/:id'),
     description: 'Update a todo.',
     tags: ['todo'],
+    errors: [RpcErrorCode.notFound],
   )
   Future<TodoResponseDto> update(
     RpcContext _,
@@ -111,6 +114,7 @@ final class TodoController {
     path: RestMapping.delete('/todos/:id'),
     description: 'Delete a todo.',
     tags: ['todo'],
+    errors: [RpcErrorCode.notFound],
   )
   Future<DeleteTodoResponseDto> delete(
     RpcContext _,

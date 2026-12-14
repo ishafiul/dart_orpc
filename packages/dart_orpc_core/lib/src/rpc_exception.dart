@@ -1,5 +1,6 @@
 import 'json_utils.dart';
 import 'rpc_error_code.dart';
+import 'rpc_error_details.dart';
 import 'rpc_output_validation.dart';
 import 'rpc_response.dart';
 import 'rpc_validation_issue.dart';
@@ -11,6 +12,23 @@ final class RpcException implements Exception {
     this.details,
     this.diagnostic,
   });
+
+  /// An application error with typed [details]: its code, its JSON as
+  /// `error.details`, and [message] or else its default message.
+  ///
+  /// [diagnostic] is server-only, as in the unnamed constructor.
+  factory RpcException.withDetails(
+    RpcErrorDetails details, {
+    String? message,
+    Object? diagnostic,
+  }) {
+    return RpcException(
+      code: details.code,
+      message: message ?? details.defaultMessage,
+      details: details.toJson(),
+      diagnostic: diagnostic,
+    );
+  }
 
   factory RpcException.badRequest(String message, {JsonObject? details}) {
     return RpcException(

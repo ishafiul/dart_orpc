@@ -218,8 +218,10 @@ final class InMemoryRpcTransport
 
   /// [error] as the client decodes it from the wire: code, message and
   /// details, without server-only fields such as `diagnostic`.
-  static RpcException _roundTripError(RpcException error) =>
-      _decodeError(_roundTrip(encodeRpcError(error).json));
+  static RpcException _roundTripError(RpcException error) => _decodeError(
+    _roundTrip(encodeRpcError(error).json),
+    statusCode: error.code.statusCode,
+  );
 
   static Object? _result(RpcHttpResponse response) {
     final body = response.body;
@@ -227,7 +229,7 @@ final class InMemoryRpcTransport
       body is List<int> ? utf8.decode(body) : '$body',
     );
     if (decoded is Map<String, Object?> && decoded.containsKey('error')) {
-      throw _decodeError(decoded);
+      throw _decodeError(decoded, statusCode: response.statusCode);
     }
     if (decoded is! Map<String, Object?> || !decoded.containsKey('data')) {
       throw RpcClientException(
@@ -239,12 +241,15 @@ final class InMemoryRpcTransport
     return decoded['data'];
   }
 
-  static RpcException _decodeError(Object? envelope) {
+  static RpcException _decodeError(
+    Object? envelope, {
+    required int statusCode,
+  }) {
     if (envelope case {
       'error': {'code': final String code, 'message': final String message},
     }) {
       final details = (envelope['error']! as Map<String, Object?>)['details'];
-      final parsed = RpcErrorCode.tryParseWireName(code);
+      final parsed = RpcErrorCode.tryFromWire(code, statusCode: statusCode);
       if (parsed != null) {
         return RpcException(
           code: parsed,

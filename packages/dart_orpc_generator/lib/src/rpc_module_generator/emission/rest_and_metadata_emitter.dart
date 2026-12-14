@@ -188,6 +188,13 @@ void _writeProcedureMetadata(
       "      securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],",
     );
   }
+  if (procedure.errors.isNotEmpty) {
+    buffer.writeln('      errors: [');
+    for (final error in procedure.errors) {
+      buffer.writeln('        ${_procedureErrorLiteral(error)},');
+    }
+    buffer.writeln('      ],');
+  }
   if (procedure.customMetadata.isNotEmpty) {
     buffer..writeln('      customMetadata: [');
     for (final metadata in procedure.customMetadata) {
@@ -294,4 +301,20 @@ String _metadataValueExpression(Object? value) {
   }
 
   throw StateError('Unsupported procedure custom metadata value: $value');
+}
+
+String _procedureErrorLiteral(_ResolvedProcedureError error) {
+  final code = switch (error.builtInName) {
+    final name? => 'RpcErrorCode.$name',
+    null =>
+      "RpcErrorCode('${error.wireName}', ${error.statusCode})",
+  };
+  return [
+    'ProcedureErrorMetadata($code',
+    if (error.detailsElement case final details?)
+      ", detailsTypeCode: '${details.displayName}'",
+    if (error.message case final message?)
+      ", message: '${_escapeDartString(message)}'",
+    ')',
+  ].join();
 }

@@ -8,6 +8,7 @@ export 'src/rpc_cancellation.dart';
 export 'src/rpc_context.dart';
 export 'src/rpc_disposable.dart';
 export 'src/rpc_error_code.dart';
+export 'src/rpc_error_details.dart';
 export 'src/rpc_error_encoding.dart';
 export 'src/rpc_error_mapper.dart';
 export 'src/rpc_exception.dart';

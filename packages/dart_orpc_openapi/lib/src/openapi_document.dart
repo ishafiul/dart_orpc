@@ -204,7 +204,13 @@ JsonObject _buildOperation(
               },
           },
       },
-      ..._errorResponses(successStatus),
+      ..._errorResponses(
+        procedure,
+        hasBody: procedure.parameters.any(
+          (parameter) =>
+              parameter.source == ProcedureParameterSourceKind.body,
+        ),
+      ),
     },
   };
 
@@ -285,7 +291,10 @@ JsonObject _buildRpcOperation(
           },
         },
       },
-      ..._errorResponses(200),
+      ..._errorResponses(
+        procedure,
+        hasBody: procedure.inputTypeCode != null,
+      ),
     },
   };
   _describeOperation(operation, procedure);
@@ -333,22 +342,100 @@ void _describeOperation(JsonObject operation, ProcedureMetadata procedure) {
   }
 }
 
-/// One response per error status, other than [successStatus], and a default.
-JsonObject _errorResponses(int successStatus) => {
-  for (final code in RpcErrorCode.values)
-    if (code.statusCode != successStatus)
-      '${code.statusCode}': {
-        'description': code.wireName,
+/// The error responses of [procedure], one per status: the errors it
+/// declares in `RpcMethod.errors` and those the framework raises for it.
+///
+/// Every procedure can fail with `INTERNAL_ERROR`; one with input or
+/// parameters with `BAD_REQUEST`; one with guards or security with
+/// `UNAUTHORIZED` and `FORBIDDEN`; and one with a request body
+/// ([hasBody]) with `PAYLOAD_TOO_LARGE` and `UNSUPPORTED_MEDIA_TYPE`. Errors
+/// any call can meet, such as `RESOURCE_EXHAUSTED` from rate limiting, are
+/// the `default` response.
+JsonObject _errorResponses(
+  ProcedureMetadata procedure, {
+  required bool hasBody,
+}) {
+  final hasGuards =
+      procedure.guardTypes.isNotEmpty ||
+      procedure.securityRequirements.isNotEmpty;
+  final errors = <String, ProcedureErrorMetadata>{
+    for (final code in [
+      if (procedure.inputTypeCode != null || procedure.parameters.isNotEmpty)
+        RpcErrorCode.badRequest,
+      if (hasGuards) ...[RpcErrorCode.unauthorized, RpcErrorCode.forbidden],
+      if (hasBody) ...[
+        RpcErrorCode.payloadTooLarge,
+        RpcErrorCode.unsupportedMediaType,
+      ],
+      RpcErrorCode.internalError,
+    ])
+      code.wireName: ProcedureErrorMetadata(code),
+  };
+  for (final error in procedure.errors) {
+    errors[error.code.wireName] = error;
+  }
+  final byStatus = <int, List<ProcedureErrorMetadata>>{};
+  for (final error in errors.values) {
+    byStatus.putIfAbsent(error.code.statusCode, () => []).add(error);
+  }
+  final statuses = byStatus.keys.toList()..sort();
+  return {
+    for (final status in statuses)
+      '$status': {
+        'description': [
+          for (final error in byStatus[status]!) error.code.wireName,
+        ].join(', '),
         'content': {
-          'application/json': {'schema': _schemaRef('RpcErrorResponse')},
+          'application/json': {'schema': _errorSchema(byStatus[status]!)},
         },
       },
-  'default': {
-    'description': 'Error response.',
-    'content': {
-      'application/json': {'schema': _schemaRef('RpcErrorResponse')},
+    'default': {
+      'description': 'Error response.',
+      'content': {
+        'application/json': {'schema': _schemaRef('RpcErrorResponse')},
+      },
     },
-  },
+  };
+}
+
+/// The envelope schema of [errors], which share a status: the shared
+/// `RpcErrorResponse`, or each typed error's envelope with its details.
+JsonObject _errorSchema(List<ProcedureErrorMetadata> errors) {
+  final typed = [
+    for (final error in errors)
+      if (error.detailsTypeCode != null) error,
+  ];
+  if (typed.isEmpty) return _schemaRef('RpcErrorResponse');
+  final schemas = [
+    if (typed.length < errors.length) _schemaRef('RpcErrorResponse'),
+    for (final error in typed) _typedErrorSchema(error),
+  ];
+  return schemas.length == 1 ? schemas.single : {'anyOf': schemas};
+}
+
+/// The envelope of [error], whose `details` are its `@RpcError` DTO.
+JsonObject _typedErrorSchema(ProcedureErrorMetadata error) => {
+  'allOf': [
+    _schemaRef('RpcErrorResponse'),
+    {
+      'type': 'object',
+      'properties': {
+        'error': {
+          'type': 'object',
+          'required': ['details'],
+          'properties': {
+            'code': {
+              'type': 'string',
+              'enum': [error.code.wireName],
+            },
+            if (error.message case final message?)
+              'message': {'type': 'string', 'example': message},
+            'details': _schemaRef(error.detailsTypeCode!),
+          },
+        },
+      },
+    },
+  ],
 };
 
 JsonObject _buildSecuritySchemes(ProcedureMetadataRegistry procedures) {

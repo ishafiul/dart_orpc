@@ -731,6 +731,7 @@ final ProcedureMetadataRegistry _$todoAnalysisModuleProcedureMetadata =
           'TodoPermissionGuard',
         ],
         securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+        errors: [ProcedureErrorMetadata(RpcErrorCode.notFound)],
         customMetadata: [
           ProcedureCustomMetadata(
             key: 'permissions',
@@ -768,6 +769,7 @@ final ProcedureMetadataRegistry _$todoAnalysisModuleProcedureMetadata =
           'TodoPermissionGuard',
         ],
         securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+        errors: [ProcedureErrorMetadata(RpcErrorCode.notFound)],
         customMetadata: [
           ProcedureCustomMetadata(
             key: 'permissions',
@@ -832,6 +834,7 @@ final ProcedureMetadataRegistry _$todoAnalysisModuleProcedureMetadata =
           'TodoPermissionGuard',
         ],
         securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+        errors: [ProcedureErrorMetadata(RpcErrorCode.notFound)],
         customMetadata: [
           ProcedureCustomMetadata(
             key: 'permissions',
@@ -870,6 +873,7 @@ final ProcedureMetadataRegistry _$todoAnalysisModuleProcedureMetadata =
           'TodoPermissionGuard',
         ],
         securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+        errors: [ProcedureErrorMetadata(RpcErrorCode.notFound)],
         customMetadata: [
           ProcedureCustomMetadata(
             key: 'permissions',

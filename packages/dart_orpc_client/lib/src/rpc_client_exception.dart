@@ -10,8 +10,8 @@ enum RpcClientErrorKind {
   /// The request could not be encoded as JSON.
   encoding,
 
-  /// The server's answer is not a valid RPC response: empty, not JSON, an
-  /// unknown error code, or an HTTP error without an RPC error body.
+  /// The server's answer is not a valid RPC response: empty, not JSON, a
+  /// malformed error code, or an HTTP error without an RPC error body.
   invalidResponse,
 
   /// The result did not decode into the expected type.
