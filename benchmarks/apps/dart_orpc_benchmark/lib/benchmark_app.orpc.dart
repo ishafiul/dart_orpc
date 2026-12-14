@@ -158,20 +158,23 @@ RestRouteRegistry _$createBenchmarkModuleRestRouteRegistryFromContainer(
       path: '/catalog',
       handler: (context, request, pathParameters) {
         final rawInput = <String, Object?>{};
-        rawInput['category'] = decodeRestScalarParameter<String>(
+        rawInput['category'] = decodeRestValue(
           rawValue: request.queryParameters['category'],
+          codec: RestValueCodec.string,
           source: 'query parameter',
           name: 'category',
           route: 'GET /catalog',
         );
-        rawInput['page'] = decodeRestScalarParameter<int>(
+        rawInput['page'] = decodeRestValue(
           rawValue: request.queryParameters['page'],
+          codec: RestValueCodec.integer,
           source: 'query parameter',
           name: 'page',
           route: 'GET /catalog',
         );
-        rawInput['limit'] = decodeRestScalarParameter<int>(
+        rawInput['limit'] = decodeRestValue(
           rawValue: request.queryParameters['limit'],
+          codec: RestValueCodec.integer,
           source: 'query parameter',
           name: 'limit',
           route: 'GET /catalog',

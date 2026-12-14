@@ -12,20 +12,26 @@ _ResolvedProcedureParameter _resolveProcedureParameter(
     return _ResolvedProcedureParameter.rpcInput(parameter, restRpcInput);
   }
   if (_pathParamChecker.hasAnnotationOfExact(parameter)) {
-    _ensureSupportedRestScalarParameter(
+    return _ResolvedProcedureParameter.path(
       parameter,
-      sourceLabel: '@PathParam',
-      methodName: methodName,
+      _restValueOfParameter(
+        parameter,
+        sourceLabel: '@PathParam',
+        methodName: methodName,
+        allowList: false,
+      ),
     );
-    return _ResolvedProcedureParameter.path(parameter);
   }
   if (_queryParamChecker.hasAnnotationOfExact(parameter)) {
-    _ensureSupportedRestScalarParameter(
+    return _ResolvedProcedureParameter.query(
       parameter,
-      sourceLabel: '@QueryParam',
-      methodName: methodName,
+      _restValueOfParameter(
+        parameter,
+        sourceLabel: '@QueryParam',
+        methodName: methodName,
+        allowList: true,
+      ),
     );
-    return _ResolvedProcedureParameter.query(parameter);
   }
   if (_bodyChecker.hasAnnotationOfExact(parameter)) {
     return _ResolvedProcedureParameter.body(parameter);
@@ -89,18 +95,26 @@ final class _ResolvedProcedureParameter {
     );
   }
 
-  factory _ResolvedProcedureParameter.path(FormalParameterElement parameter) {
+  factory _ResolvedProcedureParameter.path(
+    FormalParameterElement parameter,
+    _RestValue value,
+  ) {
     return _resolvedRestParameter(
       parameter,
+      value,
       source: _InvocationParameterSourceKind.path,
       wireName: _pathParamWireName(parameter),
       metadataSource: ProcedureParameterSourceKind.path,
     );
   }
 
-  factory _ResolvedProcedureParameter.query(FormalParameterElement parameter) {
+  factory _ResolvedProcedureParameter.query(
+    FormalParameterElement parameter,
+    _RestValue value,
+  ) {
     return _resolvedRestParameter(
       parameter,
+      value,
       source: _InvocationParameterSourceKind.query,
       wireName: _queryParamWireName(parameter),
       metadataSource: ProcedureParameterSourceKind.query,
@@ -138,7 +152,8 @@ final class _ResolvedProcedureParameter {
 }
 
 _ResolvedProcedureParameter _resolvedRestParameter(
-  FormalParameterElement parameter, {
+  FormalParameterElement parameter,
+  _RestValue value, {
   required _InvocationParameterSourceKind source,
   required String wireName,
   required ProcedureParameterSourceKind metadataSource,
@@ -153,6 +168,7 @@ _ResolvedProcedureParameter _resolvedRestParameter(
       typeName: parameter.type.element?.displayName,
       typeElement: parameter.type.element,
       usesLuthor: false,
+      restValue: value,
     ),
     metadataParameters: [
       _ResolvedParameter(
@@ -160,8 +176,30 @@ _ResolvedProcedureParameter _resolvedRestParameter(
         wireName: wireName,
         source: metadataSource,
         typeCode: parameter.type.getDisplayString(),
+        restValue: value,
       ),
     ],
     supportsRpcGeneration: false,
   );
+}
+
+/// What the `@PathParam` or `@QueryParam` [parameter] decodes into.
+_RestValue _restValueOfParameter(
+  FormalParameterElement parameter, {
+  required String sourceLabel,
+  required String methodName,
+  required bool allowList,
+}) {
+  Never fail(String problem) => throw InvalidGenerationSourceError(
+    'RPC method "$methodName" cannot decode $sourceLabel parameter '
+    '"${parameter.displayName}": it uses $problem.',
+    element: parameter,
+  );
+  return _restValueOf(parameter.type, allowList: allowList, fail: fail) ??
+      (throw InvalidGenerationSourceError(
+        'RPC method "$methodName" only supports '
+        '${_supportedRestValueTypes(allowList: allowList)} parameter types '
+        'for $sourceLabel.',
+        element: parameter,
+      ));
 }

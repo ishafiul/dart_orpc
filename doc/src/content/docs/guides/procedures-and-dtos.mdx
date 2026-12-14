@@ -68,7 +68,17 @@ For a REST-enabled `@RpcInput` DTO:
 | Remaining GET or DELETE fields | Query string |
 | Remaining POST, PUT, or PATCH fields | JSON object body |
 
-Path, query, and header bindings support scalar `String`, `int`, `double`, and `bool` fields (including nullable forms where supported). Nested objects and lists belong in JSON body fields. A GET/DELETE body binding fails generation. Unknown fields, duplicate bindings, missing path fields, and conflicting sources also fail generation.
+Path, query, and header bindings, and `@PathParam`/`@QueryParam` parameters, support these types, each also nullable (absent means `null`):
+
+| Type | Sent as | Example |
+| --- | --- | --- |
+| `String`, `int`, `double` | The text of the value | `?limit=20` |
+| `bool` | `true`, `false`, `1` or `0`, any letter case | `?archived=true` |
+| `DateTime` | ISO 8601 | `?since=2026-01-31T09:30:00Z` |
+| An enum | Its JSON value: the `@JsonValue`, or the name after `@JsonEnum(fieldRename:)` | `?status=on_hold` |
+| `List` of the above, query only | The parameter repeated, in order | `?id=3&id=1` |
+
+A non-nullable list must be sent at least once; make it nullable to allow leaving it out. A list element that fails to decode reports its index in the issue path, such as `["id", 1]`. Lists of nullable values, maps, nested objects, and enums with `@JsonEnum(valueField:)` fail generation. OpenAPI describes enums with their values, `DateTime` as a `date-time` string, and lists as arrays. A GET/DELETE body binding fails generation. Unknown fields, duplicate bindings, missing path fields, and conflicting sources also fail generation.
 
 Use annotations on DTO fields or Freezed constructor parameters for defaults:
 

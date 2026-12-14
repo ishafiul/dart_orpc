@@ -25,14 +25,14 @@ _ResolvedRestInputField _resolveRestInputFieldBinding(
   bool requiresScalar = true,
 }) {
   final field = fieldByName[binding.fieldName]!;
-  if (requiresScalar) {
-    _ensureSupportedRestInputField(
-      field,
-      sourceLabel: sourceLabel,
-      methodName: methodName,
-      element: element,
-    );
-  }
+  final value = requiresScalar
+      ? _restValueOfField(
+          field,
+          sourceLabel: sourceLabel,
+          methodName: methodName,
+          element: element,
+        )
+      : null;
   if (!allowCustomWireName && binding.wireName != binding.fieldName) {
     throw InvalidGenerationSourceError(
       'REST-enabled RPC method "$methodName" does not support custom $sourceLabel names for DTO field "${binding.fieldName}".',
@@ -44,20 +44,29 @@ _ResolvedRestInputField _resolveRestInputFieldBinding(
     jsonKey: field.jsonKey,
     typeCode: field.typeCode,
     wireName: binding.wireName,
+    value: value,
   );
 }
 
-void _ensureSupportedRestInputField(
+/// What [field] decodes into when bound to a [sourceLabel]; only query
+/// parameters may be lists.
+_RestValue _restValueOfField(
   _ResolvedDtoField field, {
   required String sourceLabel,
   required String methodName,
   required Element element,
 }) {
-  if (_isSupportedRestScalarType(field.typeCode)) {
-    return;
-  }
-  throw InvalidGenerationSourceError(
-    'REST-enabled RPC method "$methodName" only supports String, int, double, or bool input DTO fields for $sourceLabel binding. Unsupported field: "${field.name}".',
+  Never fail(String problem) => throw InvalidGenerationSourceError(
+    'REST-enabled RPC method "$methodName" cannot bind input DTO field '
+    '"${field.name}" to a $sourceLabel: it uses $problem.',
     element: element,
   );
+  final allowList = sourceLabel == 'query parameter';
+  return _restValueOf(field.type, allowList: allowList, fail: fail) ??
+      (throw InvalidGenerationSourceError(
+        'REST-enabled RPC method "$methodName" only supports '
+        '${_supportedRestValueTypes(allowList: allowList)} input DTO fields '
+        'for $sourceLabel binding. Unsupported field: "${field.name}".',
+        element: element,
+      ));
 }

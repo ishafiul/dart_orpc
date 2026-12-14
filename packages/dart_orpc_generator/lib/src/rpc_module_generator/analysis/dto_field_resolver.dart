@@ -23,6 +23,7 @@ List<_ResolvedDtoField> _resolveDtoFields(
         name: candidate.name,
         jsonKey: jsonKeys[candidate.name] ?? candidate.name,
         typeCode: candidate.type.getDisplayString(),
+        type: candidate.type,
       ),
     );
     final binding = _readResolvedDtoFieldBinding(

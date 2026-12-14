@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:dart_orpc_core/dart_orpc_core.dart';
 
+import 'rest_values.dart';
 import 'rpc_http_metrics.dart';
 import 'rpc_observer.dart';
 
@@ -2059,86 +2060,6 @@ String _normalizeRouteSignature(String path) {
 String? lookupRestHeader(Map<String, String> headers, String name) =>
     lookupRpcHeader(headers, name);
 
-/// Decodes one REST path, query or header value into [T].
-///
-/// Failures are `BAD_REQUEST` with one validation issue: `required` when the
-/// value is missing, `invalidType` when it can't be converted. The issue path
-/// is [inputKey], the DTO JSON key the value fills, or else [name], the
-/// external parameter name.
-T decodeRestScalarParameter<T>({
-  required String? rawValue,
-  required String source,
-  required String name,
-  required String route,
-  String? inputKey,
-}) {
-  final typeName = '$T';
-  final path = <Object>[inputKey ?? name];
-
-  if (rawValue == null) {
-    if (null is T) {
-      return null as T;
-    }
-
-    throw _restDecodingError(
-      'Missing required $source "$name" for "$route".',
-      path: path,
-      code: 'required',
-    );
-  }
-
-  if (typeName == 'String' || typeName == 'String?') {
-    return rawValue as T;
-  }
-
-  if (typeName == 'int' || typeName == 'int?') {
-    final parsed = int.tryParse(rawValue);
-    if (parsed == null) {
-      throw _restDecodingError(
-        '$source "$name" for "$route" must be a valid int.',
-        path: path,
-        code: 'invalidType',
-      );
-    }
-
-    return parsed as T;
-  }
-
-  if (typeName == 'double' || typeName == 'double?') {
-    final parsed = double.tryParse(rawValue);
-    if (parsed == null) {
-      throw _restDecodingError(
-        '$source "$name" for "$route" must be a valid double.',
-        path: path,
-        code: 'invalidType',
-      );
-    }
-
-    return parsed as T;
-  }
-
-  if (typeName == 'bool' || typeName == 'bool?') {
-    final normalized = rawValue.toLowerCase();
-    if (normalized == 'true' || normalized == '1') {
-      return true as T;
-    }
-
-    if (normalized == 'false' || normalized == '0') {
-      return false as T;
-    }
-
-    throw _restDecodingError(
-      '$source "$name" for "$route" must be a valid bool.',
-      path: path,
-      code: 'invalidType',
-    );
-  }
-
-  throw RpcException.internalError(
-    'Unsupported REST scalar type "$typeName" for "$route".',
-  );
-}
-
 /// Decodes a REST JSON body with [decode].
 ///
 /// Body failures are `BAD_REQUEST` with one issue at the root path:
@@ -2158,7 +2079,7 @@ T decodeRestBody<T>({
       return null as T;
     }
 
-    throw _restDecodingError(
+    throw restDecodingError(
       'Missing required JSON body for "$route".',
       path: const [],
       code: 'required',
@@ -2175,7 +2096,7 @@ T decodeRestBody<T>({
   } on RpcException {
     rethrow;
   } catch (_) {
-    throw _restDecodingError(
+    throw restDecodingError(
       'Failed to decode REST body parameter "$parameterName" for "$route".',
       path: const [],
       code: 'invalidBody',
@@ -2204,7 +2125,7 @@ T decodeRestJsonValue<T>({
       return null as T;
     }
 
-    throw _restDecodingError(
+    throw restDecodingError(
       'Missing required $source "$name" for "$route".',
       path: path,
       code: 'required',
@@ -2233,7 +2154,7 @@ T decodeRestJsonValue<T>({
     );
   }
 
-  throw _restDecodingError(
+  throw restDecodingError(
     '$source "$name" for "$route" has an invalid JSON type.',
     path: path,
     code: 'invalidType',
@@ -2292,7 +2213,7 @@ Object? _decodeRestBodyJson(String rawBody, {required String route}) {
   try {
     return jsonDecode(rawBody);
   } on FormatException {
-    throw _restDecodingError(
+    throw restDecodingError(
       'REST request body for "$route" must be valid JSON.',
       path: const [],
       code: 'invalidJson',
@@ -2302,19 +2223,6 @@ Object? _decodeRestBodyJson(String rawBody, {required String route}) {
 
 /// A REST decoding `BAD_REQUEST` carrying one validation issue whose message
 /// repeats [message].
-RpcException _restDecodingError(
-  String message, {
-  required List<Object> path,
-  required String code,
-}) {
-  return RpcException.badRequest(
-    message,
-    details: rpcValidationIssueDetails([
-      RpcValidationIssue(path: path, code: code, message: message),
-    ]),
-  );
-}
-
 RpcHttpResponse _rpcErrorResponse(RpcException error, RpcHttpRequest request) {
   return rpcHttpErrorResponse(error, onError: request.onError);
 }

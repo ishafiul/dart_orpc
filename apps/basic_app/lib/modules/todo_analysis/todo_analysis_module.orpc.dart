@@ -440,8 +440,9 @@ RestRouteRegistry _$createTodoAnalysisModuleRestRouteRegistryFromContainer(
       path: '/todos/:id',
       handler: (context, request, pathParameters) async {
         final rawInput = <String, Object?>{};
-        rawInput['id'] = decodeRestScalarParameter<int>(
+        rawInput['id'] = decodeRestValue(
           rawValue: pathParameters['id'],
+          codec: RestValueCodec.integer,
           source: 'path parameter',
           name: 'id',
           route: 'GET /todos/:id',
@@ -470,8 +471,9 @@ RestRouteRegistry _$createTodoAnalysisModuleRestRouteRegistryFromContainer(
       path: '/todos/:id/events',
       handler: (context, request, pathParameters) {
         final rawInput = <String, Object?>{};
-        rawInput['id'] = decodeRestScalarParameter<int>(
+        rawInput['id'] = decodeRestValue(
           rawValue: pathParameters['id'],
+          codec: RestValueCodec.integer,
           source: 'path parameter',
           name: 'id',
           route: 'GET /todos/:id/events',
@@ -536,8 +538,9 @@ RestRouteRegistry _$createTodoAnalysisModuleRestRouteRegistryFromContainer(
           route: 'PATCH /todos/:id',
           parameterName: 'input',
         );
-        rawInput['id'] = decodeRestScalarParameter<int>(
+        rawInput['id'] = decodeRestValue(
           rawValue: pathParameters['id'],
+          codec: RestValueCodec.integer,
           source: 'path parameter',
           name: 'id',
           route: 'PATCH /todos/:id',
@@ -567,8 +570,9 @@ RestRouteRegistry _$createTodoAnalysisModuleRestRouteRegistryFromContainer(
       path: '/todos/:id',
       handler: (context, request, pathParameters) async {
         final rawInput = <String, Object?>{};
-        rawInput['id'] = decodeRestScalarParameter<int>(
+        rawInput['id'] = decodeRestValue(
           rawValue: pathParameters['id'],
+          codec: RestValueCodec.integer,
           source: 'path parameter',
           name: 'id',
           route: 'DELETE /todos/:id',

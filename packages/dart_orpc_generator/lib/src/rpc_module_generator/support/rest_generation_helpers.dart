@@ -67,12 +67,10 @@ String? _restParameterDeclaration(
   return switch (parameter.source) {
     _InvocationParameterSourceKind.context => null,
     _InvocationParameterSourceKind.rpcInput => null,
-    _InvocationParameterSourceKind.path =>
-      'final ${parameter.parameterName} = decodeRestScalarParameter<${parameter.typeCode}>(rawValue: pathParameters[\'${parameter.wireName}\'], source: \'path parameter\', name: \'${parameter.wireName}\', route: \'$routeLabel\');',
-    _InvocationParameterSourceKind.query =>
-      'final ${parameter.parameterName} = decodeRestScalarParameter<${parameter.typeCode}>(rawValue: request.queryParameters[\'${parameter.wireName}\'], source: \'query parameter\', name: \'${parameter.wireName}\', route: \'$routeLabel\');',
+    _InvocationParameterSourceKind.path ||
+    _InvocationParameterSourceKind.query ||
     _InvocationParameterSourceKind.header =>
-      'final ${parameter.parameterName} = decodeRestScalarParameter<${parameter.typeCode}>(rawValue: lookupRestHeader(request.headers, \'${_escapeDartString(parameter.wireName!)}\'), source: \'header\', name: \'${_escapeDartString(parameter.wireName!)}\', route: \'$routeLabel\');',
+      'final ${parameter.parameterName} = ${_restValueDecode(parameter.restValue!, source: parameter.source, wireName: parameter.wireName!, route: routeLabel, asJson: false)};',
     _InvocationParameterSourceKind.body =>
       'final ${parameter.parameterName} = decodeRestBody<${parameter.typeCode}>(rawBody: request.body, route: \'$routeLabel\', parameterName: \'${parameter.parameterName}\', decode: ${_decodeRestBodyExpression(parameter, procedure)});',
   };
@@ -136,29 +134,64 @@ void _appendRestRpcInputAssignments(
   _ResolvedRestRpcInput restRpcInput,
   String routeLabel,
 ) {
-  for (final pathField in restRpcInput.pathFields) {
-    lines.add(
-      "rawInput['${pathField.name}'] = decodeRestScalarParameter<${pathField.typeCode}>(rawValue: pathParameters['${pathField.wireName}'], source: 'path parameter', name: '${pathField.wireName}',${_inputKeyArgument(pathField)} route: '$routeLabel');",
-    );
-  }
-  for (final queryField in restRpcInput.queryFields) {
-    lines.add(
-      "rawInput['${queryField.name}'] = decodeRestScalarParameter<${queryField.typeCode}>(rawValue: request.queryParameters['${queryField.wireName}'], source: 'query parameter', name: '${queryField.wireName}',${_inputKeyArgument(queryField)} route: '$routeLabel');",
-    );
-  }
-  for (final headerField in restRpcInput.headerFields) {
-    lines.add(
-      "rawInput['${headerField.name}'] = decodeRestScalarParameter<${headerField.typeCode}>(rawValue: lookupRestHeader(request.headers, '${_escapeDartString(headerField.wireName)}'), source: 'header', name: '${_escapeDartString(headerField.wireName)}',${_inputKeyArgument(headerField)} route: '$routeLabel');",
-    );
+  for (final (source, fields) in [
+    (_InvocationParameterSourceKind.path, restRpcInput.pathFields),
+    (_InvocationParameterSourceKind.query, restRpcInput.queryFields),
+    (_InvocationParameterSourceKind.header, restRpcInput.headerFields),
+  ]) {
+    for (final field in fields) {
+      // The DTO decodes and validates the JSON form, so issues name its key.
+      final decode = _restValueDecode(
+        field.value!,
+        source: source,
+        wireName: field.wireName,
+        route: routeLabel,
+        asJson: true,
+        inputKey: field.jsonKey,
+      );
+      lines.add("rawInput['${field.name}'] = $decode;");
+    }
   }
 }
 
-/// The `inputKey:` argument naming the DTO JSON key a REST value fills, so
-/// its validation issue uses that key; empty when the wire name is the key.
-String _inputKeyArgument(_ResolvedRestInputField field) =>
-    field.jsonKey == field.wireName
-    ? ''
-    : " inputKey: '${_escapeDartString(field.jsonKey)}',";
+/// The call that decodes the REST value named [wireName] from [source].
+String _restValueDecode(
+  _RestValue value, {
+  required _InvocationParameterSourceKind source,
+  required String wireName,
+  required String route,
+  required bool asJson,
+  String? inputKey,
+}) {
+  final quotedName = "'${_escapeDartString(wireName)}'";
+  final (raw, sourceLabel) = switch (source) {
+    _InvocationParameterSourceKind.path => (
+      'pathParameters[$quotedName]',
+      'path parameter',
+    ),
+    _InvocationParameterSourceKind.query when value.isList => (
+      'request.queryParametersAll[$quotedName]',
+      'query parameter',
+    ),
+    _InvocationParameterSourceKind.query => (
+      'request.queryParameters[$quotedName]',
+      'query parameter',
+    ),
+    _InvocationParameterSourceKind.header => (
+      'lookupRestHeader(request.headers, $quotedName)',
+      'header',
+    ),
+    _ => throw StateError('$source values are not REST text values'),
+  };
+  return value.decodeExpression(
+    raw,
+    asJson: asJson,
+    source: sourceLabel,
+    name: wireName,
+    route: route,
+    inputKey: inputKey,
+  );
+}
 
 void _ensureUniqueWireNames(
   List<FormalParameterElement> parameters, {
@@ -178,18 +211,6 @@ void _ensureUniqueWireNames(
   }
 }
 
-void _ensureSupportedRestScalarParameter(
-  FormalParameterElement parameter, {
-  required String sourceLabel,
-  required String methodName,
-}) {
-  if (!_isSupportedRestScalarType(parameter.type.getDisplayString())) {
-    throw InvalidGenerationSourceError(
-      'RPC method "$methodName" only supports String, int, double, or bool parameter types for $sourceLabel.',
-      element: parameter,
-    );
-  }
-}
 
 void _validateRestPathBindings(
   RestRoutePattern route,

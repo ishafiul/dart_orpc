@@ -35,19 +35,22 @@ void main() {
           method: 'GET',
           path: '/users/:id',
           handler: (context, request, pathParameters) async {
-            final id = decodeRestScalarParameter<String>(
+            final id = decodeRestValue(
+              codec: RestValueCodec.string,
               rawValue: pathParameters['id'],
               source: 'path parameter',
               name: 'id',
               route: 'GET /users/:id',
             );
-            final include = decodeRestScalarParameter<String?>(
+            final include = decodeOptionalRestValue(
+              codec: RestValueCodec.string,
               rawValue: request.queryParameters['include'],
               source: 'query parameter',
               name: 'include',
               route: 'GET /users/:id',
             );
-            final tenantId = decodeRestScalarParameter<String?>(
+            final tenantId = decodeOptionalRestValue(
+              codec: RestValueCodec.string,
               rawValue: lookupRestHeader(request.headers, 'x-tenant-id'),
               source: 'header',
               name: 'x-tenant-id',

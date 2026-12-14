@@ -1,0 +1,225 @@
+import 'package:dart_orpc_core/dart_orpc_core.dart';
+
+/// Converts the text of one REST path, query or header value into a [T].
+///
+/// Generated REST routes pick one per parameter from its declared type: the
+/// scalar codecs below, [dateTime], or [RestValueCodec.oneOf] for an enum.
+abstract base class RestValueCodec<T extends Object> {
+  const RestValueCodec();
+
+  /// Decodes values `oneOf` accepts: each key is the text a client sends,
+  /// its value what the parameter receives.
+  const factory RestValueCodec.oneOf(Map<String, T> values) = _OneOfCodec<T>;
+
+  /// Any text, unchanged.
+  static const RestValueCodec<String> string = _ParsedCodec(
+    'a string',
+    _identity,
+  );
+
+  /// A decimal integer, such as `42`.
+  static const RestValueCodec<int> integer = _ParsedCodec(
+    'a valid int',
+    int.tryParse,
+  );
+
+  /// A decimal number, such as `4.5`.
+  static const RestValueCodec<double> number = _ParsedCodec(
+    'a valid double',
+    double.tryParse,
+  );
+
+  /// `true`, `false`, `1` or `0`, in any letter case.
+  static const RestValueCodec<bool> boolean = _ParsedCodec(
+    'a valid bool',
+    _parseBool,
+  );
+
+  /// An ISO 8601 date-time, such as `2026-01-31T09:30:00Z`.
+  static const RestValueCodec<DateTime> dateTime = _ParsedCodec(
+    'an ISO 8601 date-time',
+    DateTime.tryParse,
+  );
+
+  /// An ISO 8601 date-time, kept as its text: what a DTO's `DateTime` field
+  /// holds in JSON before the DTO decodes it.
+  static const RestValueCodec<String> dateTimeText = _ParsedCodec(
+    'an ISO 8601 date-time',
+    _validDateTimeText,
+  );
+
+  /// What a valid value looks like, for error messages: "must be [expected]".
+  String get expected;
+
+  /// [text] as a [T], or `null` when it is not a valid value.
+  T? parse(String text);
+}
+
+final class _ParsedCodec<T extends Object> extends RestValueCodec<T> {
+  const _ParsedCodec(this.expected, this._parse);
+
+  @override
+  final String expected;
+
+  final T? Function(String text) _parse;
+
+  @override
+  T? parse(String text) => _parse(text);
+}
+
+final class _OneOfCodec<T extends Object> extends RestValueCodec<T> {
+  const _OneOfCodec(this._values);
+
+  final Map<String, T> _values;
+
+  @override
+  String get expected => 'one of: ${_values.keys.join(', ')}';
+
+  @override
+  T? parse(String text) => _values[text];
+}
+
+String _identity(String text) => text;
+
+bool? _parseBool(String text) => switch (text.toLowerCase()) {
+  'true' || '1' => true,
+  'false' || '0' => false,
+  _ => null,
+};
+
+String? _validDateTimeText(String text) =>
+    DateTime.tryParse(text) == null ? null : text;
+
+/// Decodes the required REST value [rawValue] with [codec].
+///
+/// A missing value fails with a `required` issue and an invalid one with an
+/// `invalidType` issue, both `BAD_REQUEST`. The issue path is [inputKey], the
+/// DTO JSON key the value fills, or else [name], the parameter's wire name.
+/// [source] names where the value comes from, such as `query parameter`.
+T decodeRestValue<T extends Object>({
+  required String? rawValue,
+  required RestValueCodec<T> codec,
+  required String source,
+  required String name,
+  required String route,
+  String? inputKey,
+}) {
+  if (rawValue == null) {
+    throw restDecodingError(
+      'Missing required $source "$name" for "$route".',
+      path: [inputKey ?? name],
+      code: 'required',
+    );
+  }
+  return _parse(
+    rawValue,
+    codec,
+    source: source,
+    name: name,
+    route: route,
+    path: [inputKey ?? name],
+  );
+}
+
+/// Like [decodeRestValue], but a missing value is `null`.
+T? decodeOptionalRestValue<T extends Object>({
+  required String? rawValue,
+  required RestValueCodec<T> codec,
+  required String source,
+  required String name,
+  required String route,
+  String? inputKey,
+}) => rawValue == null
+    ? null
+    : decodeRestValue(
+        rawValue: rawValue,
+        codec: codec,
+        source: source,
+        name: name,
+        route: route,
+        inputKey: inputKey,
+      );
+
+/// Decodes a repeated REST query parameter, such as `?tag=a&tag=b`, with
+/// [codec]. [rawValues] is every value sent under the name, in order.
+///
+/// A parameter that is not sent fails with a `required` issue; an invalid
+/// element fails with an `invalidType` issue whose path ends with the
+/// element's index. See [decodeRestValue].
+List<T> decodeRestValues<T extends Object>({
+  required List<String>? rawValues,
+  required RestValueCodec<T> codec,
+  required String source,
+  required String name,
+  required String route,
+  String? inputKey,
+}) {
+  final key = inputKey ?? name;
+  if (rawValues == null) {
+    throw restDecodingError(
+      'Missing required $source "$name" for "$route".',
+      path: [key],
+      code: 'required',
+    );
+  }
+  return List.unmodifiable([
+    for (final (index, rawValue) in rawValues.indexed)
+      _parse(
+        rawValue,
+        codec,
+        source: source,
+        name: name,
+        route: route,
+        path: [key, index],
+      ),
+  ]);
+}
+
+/// Like [decodeRestValues], but a parameter that is not sent is `null`.
+List<T>? decodeOptionalRestValues<T extends Object>({
+  required List<String>? rawValues,
+  required RestValueCodec<T> codec,
+  required String source,
+  required String name,
+  required String route,
+  String? inputKey,
+}) => rawValues == null
+    ? null
+    : decodeRestValues(
+        rawValues: rawValues,
+        codec: codec,
+        source: source,
+        name: name,
+        route: route,
+        inputKey: inputKey,
+      );
+
+T _parse<T extends Object>(
+  String rawValue,
+  RestValueCodec<T> codec, {
+  required String source,
+  required String name,
+  required String route,
+  required List<Object> path,
+}) {
+  if (codec.parse(rawValue) case final value?) return value;
+  throw restDecodingError(
+    '$source "$name" for "$route" must be ${codec.expected}.',
+    path: path,
+    code: 'invalidType',
+  );
+}
+
+/// A `BAD_REQUEST` carrying one validation issue at [path]. Not exported.
+RpcException restDecodingError(
+  String message, {
+  required List<Object> path,
+  required String code,
+}) {
+  return RpcException.badRequest(
+    message,
+    details: rpcValidationIssueDetails([
+      RpcValidationIssue(path: path, code: code, message: message),
+    ]),
+  );
+}

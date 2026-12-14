@@ -5,55 +5,6 @@ import 'package:test/test.dart';
 void main() {
   _issueTests();
 
-  group('Given REST scalar bindings', () {
-    test('When supported values are decoded then their Dart types match', () {
-      expect(_decodeScalar<String>('text'), 'text');
-      expect(_decodeScalar<int>('42'), 42);
-      expect(_decodeScalar<double>('4.5'), 4.5);
-      expect(_decodeScalar<bool>('true'), isTrue);
-      expect(_decodeScalar<bool>('1'), isTrue);
-      expect(_decodeScalar<bool>('false'), isFalse);
-      expect(_decodeScalar<bool>('0'), isFalse);
-      expect(_decodeScalar<String?>(null), isNull);
-    });
-
-    test('When values are invalid then bad request identifies the binding', () {
-      for (final decode in <Object? Function()>[
-        () => _decodeScalar<int>('not-int'),
-        () => _decodeScalar<double>('not-double'),
-        () => _decodeScalar<bool>('not-bool'),
-        () => _decodeScalar<String>(null),
-      ]) {
-        expect(
-          decode,
-          throwsA(
-            isA<RpcException>().having(
-              (error) => error.code,
-              'code',
-              RpcErrorCode.badRequest,
-            ),
-          ),
-        );
-      }
-    });
-
-    test(
-      'When a scalar type is unsupported then it is an internal contract error',
-      () {
-        expect(
-          () => _decodeScalar<DateTime>('2026-01-01'),
-          throwsA(
-            isA<RpcException>().having(
-              (error) => error.code,
-              'code',
-              RpcErrorCode.internalError,
-            ),
-          ),
-        );
-      },
-    );
-  });
-
   group('Given REST JSON body bindings', () {
     test(
       'When required and optional bodies decode then values are preserved',
@@ -185,17 +136,23 @@ void _issueTests() {
   group('Given REST decoding failures', () {
     test('When a standalone parameter fails then its name is the path', () {
       expect(
-        _issueOf(() => _decodeScalar<int>('nope')),
+        _issueOf(() => _decodeQuery('nope', RestValueCodec.integer)),
         _issue(
           ['value'],
           'invalidType',
           'query parameter "value" for "GET /items" must be a valid int.',
         ),
       );
-      expect(_issueOf(() => _decodeScalar<double>('x')).code, 'invalidType');
-      expect(_issueOf(() => _decodeScalar<bool>('x')).code, 'invalidType');
       expect(
-        _issueOf(() => _decodeScalar<String>(null)),
+        _issueOf(() => _decodeQuery('x', RestValueCodec.number)).code,
+        'invalidType',
+      );
+      expect(
+        _issueOf(() => _decodeQuery('x', RestValueCodec.boolean)).code,
+        'invalidType',
+      );
+      expect(
+        _issueOf(() => _decodeQuery(null, RestValueCodec.string)),
         _issue(
           ['value'],
           'required',
@@ -207,8 +164,9 @@ void _issueTests() {
     test('When an aliased DTO field fails then its JSON key is the path', () {
       expect(
         _issueOf(
-          () => decodeRestScalarParameter<int>(
+          () => decodeRestValue(
             rawValue: 'nope',
+            codec: RestValueCodec.integer,
             source: 'path parameter',
             name: 'todoId',
             inputKey: 'id',
@@ -224,8 +182,9 @@ void _issueTests() {
       );
       expect(
         _issueOf(
-          () => decodeRestScalarParameter<String>(
+          () => decodeRestValue(
             rawValue: null,
+            codec: RestValueCodec.string,
             source: 'header',
             name: 'x-tenant-id',
             inputKey: 'tenantId',
@@ -359,14 +318,14 @@ RpcValidationIssue _issueOf(Object? Function() decode) {
   fail('Expected a BAD_REQUEST.');
 }
 
-T _decodeScalar<T>(String? value) {
-  return decodeRestScalarParameter<T>(
-    rawValue: value,
-    source: 'query parameter',
-    name: 'value',
-    route: 'GET /items',
-  );
-}
+T _decodeQuery<T extends Object>(String? value, RestValueCodec<T> codec) =>
+    decodeRestValue(
+      rawValue: value,
+      codec: codec,
+      source: 'query parameter',
+      name: 'value',
+      route: 'GET /items',
+    );
 
 T _decodeJson<T>(Object? value) {
   return decodeRestJsonValue<T>(

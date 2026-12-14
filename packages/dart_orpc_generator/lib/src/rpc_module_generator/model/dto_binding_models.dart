@@ -5,6 +5,7 @@ final class _ResolvedDtoField {
     required this.name,
     required this.jsonKey,
     required this.typeCode,
+    required this.type,
     this.defaultSource,
     this.defaultWireName,
   });
@@ -14,6 +15,7 @@ final class _ResolvedDtoField {
   /// The field's key in the DTO's JSON, after json_serializable renames.
   final String jsonKey;
   final String typeCode;
+  final DartType type;
   final String? defaultSource;
   final String? defaultWireName;
 }
@@ -30,11 +32,13 @@ final class _ResolvedDtoFieldBuilder {
     required this.name,
     required this.jsonKey,
     required this.typeCode,
+    required this.type,
   });
 
   final String name;
   final String jsonKey;
   final String typeCode;
+  final DartType type;
   String? defaultSource;
   String? defaultWireName;
 
@@ -62,6 +66,7 @@ final class _ResolvedDtoFieldBuilder {
       name: name,
       jsonKey: jsonKey,
       typeCode: typeCode,
+      type: type,
       defaultSource: defaultSource,
       defaultWireName: defaultWireName,
     );
@@ -74,12 +79,17 @@ final class _ResolvedRestInputField {
     required this.jsonKey,
     required this.typeCode,
     required this.wireName,
+    this.value,
   });
 
   final String name;
   final String jsonKey;
   final String typeCode;
   final String wireName;
+
+  /// What a path, query or header value decodes into; `null` for a body
+  /// field, which arrives as JSON.
+  final _RestValue? value;
 }
 
 final class _ResolvedRpcInputField {

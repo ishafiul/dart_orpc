@@ -148,10 +148,14 @@ final class _ResolvedParameter {
     required this.wireName,
     required this.source,
     required this.typeCode,
+    this.restValue,
   });
 
   final String parameterName;
   final String wireName;
   final ProcedureParameterSourceKind source;
   final String typeCode;
+
+  /// What a path, query or header value decodes into, for OpenAPI.
+  final _RestValue? restValue;
 }
