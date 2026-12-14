@@ -54,6 +54,7 @@ These opinions provide application structure. Database, ORM, identity provider, 
 | View | Endpoint | Payload | Supported calls |
 | --- | --- | --- | --- |
 | HTTP RPC | `POST /rpc` | `{method, input}` → `{data}` | Unary |
+| HTTP RPC, per procedure | `POST /rpc/{method}` | input → `{data}` | Unary |
 | REST | Explicit `RestMapping` path | Path/query/header/body → plain JSON result | Unary |
 | WebSocket | Opt-in `/rpc/ws`, subprotocol `dart-orpc.v1` | JSON text frames with call IDs | Unary and server streams |
 | SSE | Explicit `RestMapping.sse` GET path | `text/event-stream` | Server streams |

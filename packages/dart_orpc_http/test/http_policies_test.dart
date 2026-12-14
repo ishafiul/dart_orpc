@@ -319,6 +319,25 @@ void main() {
     },
   );
 
+  test('metrics label every POST /rpc/{method} call with one route', () async {
+    final base = await serve(
+      RpcHttpApp(procedures: empty(), metrics: const RpcHttpMetricsOptions()),
+    );
+    final http = client();
+    for (final path in ['/rpc/a.one', '/rpc/b.two']) {
+      await (await (await http.postUrl(
+        base.resolve(path),
+      )).close()).drain<void>();
+    }
+    final response = await (await http.getUrl(base.resolve('/metrics')))
+        .close();
+    final stats = jsonDecode(await utf8.decodeStream(response)) as Map;
+    final routes = stats['routes'] as Map;
+
+    expect(routes.keys, ['POST /rpc/:method']);
+    expect(routes['POST /rpc/:method']['requests'], 2);
+  });
+
   test('rate limiter has deterministic windows and a hard identity bound', () {
     var now = DateTime.utc(2026);
     final limiter = RpcHttpRateLimiter(

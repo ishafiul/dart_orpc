@@ -87,6 +87,33 @@ final class SharedModule {
       },
     );
 
+    for (final reserved in ['/rpc', '/rpc/', '/rpc/users', 'rpc/:id']) {
+      test('Given a REST mapping at "$reserved" When the builder runs Then '
+          'it fails because the path serves RPC calls', () async {
+        final run = await runModuleBuilder(
+          _validRpcModuleSource.replaceFirst(
+            "@RpcMethod(name: 'status')",
+            "@RpcMethod(name: 'status', path: RestMapping.get('$reserved'))",
+          ),
+        );
+
+        expect(run.succeeded, isFalse);
+        expect(run.errors.join(), contains('is reserved'));
+      });
+    }
+
+    test('Given a REST mapping that only starts with "/rpc" When the builder '
+        'runs Then it succeeds', () async {
+      final run = await runModuleBuilder(
+        _validRpcModuleSource.replaceFirst(
+          "@RpcMethod(name: 'status')",
+          "@RpcMethod(name: 'status', path: RestMapping.get('/rpcs'))",
+        ),
+      );
+
+      expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
+    });
+
     test('When the builder runs for a valid module then it emits registry, metadata, app, and client code', () async {
       final run = await runModuleBuilder(_validRpcModuleSource);
 

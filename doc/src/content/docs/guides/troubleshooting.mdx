@@ -23,7 +23,7 @@ description: Diagnose generated imports, protocol mismatches, DI errors, authent
 | Browser CORS failure only on errors | Configure `serverOptions.cors` to cover adapter errors |
 | Credentialed CORS rejected | Configure exact allowed origins and required custom headers |
 | OpenAPI says 3.0.3 | Correct for current implementation; do not assume 3.1 |
-| RPC-only method absent from OpenAPI paths | Current document paths describe explicit REST/SSE projections |
+| RPC-only method absent from OpenAPI paths | Unary ones appear at `POST /rpc/{method}`; streams without a REST mapping are WebSocket-only and never appear |
 | Stale docs or client | Regenerate and restart app; OpenAPI handler uses startup snapshot |
 | Slow requests keep running after timeout | Cancellation is cooperative; connect downstream cancellation/limits |
 | Lost events with multiple workers | In-memory event buses are worker-local; use shared event infrastructure |

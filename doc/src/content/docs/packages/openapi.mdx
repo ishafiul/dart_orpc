@@ -13,7 +13,7 @@ The current implementation emits **OpenAPI 3.0.3** from shared procedure metadat
 | `createScalarHtml` | required title; openApiPath defaults to `/openapi.json` |
 | `JsonSchemaGenerator` | required `DtoSchemaRegistry schemas`; `style` defaults to `JsonSchemaStyle.selfContained` |
 
-Generated apps supply registries automatically and serve a startup document snapshot. Current document paths represent explicit REST/SSE mappings, not individual RPC-only methods. SSE adds event schema/terminal metadata; bearer declarations add security metadata.
+Generated apps supply registries automatically and serve a startup document snapshot. Paths are the explicit REST/SSE mappings plus `POST /rpc/{method}` for each unary procedure without one. SSE adds event schema/terminal metadata; bearer declarations add security metadata.
 
 When upgrading a manual `createOpenApiDocument` call from the pre-Luthor 1.1 API, pass a `DtoSchemaRegistry` as `schemas`. The old `OpenApiSchemaComponent(validator: ...)` API was removed. Regenerate your application to update generated calls.
 

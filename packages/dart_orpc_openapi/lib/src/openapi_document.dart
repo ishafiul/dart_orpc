@@ -137,7 +137,18 @@ JsonObject _buildPaths(
     );
   }
 
-  return paths;
+  // Unary procedures without a REST mapping are reachable at
+  // `POST /rpc/{method}`. Streams without one have no HTTP endpoint.
+  for (final procedure in procedures.procedures) {
+    if (procedure.path == null && procedure.kind == RpcProcedureKind.unary) {
+      paths['/rpc/${procedure.rpcMethod}'] = {
+        'post': _buildRpcOperation(procedure, schemas),
+      };
+    }
+  }
+
+  final sortedPaths = paths.keys.toList(growable: false)..sort();
+  return {for (final path in sortedPaths) path: paths[path]};
 }
 
 JsonObject _buildOperation(
@@ -193,20 +204,7 @@ JsonObject _buildOperation(
               },
           },
       },
-      for (final code in RpcErrorCode.values)
-        if (code.statusCode != successStatus)
-          '${code.statusCode}': {
-            'description': code.wireName,
-            'content': {
-              'application/json': {'schema': _schemaRef('RpcErrorResponse')},
-            },
-          },
-      'default': {
-        'description': 'Error response.',
-        'content': {
-          'application/json': {'schema': _schemaRef('RpcErrorResponse')},
-        },
-      },
+      ..._errorResponses(successStatus),
     },
   };
 
@@ -221,18 +219,7 @@ JsonObject _buildOperation(
     };
   }
 
-  if (procedure.description != null && procedure.description!.isNotEmpty) {
-    operation['description'] = procedure.description;
-  }
-
-  if (procedure.securityRequirements.isNotEmpty) {
-    operation['security'] = [
-      {
-        for (final requirement in procedure.securityRequirements)
-          requirement.schemeName: <String>[],
-      },
-    ];
-  }
+  _describeOperation(operation, procedure);
 
   if (parameters.isNotEmpty) {
     operation['parameters'] = parameters;
@@ -262,6 +249,107 @@ JsonObject _buildOperation(
 
   return operation;
 }
+
+/// The operation for `POST /rpc/{method}`: the body is the input itself,
+/// and the answer is the RPC envelope, `{"data": ...}`.
+JsonObject _buildRpcOperation(
+  ProcedureMetadata procedure,
+  JsonSchemaGenerator schemas,
+) {
+  final headerParameters = [
+    for (final parameter in procedure.parameters)
+      if (parameter.source == ProcedureParameterSourceKind.header) parameter,
+  ];
+  final operation = <String, Object?>{
+    'operationId': procedure.rpcMethod,
+    'tags': procedure.tags.isNotEmpty
+        ? procedure.tags
+        : [procedure.controllerNamespace],
+    'responses': {
+      '200': {
+        'description': 'Successful response.',
+        'content': {
+          'application/json': {
+            'schema': {
+              'type': 'object',
+              'required': ['data'],
+              'properties': {
+                'data': procedure.outputTypeCode == 'void'
+                    ? {
+                        'description':
+                            'Always null: the procedure returns nothing.',
+                      }
+                    : schemas.type(procedure.outputTypeCode),
+              },
+            },
+          },
+        },
+      },
+      ..._errorResponses(200),
+    },
+  };
+  _describeOperation(operation, procedure);
+  if (headerParameters.isNotEmpty) {
+    operation['parameters'] = [
+      for (final parameter in headerParameters)
+        _buildParameter(parameter, procedure, schemas),
+    ];
+  }
+
+  final inputTypeCode = procedure.inputTypeCode;
+  if (inputTypeCode != null) {
+    final inputName = _nonNullableTypeCode(inputTypeCode);
+    // Header-bound fields come from headers, which override the body.
+    final schema =
+        schemas.schemas[inputName] != null && headerParameters.isNotEmpty
+        ? _withoutObjectProperties(schemas.dto(inputName), [
+            for (final parameter in headerParameters) parameter.parameterName,
+          ])
+        : schemas.type(inputTypeCode);
+    operation['requestBody'] = {
+      // An empty body means no input, which only a nullable input accepts.
+      'required': !_isNullableTypeCode(inputTypeCode),
+      'content': {
+        'application/json': {'schema': schema},
+      },
+    };
+  }
+  return operation;
+}
+
+/// Adds [procedure]'s description and security requirements to [operation].
+void _describeOperation(JsonObject operation, ProcedureMetadata procedure) {
+  if (procedure.description case final description?
+      when description.isNotEmpty) {
+    operation['description'] = description;
+  }
+  if (procedure.securityRequirements.isNotEmpty) {
+    operation['security'] = [
+      {
+        for (final requirement in procedure.securityRequirements)
+          requirement.schemeName: <String>[],
+      },
+    ];
+  }
+}
+
+/// One response per error status, other than [successStatus], and a default.
+JsonObject _errorResponses(int successStatus) => {
+  for (final code in RpcErrorCode.values)
+    if (code.statusCode != successStatus)
+      '${code.statusCode}': {
+        'description': code.wireName,
+        'content': {
+          'application/json': {'schema': _schemaRef('RpcErrorResponse')},
+        },
+      },
+  'default': {
+    'description': 'Error response.',
+    'content': {
+      'application/json': {'schema': _schemaRef('RpcErrorResponse')},
+    },
+  },
+};
 
 JsonObject _buildSecuritySchemes(ProcedureMetadataRegistry procedures) {
   final schemeNames = <String>{

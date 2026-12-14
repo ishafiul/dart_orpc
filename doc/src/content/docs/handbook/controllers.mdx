@@ -53,7 +53,7 @@ Generation reads RpcMethod and the Dart signature to derive invocation code, val
 
 You can omit name when the Dart method name is already suitable. An override preserves the wire name when refactoring, but generated Dart client method names still follow the Dart method. Consider both compatibility surfaces.
 
-You can omit path for RPC-only APIs. Such methods remain available through the generated client and POST /rpc; current OpenAPI paths describe explicit REST/SSE projections rather than individual RPC-only methods.
+You can omit path for RPC-only APIs. Such methods remain available through the generated client and `POST /rpc`. A unary one is also reachable at `POST /rpc/{method}`, with the input itself as the body, and OpenAPI documents it there. A stream without a REST mapping is WebSocket-only.
 
 ## REST mapping options
 

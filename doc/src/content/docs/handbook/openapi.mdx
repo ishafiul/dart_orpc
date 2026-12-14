@@ -78,7 +78,7 @@ For a bearer-protected contract, `@BearerAuth(guard: ApiTokenGuard)` adds the se
 
 The current implementation emits OpenAPI **3.0.3**. The generator extracts DTO fields and supported Luthor constraints at build time. Luthor validates actual requests at runtime. See [the OpenAPI package reference](/dart-orpc/packages/openapi) for documented schema behavior.
 
-The current paths describe explicit REST/SSE projections. An RPC-only procedure remains callable by the generated client but does not automatically become its own OpenAPI HTTP path. WebSocket framing is documented separately in the framework protocol guide.
+Paths describe the explicit REST/SSE projections, plus `POST /rpc/{method}` for each unary procedure without one. That endpoint takes the input itself as the body (an empty body means no input) and answers with the RPC envelope. REST mappings cannot use `/rpc` or the paths under it: generation fails, and so does building an app with such a hand-written route. WebSocket framing is documented separately in the framework protocol guide.
 
 ## Protect internal documentation
 
