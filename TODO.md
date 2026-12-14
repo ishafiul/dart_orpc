@@ -7,7 +7,37 @@ Do not add release, package publication, or pub.dev tasks to this tracker.
 
 ## Ready
 
-No ready items.
+Framework gaps found while designing ShopChat, an AI shopping assistant built
+on dart_orpc. Ordered by dependency: each item builds on the ones above it.
+
+- [ ] **GEN-003 · P2 · Feature:** Support enums, `DateTime`, and repeated list
+  query parameters in REST path, query, and header bindings, with matching
+  OpenAPI parameter schemas.
+- [ ] **ERR-003 · P1 · Feature:** Allow application-defined error codes beyond
+  the built-in ones, each with a wire name and HTTP status, through the same
+  `RpcException` and envelope on every transport.
+- [ ] **ERR-005 · P2 · Feature:** Typed error-detail classes that procedures
+  declare and the generated client decodes from `error.details`, keyed by
+  error code and designed together with ERR-003. OpenAPI documents only the
+  errors each procedure declares or the framework can raise for it (closes
+  OAPI-002). Deferred from ERR-001
+  ([#18](https://github.com/ishafiul/dart_orpc/issues/18)), which ships
+  untyped `JsonObject` details on the same wire field.
+- [ ] **AUTH-001 · P1 · Feature:** JWT (HMAC, RSA and ECDSA signatures;
+  `exp`, `nbf`, `iss` and `aud` checks; key rotation by `kid`) and API-key
+  authentication guards that bind a typed principal, so apps stop
+  hand-writing them.
+- [ ] **GEN-004 · P2 · Feature:** Support sealed-union DTOs discriminated by a
+  key, and generic DTO outputs such as `Paginated<T>`, across validation,
+  OpenAPI (`oneOf` with `discriminator`) and the generated client, and add
+  pagination helpers.
+- [ ] **TRANSPORT-004 · P2 · Feature:** Opt-in WebSocket reconnection with
+  backoff, and resumable server streams: events carry a cursor, and a
+  reconnecting client resumes after the last one it received.
+- [ ] **TRANSPORT-001 · P1 · Feature:** Add multipart upload support.
+- [ ] **TRANSPORT-006 · P2 · Feature:** Add client-streaming and bidirectional
+  RPC after the server-streaming protocol has stabilized.
+
 ## Backlog
 
 - [ ] **HTTP-006 · P2 · Feature:** Finish HTTP/2: stream request bodies to Dart,
@@ -18,14 +48,7 @@ No ready items.
 - [ ] **CLIENT-003 · P1 · Feature:** Add RPC batching.
 - [ ] **HTTP-003 · P1 · Security:** Harden the custom HTTP implementation and expand
   security and edge-case coverage.
-- [ ] **AUTH-001 · P1 · Feature:** Add JWT, session, and API-key authentication
-  adapters.
-- [ ] **TRANSPORT-001 · P1 · Feature:** Add multipart upload support.
-- [ ] **TRANSPORT-004 · P2 · Feature:** Add opt-in WebSocket reconnection and
-  resumable stream cursors.
 - [ ] **TRANSPORT-005 · P2 · Feature:** Add a browser WebSocket client adapter.
-- [ ] **TRANSPORT-006 · P2 · Feature:** Add client-streaming and bidirectional
-  RPC after the server-streaming protocol has stabilized.
 - [ ] **CLIENTGEN-001 · P1 · Feature:** Add non-Dart client generation.
 - [ ] **CLIENTGEN-002 · P1 · Architecture:** Generate the Dart client and its DTO
   contracts into a server-free output so client apps no longer depend on the
@@ -36,32 +59,13 @@ No ready items.
 - [ ] **TRANSPORT-007 · P1 · Feature:** Add an SSE or HTTP-stream client transport
   that works on web; server streams are only consumable through the `dart:io`
   WebSocket transport.
-- [ ] **ERR-003 · P1 · Feature:** Allow application-defined typed error codes beyond
-  the closed `RpcErrorCode` enum.
-- [ ] **ERR-005 · P2 · Feature:** Add typed error-detail classes that the generated
-  client decodes from `error.details`, keyed by error code and designed together
-  with ERR-003. Deferred from ERR-001
-  ([#18](https://github.com/ishafiul/dart_orpc/issues/18)), which ships untyped
-  `JsonObject` details on the same wire field.
-- [ ] **DI-002 · P1 · Feature:** Support async provider factories.
-- [ ] **DI-003 · P1 · Feature:** Add a provider initialization lifecycle hook to pair
-  with `RpcDisposable`.
-- [ ] **DI-004 · P1 · Feature:** Add provider overrides to generated app builders for
-  tests.
-- [ ] **OAPI-001 · P2 · Feature:** Document RPC-only procedures in OpenAPI; procedures
-  without a REST mapping are currently omitted.
-- [ ] **OAPI-002 · P2 · Feature:** Emit only the error responses each procedure can
-  produce instead of every `RpcErrorCode`.
 - [ ] **OAPI-003 · P2 · Feature:** Add operation summaries, deprecation, examples,
   and schema mappings for the remaining Luthor annotations to OpenAPI output:
   `@IsUrl`, `@IsIp`, `@IsCuid`, `@IsCuid2`, `@IsEmoji`, `@StartsWith`,
   `@EndsWith`, `@Contains`, and `@IsFile`.
-- [ ] **GEN-003 · P2 · Feature:** Support enums, `DateTime`, and repeated list query
-  parameters in REST path, query, and header bindings.
-- [ ] **GEN-004 · P2 · Feature:** Support sealed-union and generic DTO outputs (for
-  example `Paginated<T>`) and add pagination helpers.
 - [ ] **CORE-002 · P2 · Feature:** Add procedure-level interceptors with access to
   procedure metadata.
+
 ## In progress
 
 No items in progress.
@@ -72,6 +76,45 @@ No blocked items.
 
 ## Done
 
+- [x] **DI-003 · P1 · Feature:** `RpcInitializable.onInit`, the pair of
+  `RpcDisposable`. The generated container awaits it right after building a
+  provider and before building anything that depends on it. A failed init or
+  async factory disposes everything built so far, in reverse order, and fails
+  app creation. `RpcProviderScope` owns what the container built; closing the
+  app disposes providers and controllers in reverse build order.
+- [x] **DI-002 · P1 · Feature:** `useFactory` bindings may return `Future<T>`
+  or `FutureOr<T>`; the container awaits them in dependency order.
+  **Breaking:** `buildRpcApp`, `procedureRegistry` and `restRouteRegistry`
+  return futures for every app.
+- [x] **DI-004 · P1 · Feature:** A generated, typed `<Module>Overrides` class
+  with one nullable field per provider, accepted by every app and registry
+  builder. An override replaces the provider for every consumer and the app
+  neither initializes nor disposes it.
+- [x] **HTTP-007 · P1 · Feature:** Mount raw HTTP handlers at a method and
+  path (`RpcHttpRoute`) for endpoints outside the contract, such as webhooks
+  or an MCP endpoint. They share the REST router (path parameters, 405 with
+  `Allow`, duplicate detection), middleware, CORS, metrics and error mapping,
+  and stay out of OpenAPI and the client.
+- [x] **CORE-003 · P1 · Feature:** `RpcInvoker` calls procedures in-process
+  as a remote call runs them (decoding, guards, handler, output validation,
+  `mapError`). Every served call binds the app's invoker, so a handler calls
+  `context.invoke(method, input)` as its own caller, for example to run an
+  LLM tool for the signed-in user; `app.invoke` and `app.invokeStream` call
+  from outside a request. Nested calls cannot touch the caller's HTTP
+  response, and mapped errors keep the original as `diagnostic`.
+- [x] **OAPI-004 · P1 · Feature:** `JsonSchemaGenerator` in
+  `dart_orpc_openapi` writes the JSON Schema of a DTO, a type code or a
+  procedure's input and output from the build-time DTO metadata, in three
+  styles: OpenAPI components, self-contained (`$defs`, recursion-safe) and
+  inline (no `$ref`, for LLM tool APIs). `createOpenApiDocument` is built on
+  it and now documents nullable fields, list elements and map values, and
+  typed `List<T>` and `Map<String, T>` outputs.
+- [x] **OAPI-001 · P1 · Feature:** Each unary procedure is reachable at
+  `POST /rpc/{method}` (the body is the input, the answer is the RPC
+  envelope), and OpenAPI documents procedures without a REST mapping there,
+  header-bound fields as header parameters. REST mappings under `/rpc` fail
+  generation and app construction; metrics label these calls
+  `/rpc/:method`.
 - [x] **HTTP-004 · P1 · Feature:** rust_http serves HTTP/2 with the `h2` crate
   driven by its event loop: over TLS through ALPN, and over plain TCP with
   prior knowledge (h2c). Handlers and dart_orpc need no changes.
