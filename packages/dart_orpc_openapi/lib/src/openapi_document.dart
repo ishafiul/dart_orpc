@@ -1,5 +1,7 @@
 import 'package:dart_orpc_core/dart_orpc_core.dart';
 
+import 'json_schema.dart';
+
 final class OpenApiServer {
   const OpenApiServer({required this.url, this.description});
 
@@ -37,9 +39,12 @@ JsonObject createOpenApiDocument({
   required ProcedureMetadataRegistry procedures,
   DtoSchemaRegistry? schemas,
 }) {
-  final effectiveSchemas = schemas ?? DtoSchemaRegistry(const []);
-  final paths = _buildPaths(procedures, effectiveSchemas);
-  final componentSchemas = _buildComponentSchemas(effectiveSchemas);
+  final generator = JsonSchemaGenerator(
+    schemas ?? DtoSchemaRegistry(const []),
+    style: JsonSchemaStyle.openApiComponent,
+  );
+  final paths = _buildPaths(procedures, generator);
+  final componentSchemas = _buildComponentSchemas(generator);
   final serverList = servers.toList(growable: false);
   final securitySchemes = _buildSecuritySchemes(procedures);
 
@@ -101,7 +106,7 @@ String createScalarHtml({
 
 JsonObject _buildPaths(
   ProcedureMetadataRegistry procedures,
-  DtoSchemaRegistry schemas,
+  JsonSchemaGenerator schemas,
 ) {
   final restProcedures =
       procedures.procedures
@@ -137,7 +142,7 @@ JsonObject _buildPaths(
 
 JsonObject _buildOperation(
   ProcedureMetadata procedure,
-  DtoSchemaRegistry schemas,
+  JsonSchemaGenerator schemas,
 ) {
   final isSse = procedure.path?.responseKind == RestResponseKind.sse;
   final parameters = procedure.parameters
@@ -184,7 +189,7 @@ JsonObject _buildOperation(
               }
             else
               'application/json': {
-                'schema': _schemaForTypeCode(procedure.outputTypeCode, schemas),
+                'schema': schemas.type(procedure.outputTypeCode),
               },
           },
       },
@@ -208,7 +213,7 @@ JsonObject _buildOperation(
   if (isSse) {
     operation['x-dart-orpc-stream'] = {
       'kind': 'server-stream',
-      'eventSchema': _schemaForTypeCode(procedure.outputTypeCode, schemas),
+      'eventSchema': schemas.type(procedure.outputTypeCode),
       'terminalEvents': {
         'complete': 'dart-orpc-complete',
         'error': 'dart-orpc-error',
@@ -275,7 +280,7 @@ JsonObject _buildSecuritySchemes(ProcedureMetadataRegistry procedures) {
 JsonObject _buildParameter(
   ProcedureParameterMetadata parameter,
   ProcedureMetadata procedure,
-  DtoSchemaRegistry schemas,
+  JsonSchemaGenerator schemas,
 ) {
   final location = switch (parameter.source) {
     ProcedureParameterSourceKind.path => 'path',
@@ -291,7 +296,8 @@ JsonObject _buildParameter(
     'required': parameter.source == ProcedureParameterSourceKind.path
         ? true
         : !_isNullableTypeCode(parameter.typeCode),
-    'schema': _schemaForTypeCode(parameter.typeCode, schemas),
+    // An absent parameter is null; `required` already says whether it may be.
+    'schema': schemas.type(_nonNullableTypeCode(parameter.typeCode)),
     'x-rpc-parameter': parameter.parameterName,
     'x-rpc-method': procedure.rpcMethod,
   };
@@ -333,7 +339,7 @@ const _validationIssuesSchema = <String, Object?>{
   },
 };
 
-JsonObject _buildComponentSchemas(DtoSchemaRegistry schemas) {
+JsonObject _buildComponentSchemas(JsonSchemaGenerator generator) {
   final componentSchemas = <String, Object?>{
     'RpcErrorBody': {
       'type': 'object',
@@ -359,11 +365,9 @@ JsonObject _buildComponentSchemas(DtoSchemaRegistry schemas) {
     },
   };
 
-  final sortedSchemas = schemas.schemas.toList(growable: false)
-    ..sort((left, right) => left.name.compareTo(right.name));
-
-  for (final schema in sortedSchemas) {
-    componentSchemas[schema.name] = _schemaForDto(schema);
+  final sortedNames = generator.schemas.names.toList(growable: false)..sort();
+  for (final name in sortedNames) {
+    componentSchemas[name] = generator.dto(name);
   }
 
   return componentSchemas;
@@ -372,7 +376,7 @@ JsonObject _buildComponentSchemas(DtoSchemaRegistry schemas) {
 JsonObject _requestBodySchema(
   ProcedureMetadata procedure,
   ProcedureParameterMetadata bodyParameter,
-  DtoSchemaRegistry schemas,
+  JsonSchemaGenerator schemas,
 ) {
   final externalDtoFields = procedure.parameters
       .where(
@@ -380,147 +384,17 @@ JsonObject _requestBodySchema(
       )
       .map((parameter) => parameter.parameterName)
       .toList(growable: false);
-  final schema = schemas[_nonNullableTypeCode(bodyParameter.typeCode)];
+  final schema = schemas.schemas[_nonNullableTypeCode(bodyParameter.typeCode)];
 
   if (schema == null ||
       procedure.inputTypeCode == null ||
       _nonNullableTypeCode(bodyParameter.typeCode) !=
           _nonNullableTypeCode(procedure.inputTypeCode!) ||
       externalDtoFields.isEmpty) {
-    return _schemaForTypeCode(bodyParameter.typeCode, schemas);
+    return schemas.type(bodyParameter.typeCode);
   }
 
-  return _withoutObjectProperties(_schemaForDto(schema), externalDtoFields);
-}
-
-JsonObject _schemaForTypeCode(String typeCode, DtoSchemaRegistry schemas) {
-  final nonNullableTypeCode = _nonNullableTypeCode(typeCode);
-
-  if (schemas[nonNullableTypeCode] case final schema?) {
-    return _schemaRef(schema.name);
-  }
-
-  if (nonNullableTypeCode == 'String') {
-    return {'type': 'string'};
-  }
-
-  if (nonNullableTypeCode == 'int') {
-    return {'type': 'integer'};
-  }
-
-  if (nonNullableTypeCode == 'double' || nonNullableTypeCode == 'num') {
-    return {'type': 'number'};
-  }
-
-  if (nonNullableTypeCode == 'bool') {
-    return {'type': 'boolean'};
-  }
-
-  if (nonNullableTypeCode == 'JsonObject' ||
-      nonNullableTypeCode.startsWith('Map<')) {
-    return {'type': 'object'};
-  }
-
-  if (nonNullableTypeCode.startsWith('List<')) {
-    return {'type': 'array', 'items': {}};
-  }
-
-  return {'type': 'object'};
-}
-
-/// The JSON Schema object for [schema]: properties in wire-name order and
-/// the required wire names, also sorted.
-JsonObject _schemaForDto(DtoSchemaMetadata schema) {
-  final fields = schema.fields.toList(growable: false)
-    ..sort((left, right) => left.wireName.compareTo(right.wireName));
-  final required = [
-    for (final field in fields)
-      if (field.required) field.wireName,
-  ];
-  return {
-    'type': 'object',
-    'properties': {
-      for (final field in fields) field.wireName: _schemaForField(field),
-    },
-    if (required.isNotEmpty) 'required': required,
-    // Strip and passthrough both accept unknown keys, so only strict
-    // narrows the documented shape.
-    if (schema.unknownKeys == DtoUnknownKeys.strict)
-      'additionalProperties': false,
-  };
-}
-
-JsonObject _schemaForField(DtoFieldMetadata field) {
-  final schema = {
-    ..._schemaForType(field.type),
-    ..._schemaForConstraints(field.type, field.constraints),
-  };
-  if (field.customValidation) {
-    schema['x-dart-orpc-custom-validation'] = true;
-  }
-  return schema;
-}
-
-JsonObject _schemaForType(DtoFieldType type) => switch (type) {
-  DtoStringType() => {'type': 'string'},
-  DtoIntegerType() => {'type': 'integer'},
-  DtoNumberType() => {'type': 'number'},
-  DtoBooleanType() => {'type': 'boolean'},
-  DtoAnyType() => <String, Object?>{},
-  DtoObjectType(:final component) => _schemaRef(component),
-  DtoListType(:final element) => {
-    'type': 'array',
-    'items': _schemaForType(element),
-  },
-  DtoMapType(:final value) => {
-    'type': 'object',
-    'additionalProperties': _schemaForType(value),
-  },
-  DtoEnumType(:final values) => {
-    if (_enumType(values) case final type?) 'type': type,
-    'enum': values,
-  },
-};
-
-/// The JSON type shared by every enum value, if there is one.
-String? _enumType(List<Object> values) {
-  if (values.every((value) => value is String)) return 'string';
-  if (values.every((value) => value is int)) return 'integer';
-  if (values.every((value) => value is num)) return 'number';
-  if (values.every((value) => value is bool)) return 'boolean';
-  return null;
-}
-
-JsonObject _schemaForConstraints(
-  DtoFieldType type,
-  DtoFieldConstraints constraints,
-) {
-  final (minKey, maxKey) = switch (type) {
-    DtoStringType() => ('minLength', 'maxLength'),
-    DtoListType() => ('minItems', 'maxItems'),
-    DtoIntegerType() || DtoNumberType() => ('minimum', 'maximum'),
-    _ => (null, null),
-  };
-  final schema = <String, Object?>{};
-  if (minKey != null && maxKey != null) {
-    if (constraints.min case final min?) schema[minKey] = min;
-    if (constraints.max case final max?) schema[maxKey] = max;
-    if (constraints.length case final length?
-        when type is DtoStringType || type is DtoListType) {
-      schema[minKey] = length;
-      schema[maxKey] = length;
-    }
-  }
-  if (constraints.pattern case final pattern?) schema['pattern'] = pattern;
-  if (constraints.format case final format?) {
-    schema['format'] = switch (format) {
-      DtoStringFormat.email => 'email',
-      DtoStringFormat.dateTime => 'date-time',
-      DtoStringFormat.uri => 'uri',
-      DtoStringFormat.uuid => 'uuid',
-    };
-  }
-  return schema;
+  return _withoutObjectProperties(schemas.dto(schema.name), externalDtoFields);
 }
 
 JsonObject _schemaRef(String componentName) {

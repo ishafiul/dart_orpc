@@ -11,11 +11,42 @@ The current implementation emits **OpenAPI 3.0.3** from shared procedure metadat
 | `OpenApiServer` | required url, optional description; `.toJson()` |
 | `createOpenApiDocument` | required `title` and `ProcedureMetadataRegistry procedures`. Optional `version`, `description`, `servers`, and `DtoSchemaRegistry schemas` |
 | `createScalarHtml` | required title; openApiPath defaults to `/openapi.json` |
+| `JsonSchemaGenerator` | required `DtoSchemaRegistry schemas`; `style` defaults to `JsonSchemaStyle.selfContained` |
 
 Generated apps supply registries automatically and serve a startup document snapshot. Current document paths represent explicit REST/SSE mappings, not individual RPC-only methods. SSE adds event schema/terminal metadata; bearer declarations add security metadata.
 
 When upgrading a manual `createOpenApiDocument` call from the pre-Luthor 1.1 API, pass a `DtoSchemaRegistry` as `schemas`. The old `OpenApiSchemaComponent(validator: ...)` API was removed. Regenerate your application to update generated calls.
 
+Nullable fields, list elements and map values carry `nullable: true`. A nullable DTO reference is wrapped as `allOf: [{$ref}]` with `nullable: true`, because OpenAPI 3.0 ignores keywords next to `$ref`.
+
 DTO enum fields use their serialized values in OpenAPI, including `@JsonValue` overrides. DTO schemas marked strict emit `additionalProperties: false`. A field annotated with `@WithCustomValidator` or `@WithSchemaCustomValidator` gets `x-dart-orpc-custom-validation: true`. The marker signals that the server enforces an additional rule.
 
 Use [Scalar and OpenAPI](/dart-orpc/guides/scalar-openapi) for route configuration, auth, static export, CDN/offline behavior, and schema caveats.
+
+## JSON Schema for tools and MCP
+
+`JsonSchemaGenerator` writes the JSON Schema of a DTO or a procedure's input and output from the same metadata OpenAPI uses, so a tool declaration describes exactly what the procedure validates. `createOpenApiDocument` is built on it.
+
+```dart
+final generator = JsonSchemaGenerator(const AppModule().dtoSchemaRegistry());
+final procedure = const AppModule().procedureMetadata()['order.create']!;
+
+final inputSchema = generator.procedureInput(procedure) ?? {'type': 'object'};
+```
+
+| Method | Returns |
+| --- | --- |
+| `dto(name)` | the DTO's object schema; throws `ArgumentError` for an unknown name |
+| `type(typeCode)` | the schema of a type code from procedure metadata: a DTO name, `String`, `int`, `double`, `num`, `bool`, `JsonObject`, `List<T>`, `Map<String, T>` or `Object`, with `?` for nullable |
+| `procedureInput(procedure)` | the input schema, or `null` when the procedure takes no input |
+| `procedureOutput(procedure)` | the output schema (each event's, for a stream), or `null` for `void` |
+
+Pick the `JsonSchemaStyle` that the consumer understands:
+
+| Style | Nested DTOs | Nullable values | Use it for |
+| --- | --- | --- | --- |
+| `openApiComponent` | `#/components/schemas/<Name>` refs | `nullable: true` | OpenAPI documents |
+| `selfContained` | `#/$defs/<Name>` refs, defined once under the root's `$defs` | `type: [T, "null"]` or `anyOf` | MCP `inputSchema`, JSON Schema validators |
+| `inline` | written in place, no `$ref` | `type: [T, "null"]` or `anyOf` | Gemini `parametersJsonSchema` and other APIs that do not resolve references |
+
+The root of `dto` is always an object schema, in every style, as tool APIs require. Recursive DTOs work in `selfContained`; `inline` throws an `ArgumentError` naming the cycle. The JSON Schema styles write only standard keywords, so `x-dart-orpc-custom-validation` appears in OpenAPI only: strict tool APIs reject unknown keywords.

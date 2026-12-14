@@ -1,0 +1,356 @@
+import 'package:dart_orpc_core/dart_orpc_core.dart';
+import 'package:dart_orpc_openapi/dart_orpc_openapi.dart';
+import 'package:test/test.dart';
+
+void main() {
+  late DtoSchemaRegistry registry;
+
+  setUp(() {
+    registry = DtoSchemaRegistry(const [
+      DtoSchemaMetadata(
+        name: 'OrderDto',
+        unknownKeys: DtoUnknownKeys.strict,
+        fields: [
+          DtoFieldMetadata(
+            wireName: 'note',
+            type: DtoStringType(),
+            nullable: true,
+            required: false,
+            constraints: DtoFieldConstraints(max: 200),
+          ),
+          DtoFieldMetadata(
+            wireName: 'lines',
+            type: DtoListType(DtoObjectType('LineDto')),
+            constraints: DtoFieldConstraints(min: 1),
+          ),
+          DtoFieldMetadata(
+            wireName: 'status',
+            type: DtoEnumType(['open', 'paid']),
+            nullable: true,
+          ),
+          DtoFieldMetadata(
+            wireName: 'coupon',
+            type: DtoStringType(),
+            customValidation: true,
+          ),
+        ],
+      ),
+      DtoSchemaMetadata(
+        name: 'LineDto',
+        fields: [
+          DtoFieldMetadata(wireName: 'sku', type: DtoStringType()),
+          DtoFieldMetadata(
+            wireName: 'product',
+            type: DtoObjectType('ProductDto'),
+            nullable: true,
+          ),
+        ],
+      ),
+      DtoSchemaMetadata(
+        name: 'ProductDto',
+        fields: [
+          DtoFieldMetadata(
+            wireName: 'tags',
+            type: DtoListType(DtoStringType(), elementNullable: true),
+          ),
+        ],
+      ),
+      DtoSchemaMetadata(
+        name: 'CategoryDto',
+        fields: [
+          DtoFieldMetadata(
+            wireName: 'children',
+            type: DtoListType(DtoObjectType('CategoryDto')),
+          ),
+        ],
+      ),
+    ]);
+  });
+
+  group('Given the OpenAPI component style', () {
+    late JsonSchemaGenerator generator;
+
+    setUp(() {
+      generator = JsonSchemaGenerator(
+        registry,
+        style: JsonSchemaStyle.openApiComponent,
+      );
+    });
+
+    test('When a DTO is written then nested DTOs are component refs', () {
+      final line = generator.dto('LineDto');
+
+      expect(line, {
+        'type': 'object',
+        'properties': {
+          'product': {
+            'allOf': [
+              {r'$ref': '#/components/schemas/ProductDto'},
+            ],
+            'nullable': true,
+          },
+          'sku': {'type': 'string'},
+        },
+        'required': ['product', 'sku'],
+      });
+    });
+
+    test('When a field is nullable then it carries nullable true', () {
+      final properties = generator.dto('OrderDto')['properties'] as JsonObject;
+
+      expect(properties['note'], {
+        'type': 'string',
+        'maxLength': 200,
+        'nullable': true,
+      });
+      expect(properties['status'], {
+        'type': 'string',
+        'enum': ['open', 'paid'],
+        'nullable': true,
+      });
+    });
+
+    test('When a field has custom validation then the extension marks it', () {
+      final properties = generator.dto('OrderDto')['properties'] as JsonObject;
+
+      expect(properties['coupon'], {
+        'type': 'string',
+        'x-dart-orpc-custom-validation': true,
+      });
+    });
+
+    test('When a DTO type code is written then it is a component ref', () {
+      expect(generator.type('OrderDto'), {
+        r'$ref': '#/components/schemas/OrderDto',
+      });
+    });
+  });
+
+  group('Given the self-contained style', () {
+    late JsonSchemaGenerator generator;
+
+    setUp(() {
+      generator = JsonSchemaGenerator(registry);
+    });
+
+    test('When a DTO is written then every DTO it reaches is under \$defs', () {
+      final order = generator.dto('OrderDto');
+
+      expect(order['type'], 'object');
+      expect(order['additionalProperties'], isFalse);
+      expect((order['properties'] as JsonObject)['lines'], {
+        'type': 'array',
+        'items': {r'$ref': r'#/$defs/LineDto'},
+        'minItems': 1,
+      });
+      expect((order[r'$defs'] as JsonObject).keys, ['LineDto', 'ProductDto']);
+    });
+
+    test('When a field is nullable then its type also accepts null', () {
+      final order = generator.dto('OrderDto');
+      final properties = order['properties'] as JsonObject;
+      final line = (order[r'$defs'] as JsonObject)['LineDto'] as JsonObject;
+
+      expect(properties['note'], {
+        'type': ['string', 'null'],
+        'maxLength': 200,
+      });
+      expect(properties['status'], {
+        'anyOf': [
+          {
+            'type': 'string',
+            'enum': ['open', 'paid'],
+          },
+          {'type': 'null'},
+        ],
+      });
+      expect((line['properties'] as JsonObject)['product'], {
+        'anyOf': [
+          {r'$ref': r'#/$defs/ProductDto'},
+          {'type': 'null'},
+        ],
+      });
+    });
+
+    test('When list elements are nullable then the items accept null', () {
+      final product = generator.dto('ProductDto');
+
+      expect((product['properties'] as JsonObject)['tags'], {
+        'type': 'array',
+        'items': {
+          'type': ['string', 'null'],
+        },
+      });
+    });
+
+    test('When a field has custom validation then no extension is written', () {
+      final properties = generator.dto('OrderDto')['properties'] as JsonObject;
+
+      expect(properties['coupon'], {'type': 'string'});
+    });
+
+    test(
+      'When a DTO refers to itself then the reference resolves in \$defs',
+      () {
+        final category = generator.dto('CategoryDto');
+
+        expect((category['properties'] as JsonObject)['children'], {
+          'type': 'array',
+          'items': {r'$ref': r'#/$defs/CategoryDto'},
+        });
+        expect((category[r'$defs'] as JsonObject).keys, ['CategoryDto']);
+      },
+    );
+
+    test('When a DTO reaches no other DTO then it has no \$defs', () {
+      expect(generator.dto('ProductDto'), isNot(contains(r'$defs')));
+    });
+
+    test('When a DTO type code is written then the root is the object', () {
+      expect(generator.type('ProductDto'), generator.dto('ProductDto'));
+    });
+
+    test('When a nullable DTO type code is written then the root accepts '
+        'null', () {
+      final schema = generator.type('LineDto?');
+
+      expect(schema['type'], ['object', 'null']);
+      expect(schema['required'], ['product', 'sku']);
+      expect((schema[r'$defs'] as JsonObject).keys, ['ProductDto']);
+    });
+
+    test('When a list of DTOs is written then \$defs sits on the root', () {
+      expect(generator.type('List<ProductDto>'), {
+        'type': 'array',
+        'items': {r'$ref': r'#/$defs/ProductDto'},
+        r'$defs': {'ProductDto': generator.dto('ProductDto')},
+      });
+    });
+
+    test('When a field refers to an unregistered DTO then it throws', () {
+      final generator = JsonSchemaGenerator(
+        DtoSchemaRegistry(const [
+          DtoSchemaMetadata(
+            name: 'Broken',
+            fields: [
+              DtoFieldMetadata(wireName: 'x', type: DtoObjectType('Missing')),
+            ],
+          ),
+        ]),
+      );
+
+      expect(() => generator.dto('Broken'), throwsArgumentError);
+    });
+  });
+
+  group('Given the inline style', () {
+    late JsonSchemaGenerator generator;
+
+    setUp(() {
+      generator = JsonSchemaGenerator(registry, style: JsonSchemaStyle.inline);
+    });
+
+    test('When a DTO is written then nested DTOs are expanded in place', () {
+      final order = generator.dto('OrderDto');
+      final lines = (order['properties'] as JsonObject)['lines'] as JsonObject;
+      final line = lines['items'] as JsonObject;
+      final product = (line['properties'] as JsonObject)['product'];
+
+      expect(order, isNot(contains(r'$defs')));
+      expect(line['type'], 'object');
+      expect(product, {
+        ...generator.dto('ProductDto'),
+        'type': ['object', 'null'],
+      });
+    });
+
+    test('When a DTO refers to itself then it throws naming the cycle', () {
+      expect(
+        () => generator.dto('CategoryDto'),
+        throwsA(
+          isA<ArgumentError>().having(
+            (error) => error.message,
+            'message',
+            contains('CategoryDto -> CategoryDto'),
+          ),
+        ),
+      );
+    });
+  });
+
+  group('Given type codes', () {
+    late JsonSchemaGenerator generator;
+
+    setUp(() {
+      generator = JsonSchemaGenerator(registry);
+    });
+
+    test('When they are scalars then they map to JSON types', () {
+      expect(generator.type('String'), {'type': 'string'});
+      expect(generator.type('int'), {'type': 'integer'});
+      expect(generator.type('double'), {'type': 'number'});
+      expect(generator.type('num'), {'type': 'number'});
+      expect(generator.type('bool'), {'type': 'boolean'});
+      expect(generator.type('Object?'), <String, Object?>{});
+      expect(generator.type('JsonObject'), {'type': 'object'});
+    });
+
+    test('When they nest generics then each argument is written', () {
+      expect(generator.type('Map<String, List<int?>>'), {
+        'type': 'object',
+        'additionalProperties': {
+          'type': 'array',
+          'items': {
+            'type': ['integer', 'null'],
+          },
+        },
+      });
+      expect(generator.type('Map<String, Object?>'), {'type': 'object'});
+    });
+
+    test('When the name is unknown then it falls back to an object', () {
+      expect(generator.type('SomethingElse'), {'type': 'object'});
+    });
+  });
+
+  group('Given procedure metadata', () {
+    late JsonSchemaGenerator generator;
+
+    setUp(() {
+      generator = JsonSchemaGenerator(registry);
+    });
+
+    test('When the procedure takes input then its input schema is the DTO', () {
+      const procedure = ProcedureMetadata(
+        rpcMethod: 'order.create',
+        controllerNamespace: 'order',
+        methodName: 'create',
+        inputTypeCode: 'OrderDto',
+        outputTypeCode: 'void',
+      );
+
+      expect(generator.procedureInput(procedure), generator.dto('OrderDto'));
+      expect(generator.procedureOutput(procedure), isNull);
+    });
+
+    test('When the procedure is a stream then the output is its events', () {
+      const procedure = ProcedureMetadata(
+        rpcMethod: 'product.watch',
+        controllerNamespace: 'product',
+        methodName: 'watch',
+        kind: RpcProcedureKind.serverStream,
+        outputTypeCode: 'ProductDto',
+      );
+
+      expect(generator.procedureInput(procedure), isNull);
+      expect(generator.procedureOutput(procedure), generator.dto('ProductDto'));
+    });
+  });
+
+  test('Given an unknown DTO name When it is written then it throws', () {
+    expect(
+      () => JsonSchemaGenerator(registry).dto('Nope'),
+      throwsArgumentError,
+    );
+  });
+}

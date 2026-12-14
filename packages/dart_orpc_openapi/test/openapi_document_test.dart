@@ -603,7 +603,10 @@ void main() {
         {'type': 'boolean'},
         {'type': 'object'},
         {'type': 'object'},
-        {'type': 'array', 'items': {}},
+        {
+          'type': 'array',
+          'items': {'type': 'string'},
+        },
         {'type': 'object'},
       ]);
     });
@@ -771,7 +774,12 @@ void main() {
           'type': 'array',
           'items': {r'$ref': '#/components/schemas/NodeDto'},
         },
-        'parent': {r'$ref': '#/components/schemas/NodeDto'},
+        'parent': {
+          'allOf': [
+            {r'$ref': '#/components/schemas/NodeDto'},
+          ],
+          'nullable': true,
+        },
       });
       expect(node['required'], ['children']);
     });
@@ -812,6 +820,7 @@ const _userResponseDto = DtoSchemaMetadata(
   ],
 );
 
+/// A field input may omit, but not set to null.
 DtoFieldMetadata _optional(
   String wireName,
   DtoFieldType type, [
@@ -819,7 +828,6 @@ DtoFieldMetadata _optional(
 ]) => DtoFieldMetadata(
   wireName: wireName,
   type: type,
-  nullable: true,
   required: false,
   constraints: constraints,
 );
