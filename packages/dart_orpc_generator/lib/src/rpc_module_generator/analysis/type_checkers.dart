@@ -36,6 +36,14 @@ const _rpcJsonBytesChecker = TypeChecker.typeNamed(
   RpcJsonBytes,
   inPackage: 'dart_orpc_core',
 );
+const _rpcErrorCodeChecker = TypeChecker.typeNamed(
+  RpcErrorCode,
+  inPackage: 'dart_orpc_core',
+);
+const _rpcErrorDetailsChecker = TypeChecker.typeNamed(
+  RpcErrorDetails,
+  inPackage: 'dart_orpc_core',
+);
 const _rpcGuardChecker = TypeChecker.typeNamed(
   RpcGuard,
   inPackage: 'dart_orpc_core',

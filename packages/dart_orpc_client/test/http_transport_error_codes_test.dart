@@ -6,7 +6,7 @@ import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
 void main() {
-  for (final code in RpcErrorCode.values) {
+  for (final code in RpcErrorCode.builtIn) {
     test(
       'HTTP ${code.statusCode} ${code.wireName} decodes into typed exception',
       () async {

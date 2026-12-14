@@ -134,12 +134,51 @@ final class RpcMethod {
     this.path,
     this.description,
     this.tags = const [],
+    this.errors = const [],
   });
 
   final String? name;
   final RestMapping? path;
   final String? description;
   final List<String> tags;
+
+  /// The errors the procedure can answer with, beyond those the framework
+  /// raises itself, such as `BAD_REQUEST` for invalid input.
+  ///
+  /// Each entry is an `RpcErrorCode` constant, such as `RpcErrorCode.notFound`
+  /// or an application code, or a class annotated with [RpcError]. OpenAPI
+  /// documents them with the procedure, and the generator checks that no two
+  /// declared codes share a wire name.
+  final List<Object> errors;
+}
+
+/// Declares a DTO as the typed details of an application error code.
+///
+/// ```dart
+/// @RpcError('OUT_OF_STOCK', status: 409, message: 'The item is out of stock.')
+/// @JsonSerializable()
+/// class OutOfStock with _$OutOfStockRpcError {
+///   const OutOfStock({required this.sku, required this.available});
+///   ...
+/// }
+/// ```
+///
+/// The generated `_$OutOfStockRpcError` mixin implements `RpcErrorDetails`,
+/// so a procedure throws `RpcException.withDetails(OutOfStock(...))`, and the
+/// generated `exception.outOfStock` getter decodes the details on a client.
+/// List the class in `RpcMethod.errors` to document it with a procedure.
+final class RpcError {
+  const RpcError(this.code, {required this.status, required this.message});
+
+  /// The wire name, in upper snake case, such as `OUT_OF_STOCK`. It must not
+  /// be a built-in code's.
+  final String code;
+
+  /// The HTTP status, from 400 to 599.
+  final int status;
+
+  /// The message `RpcException.withDetails` uses when it is given none.
+  final String message;
 }
 
 final class UseGuards {

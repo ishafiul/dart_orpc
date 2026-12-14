@@ -210,11 +210,11 @@ final class HttpRpcTransport implements RpcUnaryTransportWithOptions {
       );
       final code = _expectClientStringField(error, 'code', status);
       final message = _expectClientStringField(error, 'message', status);
-      final parsedCode = RpcErrorCode.tryParseWireName(code);
+      final parsedCode = RpcErrorCode.tryFromWire(code, statusCode: status);
 
       if (parsedCode == null) {
         throw _invalidResponse(
-          'RPC response from $responseUri returned unknown error code "$code".',
+          'RPC response from $responseUri returned malformed error code "$code".',
           status,
         );
       }

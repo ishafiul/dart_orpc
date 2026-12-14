@@ -101,13 +101,42 @@ void main() {
     );
 
     test(
-      'When the RPC error envelope has an unknown code then it throws RpcClientException',
+      'When the RPC error envelope has an application code then it throws RpcException with that code and the HTTP status',
       () async {
         final transport = HttpRpcTransport(
           baseUrl: 'http://localhost:3000',
           client: MockClient((request) async {
             return rpcJsonResponse({
-              'error': {'code': 'UNKNOWN', 'message': 'Bad state.'},
+              'error': {
+                'code': 'OUT_OF_STOCK',
+                'message': 'Sold out.',
+                'details': {'sku': 'A1'},
+              },
+            }, statusCode: 409);
+          }),
+        );
+
+        await expectLater(
+          () => transport.send(const RpcRequest(method: 'user.getById')),
+          throwsA(
+            isA<RpcException>()
+                .having((error) => error.code.wireName, 'wireName', 'OUT_OF_STOCK')
+                .having((error) => error.code.statusCode, 'statusCode', 409)
+                .having((error) => error.message, 'message', 'Sold out.')
+                .having((error) => error.details, 'details', {'sku': 'A1'}),
+          ),
+        );
+      },
+    );
+
+    test(
+      'When the RPC error envelope has a malformed code then it throws RpcClientException',
+      () async {
+        final transport = HttpRpcTransport(
+          baseUrl: 'http://localhost:3000',
+          client: MockClient((request) async {
+            return rpcJsonResponse({
+              'error': {'code': 'unknown', 'message': 'Bad state.'},
             }, statusCode: 500);
           }),
         );
@@ -118,7 +147,7 @@ void main() {
             isA<RpcClientException>().having(
               (error) => error.message,
               'message',
-              'RPC response from http://localhost:3000/rpc returned unknown error code "UNKNOWN".',
+              'RPC response from http://localhost:3000/rpc returned malformed error code "unknown".',
             ),
           ),
         );

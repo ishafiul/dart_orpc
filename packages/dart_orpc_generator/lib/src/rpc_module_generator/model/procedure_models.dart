@@ -86,6 +86,7 @@ final class _ResolvedProcedure {
     this.inputParameterName,
     this.description,
     this.tags = const [],
+    this.errors = const [],
     required this.inputUsesLuthor,
     required this.outputTypeCode,
     required this.outputTypeName,
@@ -116,6 +117,7 @@ final class _ResolvedProcedure {
   final String? inputParameterName;
   final String? description;
   final List<String> tags;
+  final List<_ResolvedProcedureError> errors;
   final bool inputUsesLuthor;
   final String outputTypeCode;
   final String outputTypeName;
@@ -138,6 +140,35 @@ final class _ResolvedProcedure {
   List<String> get guardTypeNames => [
     for (final guardBinding in guardBindings) guardBinding.typeName,
   ];
+}
+
+/// An error declared in `RpcMethod.errors`.
+final class _ResolvedProcedureError {
+  const _ResolvedProcedureError({
+    required this.wireName,
+    required this.statusCode,
+    this.builtInName,
+    this.detailsElement,
+    this.message,
+  });
+
+  final String wireName;
+  final int statusCode;
+
+  /// The `RpcErrorCode` constant of a built-in code, such as `notFound`.
+  final String? builtInName;
+
+  /// The `@RpcError` class sent as details.
+  final ClassElement? detailsElement;
+
+  /// The `@RpcError` default message.
+  final String? message;
+
+  /// How a duplicate-code error describes this declaration.
+  String get describe => switch (detailsElement) {
+    final details? => '${details.displayName} (status $statusCode)',
+    null => 'a code with status $statusCode',
+  };
 }
 
 enum _OutputCodecKind { dto, jsonValue, voidValue }

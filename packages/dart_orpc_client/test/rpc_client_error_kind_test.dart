@@ -55,7 +55,11 @@ void main() {
     for (final (name, body, status) in [
       ('an empty body', '', 200),
       ('a body that is not JSON', '{', 200),
-      ('an unknown error code', '{"error":{"code":"NOPE","message":"x"}}', 400),
+      (
+        'a malformed error code',
+        '{"error":{"code":"not a code","message":"x"}}',
+        400,
+      ),
       ('an HTTP error without an RPC error', '{"oops":true}', 502),
       ('no data field', '{"result":1}', 200),
     ]) {

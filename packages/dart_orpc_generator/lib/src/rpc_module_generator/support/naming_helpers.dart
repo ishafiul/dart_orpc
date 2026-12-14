@@ -36,16 +36,18 @@ List<_ResolvedOpenApiSchemaComponent> _collectOpenApiSchemaComponents(
 ) {
   final components = <String, _ResolvedOpenApiSchemaComponent>{};
 
-  late final void Function(Element? element) addComponent;
+  late final void Function(Element? element, {bool isErrorDetails})
+  addComponent;
   late final void Function(DartType type) collectRecursive;
 
-  addComponent = (Element? element) {
+  // `@RpcError` details are described whether or not they use luthor.
+  addComponent = (Element? element, {bool isErrorDetails = false}) {
     if (element == null) return;
     final name = element.displayName;
     if (components.containsKey(name)) {
       return;
     }
-    if (!_luthorChecker.hasAnnotationOfExact(element)) {
+    if (!isErrorDetails && !_luthorChecker.hasAnnotationOfExact(element)) {
       return;
     }
 
@@ -95,6 +97,10 @@ List<_ResolvedOpenApiSchemaComponent> _collectOpenApiSchemaComponents(
 
   for (final controller in controllerBindings) {
     for (final procedure in controller.procedures) {
+      // Errors are documented for /rpc/{method} too.
+      for (final error in procedure.errors) {
+        addComponent(error.detailsElement, isErrorDetails: true);
+      }
       if (procedure.path == null) {
         continue;
       }

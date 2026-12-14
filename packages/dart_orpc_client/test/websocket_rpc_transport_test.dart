@@ -9,7 +9,7 @@ import 'package:test/test.dart';
 void main() {
   group('Given a VM WebSocket RPC client transport', () {
     test(
-      'When the server returns an unknown RPC error code then the call fails as a transport contract error',
+      'When the server returns an application error code then the call fails with that code',
       () async {
         const codec = RpcWebSocketFrameCodec();
         final endpoint = await _serveWebSocket((socket) {
@@ -34,10 +34,45 @@ void main() {
         await expectLater(
           transport.send(const RpcRequest(method: 'test.call')),
           throwsA(
+            isA<RpcException>()
+                .having((error) => error.code.wireName, 'wireName', 'FUTURE_ERROR')
+                .having((error) => error.code.statusCode, 'statusCode', 500),
+          ),
+        );
+        expect(transport.pendingCalls, 0);
+      },
+    );
+
+    test(
+      'When the server returns a malformed RPC error code then the call fails as a transport contract error',
+      () async {
+        const codec = RpcWebSocketFrameCodec();
+        final endpoint = await _serveWebSocket((socket) {
+          socket.listen((message) {
+            final call = codec.decode(message) as RpcWebSocketCallFrame;
+            socket.add(
+              codec.encode(
+                RpcWebSocketErrorFrame(
+                  id: call.id,
+                  error: const RpcErrorBody(
+                    code: 'future error',
+                    message: 'unknown',
+                  ),
+                ),
+              ),
+            );
+          });
+        });
+        final transport = await WebSocketRpcTransport.connect(endpoint);
+        addTearDown(transport.close);
+
+        await expectLater(
+          transport.send(const RpcRequest(method: 'test.call')),
+          throwsA(
             isA<RpcClientException>().having(
               (error) => error.message,
               'message',
-              contains('unknown error code'),
+              contains('malformed error code'),
             ),
           ),
         );

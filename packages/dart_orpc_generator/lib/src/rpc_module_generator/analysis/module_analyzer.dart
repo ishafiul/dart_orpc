@@ -20,6 +20,7 @@ final class _ModuleAnalyzer {
     ];
     final allControllers = rootModule.allControllers;
     _validateUniqueProcedureContracts(rootModule, moduleElement: element);
+    _validateUniqueProcedureErrors(rootModule, moduleElement: element);
     final importedModules = rootModule.importedModules;
     final importedModulesWithRpcClients = importedModules
         .where((module) => module.rpcCompatibleControllers.isNotEmpty)

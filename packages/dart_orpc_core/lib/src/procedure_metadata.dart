@@ -1,5 +1,6 @@
 import 'dto_schema_metadata.dart';
 import 'json_utils.dart';
+import 'rpc_error_code.dart';
 
 enum ProcedureParameterSourceKind { rpcInput, path, query, header, body }
 
@@ -55,6 +56,20 @@ final class RestProcedureMetadata {
   final Map<String, String> headers;
 }
 
+/// An error a procedure declares in `RpcMethod.errors`.
+final class ProcedureErrorMetadata {
+  const ProcedureErrorMetadata(this.code, {this.detailsTypeCode, this.message});
+
+  final RpcErrorCode code;
+
+  /// The DTO sent as `error.details`, for an `@RpcError` class; `null` for a
+  /// bare code.
+  final String? detailsTypeCode;
+
+  /// The `@RpcError` default message, when there is one.
+  final String? message;
+}
+
 final class ProcedureCustomMetadata {
   const ProcedureCustomMetadata({required this.key, required this.value});
 
@@ -75,6 +90,7 @@ final class ProcedureMetadata {
     this.tags = const [],
     this.guardTypes = const [],
     this.securityRequirements = const [],
+    this.errors = const [],
     List<ProcedureCustomMetadata> customMetadata = const [],
     List<ProcedureParameterMetadata> parameters = const [],
   }) : _customMetadata = customMetadata,
@@ -91,6 +107,11 @@ final class ProcedureMetadata {
   final List<String> tags;
   final List<String> guardTypes;
   final List<ProcedureSecurityRequirement> securityRequirements;
+
+  /// The errors declared in `RpcMethod.errors`, in declaration order. The
+  /// framework's own errors, such as `BAD_REQUEST` for invalid input, are
+  /// not listed.
+  final List<ProcedureErrorMetadata> errors;
   final List<ProcedureCustomMetadata> _customMetadata;
   final List<ProcedureParameterMetadata> _parameters;
 

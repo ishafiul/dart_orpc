@@ -4,7 +4,7 @@ import 'package:test/test.dart';
 
 void main() {
   test(
-    'declared REST responses and shared transport errors appear in OpenAPI',
+    'declared REST responses and the errors a call can meet appear in OpenAPI',
     () {
       final document = createOpenApiDocument(
         title: 'API',
@@ -30,9 +30,8 @@ void main() {
       expect(responses['201']['content']['application/json']['schema'], {
         'type': 'string',
       });
-      for (final code in RpcErrorCode.values) {
-        expect(responses['${code.statusCode}']['description'], code.wireName);
-      }
+      expect(responses.keys, ['201', '500', 'default']);
+      expect(responses['500']['description'], 'INTERNAL_ERROR');
     },
   );
 

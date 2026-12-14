@@ -194,10 +194,10 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
           _protocolFailure('Unexpected error frame for call "$id".');
           return;
         }
-        final rpcCode = RpcErrorCode.tryParseWireName(error.code);
+        final rpcCode = RpcErrorCode.tryFromWire(error.code);
         final failure = rpcCode == null
             ? RpcClientException(
-                'WebSocket RPC returned unknown error code "${error.code}".',
+                'WebSocket RPC returned malformed error code "${error.code}".',
                 kind: RpcClientErrorKind.invalidResponse,
               )
             : RpcException(

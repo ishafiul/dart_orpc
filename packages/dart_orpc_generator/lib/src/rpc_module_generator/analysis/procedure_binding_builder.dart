@@ -21,6 +21,7 @@ _ResolvedProcedure _buildMethodBinding(
   final path = _readPathMapping(annotationReader);
   final description = annotationReader.peek('description')?.stringValue;
   final tags = _readTags(annotationReader);
+  final errors = _resolveProcedureErrors(method, annotationReader);
   final guardBindings = _mergeGuardBindings(
     inheritedGuardBindings,
     _resolveGuardBindings(
@@ -188,6 +189,7 @@ _ResolvedProcedure _buildMethodBinding(
     path: path,
     description: description,
     tags: tags,
+    errors: errors,
     parameters: invocationDetails.parameters,
     restInvocationParameters: invocationDetails.restInvocationParameters,
     restRpcInput: restRpcInput,
