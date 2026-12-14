@@ -1,0 +1,58 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "docs",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "doc",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "4321"
+      ],
+      "port": 4321
+    },
+    {
+      "name": "arch-site",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4400",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "/private/tmp/claude-501/-Users-ishaf--claude-spares-spare-FbeH1t/85b2c42b-bcf5-4472-9976-176e5ce0436d/scratchpad/arch-site/out"
+      ],
+      "port": 4400
+    },
+    {
+      "name": "interview",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4401",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "/private/tmp/claude-501/-Users-ishaf--claude-spares-spare-FbeH1t/85b2c42b-bcf5-4472-9976-176e5ce0436d/scratchpad/interview/out"
+      ],
+      "port": 4401
+    },
+    {
+      "name": "basic-app",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "PORT=3100",
+        "dart",
+        "run",
+        "apps/basic_app/bin/server.dart"
+      ],
+      "port": 3100
+    }
+  ]
+}
