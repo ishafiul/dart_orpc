@@ -313,6 +313,62 @@ void main() {
     });
   });
 
+  group('Given REST parameter metadata', () {
+    JsonObject schemaOf(
+      String typeCode, {
+      DtoFieldType? valueType,
+      DtoStringFormat? format,
+    }) => JsonSchemaGenerator(registry).parameter(
+      ProcedureParameterMetadata(
+        parameterName: 'value',
+        wireName: 'value',
+        source: ProcedureParameterSourceKind.query,
+        typeCode: typeCode,
+        valueType: valueType,
+        format: format,
+      ),
+    );
+
+    test('When it has only a type code Then the schema is not nullable', () {
+      expect(schemaOf('int?'), {'type': 'integer'});
+    });
+
+    test('When it is an enum Then the schema lists its JSON values', () {
+      expect(
+        schemaOf('Status', valueType: const DtoEnumType(['open', 'done'])),
+        {
+          'type': 'string',
+          'enum': ['open', 'done'],
+        },
+      );
+    });
+
+    test('When it is a DateTime Then the schema is a date-time string', () {
+      expect(
+        schemaOf(
+          'DateTime?',
+          valueType: const DtoStringType(),
+          format: DtoStringFormat.dateTime,
+        ),
+        {'type': 'string', 'format': 'date-time'},
+      );
+    });
+
+    test('When it is a list Then the format applies to each element', () {
+      expect(
+        schemaOf(
+          'List<DateTime>',
+          valueType: const DtoListType(DtoStringType()),
+          format: DtoStringFormat.dateTime,
+        ),
+        {
+          'type': 'array',
+          'items': {'type': 'string', 'format': 'date-time'},
+        },
+      );
+    });
+  });
+
   group('Given procedure metadata', () {
     late JsonSchemaGenerator generator;
 

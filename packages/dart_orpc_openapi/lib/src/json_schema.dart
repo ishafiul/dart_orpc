@@ -78,6 +78,29 @@ final class JsonSchemaGenerator {
     return writer.finish(writer.typeCode(typeCode, root: true));
   }
 
+  /// The schema of the value of a REST path, query or header [parameter]:
+  /// its [ProcedureParameterMetadata.valueType] and format when it has one,
+  /// such as an enum or a repeated query parameter, or else its type code.
+  ///
+  /// The schema is not nullable: whether the parameter may be absent is the
+  /// parameter's `required`, not its schema.
+  JsonObject parameter(ProcedureParameterMetadata parameter) {
+    final writer = _SchemaWriter(this);
+    final valueType = parameter.valueType;
+    if (valueType == null) {
+      final typeCode = parameter.typeCode.trim();
+      return writer.finish(
+        writer.typeCode(
+          typeCode.endsWith('?')
+              ? typeCode.substring(0, typeCode.length - 1)
+              : typeCode,
+          root: true,
+        ),
+      );
+    }
+    return writer.finish(writer.parameterValue(valueType, parameter.format));
+  }
+
   /// The schema of [procedure]'s input, or `null` when it takes none.
   ///
   /// Tool APIs that need parameters even for a procedure without input
@@ -187,6 +210,22 @@ final class _SchemaWriter {
       'bool' => {'type': 'boolean'},
       'Object' || 'dynamic' => <String, Object?>{},
       _ => {'type': 'object'},
+    };
+  }
+
+  /// [type] with [format] on the value, or on each element of a list.
+  JsonObject parameterValue(DtoFieldType type, DtoStringFormat? format) {
+    if (format == null) return _fieldType(type);
+    final formatted = _constraints(
+      const DtoStringType(),
+      DtoFieldConstraints(format: format),
+    );
+    return switch (type) {
+      DtoListType(:final element) => {
+        'type': 'array',
+        'items': {..._fieldType(element), ...formatted},
+      },
+      _ => {..._fieldType(type), ...formatted},
     };
   }
 
