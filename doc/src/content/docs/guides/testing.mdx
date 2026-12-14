@@ -16,14 +16,31 @@ Instantiate services with fake repositories/typed dependencies. Check domain beh
 After generating and importing `app.orpc.dart`, invoke a procedure without HTTP:
 
 ```dart
-final registry = const AppModule().procedureRegistry();
+final registry = await const AppModule().procedureRegistry();
 final result = await registry.dispatchUnary(
   RpcContext(headers: const {}),
   const RpcRequest(method: 'todo.getById', input: {'id': 1}),
 );
 ```
 
-Use seeded dependencies or create the item first. Protected procedures need the same trusted context/guard dependencies as production. Direct dispatch tests validation, guards, handler behavior, and encoding but does not test HTTP policy or framing. Registry helpers may construct owned resources; prefer an app/container with explicit cleanup for integration fixtures.
+Use seeded dependencies or create the item first. Protected procedures need the same trusted context/guard dependencies as production. Direct dispatch tests validation, guards, handler behavior, and encoding but does not test HTTP policy or framing. Nothing disposes the providers a registry helper builds; for fixtures that own resources, build an app and close it in teardown.
+
+## Replacing providers
+
+Pass a generated overrides object to swap a provider for a fake or a test-owned resource. The replacement reaches every module that depends on the provider:
+
+```dart
+setUp(() async {
+  database = AppDatabase.atPath('${directory.path}/todos.db');
+  addTearDown(database.close);
+  app = await const AppModule().buildRpcApp(
+    overrides: AppModuleOverrides(appDatabase: database),
+  );
+  addTearDown(app.close);
+});
+```
+
+`app.close` does not dispose an override, so the test closes `database` itself. See [Overriding providers in tests](/dart-orpc/guides/modules-and-providers#overriding-providers-in-tests).
 
 ## The generated client without a server
 
@@ -33,7 +50,7 @@ Use seeded dependencies or create the item first. Protected procedures need the 
 import 'package:dart_orpc/dart_orpc.dart';
 import 'package:dart_orpc/testing.dart';
 
-final app = const TodoModule().buildRpcApp(appDatabase: database);
+final app = await const TodoModule().buildRpcApp(appDatabase: database);
 final client = const TodoModule().createClient(
   transports: RpcClientTransports.duplex(
     InMemoryRpcTransport(app, headers: {'authorization': 'Bearer $token'}),

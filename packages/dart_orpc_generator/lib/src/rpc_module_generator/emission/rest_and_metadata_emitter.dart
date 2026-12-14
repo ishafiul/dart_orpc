@@ -97,14 +97,20 @@ void _writeRestRouteRegistries(
     ..writeln('}')
     ..writeln()
     ..writeln(
-      'RestRouteRegistry ${names.createRestRouteRegistryName}(${_dependencyParameterDeclaration(context)}) =>',
+      '/// Builds the providers and returns the REST routes; nothing disposes',
     )
     ..writeln(
-      '    ${names.createRestRouteRegistryFromContainerName}(${names.createContainerName}(${_dependencyArgumentList(context)}));',
+      '/// the providers. Use `buildRpcApp`, whose `close` does, to manage them.',
+    )
+    ..writeln(
+      'Future<RestRouteRegistry> ${names.createRestRouteRegistryName}(${_containerParameterDeclaration(context)}) async =>',
+    )
+    ..writeln(
+      '    ${names.createRestRouteRegistryFromContainerName}(await ${names.createContainerName}(${_containerArgumentList(context)}));',
     )
     ..writeln()
     ..writeln(
-      'RestRouteRegistry ${names.composeRestRouteRegistryName}(${_dependencyParameterDeclaration(context)}) => ${names.createRestRouteRegistryName}(${_dependencyArgumentList(context)});',
+      'Future<RestRouteRegistry> ${names.composeRestRouteRegistryName}(${_containerParameterDeclaration(context)}) => ${names.createRestRouteRegistryName}(${_containerArgumentList(context)});',
     );
 }
 

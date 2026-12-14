@@ -6,7 +6,7 @@ description: Enable typed server streams, configure transport capabilities, and 
 ## Enable WebSocket explicitly
 
 ```dart
-final app = const AppModule().buildRpcApp(
+final app = await const AppModule().buildRpcApp(
   webSocket: const RpcWebSocketServerOptions(),
 );
 ```

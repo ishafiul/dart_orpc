@@ -9,10 +9,10 @@ Import the module's `.orpc.dart` library. A module instance exposes:
 
 | Method | Result |
 | --- | --- |
-| `buildRpcApp(...)` | `RpcHttpApp` sharing one generated provider container |
+| `buildRpcApp(...)` | `Future<RpcHttpApp>` sharing one generated provider container |
 | `createClient(transports: ...)` | Generated root client, e.g. `AppClient` |
-| `procedureRegistry()` | `RpcProcedureRegistry` |
-| `restRouteRegistry()` | `RestRouteRegistry` |
+| `procedureRegistry(...)` | `Future<RpcProcedureRegistry>` |
+| `restRouteRegistry(...)` | `Future<RestRouteRegistry>` |
 | `procedureMetadata()` | `ProcedureMetadataRegistry` |
 | `dtoSchemaRegistry()` | `DtoSchemaRegistry` |
 | `openApiDocument(options: ...)` | `JsonObject` OpenAPI document |
@@ -23,6 +23,7 @@ Isolated modules can introduce additional required typed dependencies. Inspect e
 
 | Option | Default | Purpose |
 | --- | --- | --- |
+| `overrides` | `XModuleOverrides()` | Replace providers, e.g. with test fakes; the caller owns them. Present when the app has providers |
 | `openApi` | `OpenApiDocumentOptions()` | Document info and servers |
 | `docs` | `RpcHttpDocsOptions()` | Docs/schema paths, HTML, auth |
 | `staticAssets` | null | Static files |

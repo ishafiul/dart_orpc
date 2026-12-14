@@ -82,9 +82,32 @@ final class GeneratorBuilderRun {
     return readerWriter.testing.readString(outputAsset);
   }
 
+  /// [generatedOutput] without layout: whitespace runs become one space,
+  /// and none is kept inside brackets or before a trailing comma's bracket.
+  /// Expectations on it hold however the formatter wraps a line.
+  String get compactOutput => compactDart(generatedOutput);
+
   Iterable<AssetId> get moduleOutputs =>
       moduleResult.outputs.where((asset) => asset.path.endsWith('.orpc.dart'));
 }
+
+/// [source] without layout; see [GeneratorBuilderRun.compactOutput].
+String compactDart(String source) => source
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .replaceAllMapped(RegExp(r',\s*([)\]}])'), (match) => match[1]!)
+    .replaceAllMapped(RegExp(r'([(\[]) '), (match) => match[1]!)
+    .replaceAllMapped(RegExp(r' ([)\]])'), (match) => match[1]!);
+
+/// How the generated container builds the provider [name] with [creation],
+/// for example `builtProvider('userService', 'UserService()')`. Every
+/// provider can be overridden, unless the module has no providers at all.
+String builtProvider(String name, String creation, {bool isAsync = false}) =>
+    'final $name = overrides.$name ?? await scope.own('
+    '${isAsync ? 'await ' : ''}$creation);';
+
+/// How the generated container builds the controller [name] with [creation].
+String builtController(String name, String creation) =>
+    'final $name = await scope.own($creation);';
 
 int countMatches(String value, String pattern) {
   return RegExp(RegExp.escape(pattern)).allMatches(value).length;

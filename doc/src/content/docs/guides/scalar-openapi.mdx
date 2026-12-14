@@ -8,7 +8,7 @@ description: Configure the actual OpenAPI document, schema sources, docs routes,
 ## Mount documentation
 
 ```dart
-final app = const AppModule().buildRpcApp(
+final app = await const AppModule().buildRpcApp(
   openApi: const OpenApiDocumentOptions(
     title: 'Todo API',
     version: '1.0.0',

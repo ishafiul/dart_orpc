@@ -28,7 +28,7 @@ Define and share one key constant; key instances identify bindings:
 ```dart
 const tenantKey = RpcContextKey<String>('app.tenant');
 
-final app = const AppModule().buildRpcApp(
+final app = await const AppModule().buildRpcApp(
   bindings: const RpcContextBindings.empty().withValue(tenantKey, 'demo'),
 );
 ```
@@ -103,7 +103,7 @@ RpcException? mapError(Object error, StackTrace stackTrace) => switch (error) {
   _ => null,
 };
 
-final app = const AppModule().buildRpcApp(
+final app = await const AppModule().buildRpcApp(
   serverOptions: RpcHttpServerOptions(mapError: mapError),
 );
 ```
@@ -219,7 +219,7 @@ Output validation failures are different: they are the server's bug, so clients 
 When procedure output fails validation, `error` is the generic `INTERNAL_ERROR` `RpcException` the client received, and its server-only `diagnostic` is an `RpcOutputValidationDiagnostic` with the procedure's `method` and the validation `issues`, but not the output itself. It is reported on HTTP RPC, REST, SSE and WebSocket, and `error.toString()` includes it for logs.
 
 ```dart
-final app = const AppModule().buildRpcApp(
+final app = await const AppModule().buildRpcApp(
   serverOptions: RpcHttpServerOptions(
     onError: (event) {
       if (event.transport == RpcTransportKind.webSocket) {

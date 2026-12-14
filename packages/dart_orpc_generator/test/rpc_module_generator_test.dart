@@ -11,7 +11,8 @@ void main() {
 
       expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
       final container = RegExp(
-        r'_\$AppModuleContainer _\$createAppModuleContainer\(\) \{[^}]*\}',
+        r'_\$createAppModuleContainer\(\{.*?\n\}\);',
+        dotAll: true,
       ).firstMatch(run.generatedOutput)!.group(0)!;
       expect(RegExp(r'SharedService\(').allMatches(container), hasLength(1));
       expect(RegExp(r'SharedController\(').allMatches(container), hasLength(1));
@@ -124,13 +125,13 @@ final class SharedModule {
       expect(
         generatedOutput,
         contains(
-          'RpcProcedureRegistry _\$createAppModuleProcedureRegistry() =>',
+          'Future<RpcProcedureRegistry> _\$createAppModuleProcedureRegistry({',
         ),
       );
       expect(generatedOutput, contains('class _\$AppModuleContainer {'));
       expect(
         generatedOutput,
-        contains('_\$AppModuleContainer _\$createAppModuleContainer() {'),
+        contains('Future<_\$AppModuleContainer> _\$createAppModuleContainer({'),
       );
       expect(
         generatedOutput,
@@ -156,7 +157,9 @@ final class SharedModule {
       );
       expect(
         generatedOutput,
-        contains('RestRouteRegistry _\$createAppModuleRestRouteRegistry() =>'),
+        contains(
+          'Future<RestRouteRegistry> _\$createAppModuleRestRouteRegistry({',
+        ),
       );
       expect(
         generatedOutput,
@@ -178,13 +181,13 @@ final class SharedModule {
       );
       expect(
         generatedOutput,
-        contains('RpcHttpApp dartOrpcBuildAppModuleRpcApp({'),
+        contains('Future<RpcHttpApp> dartOrpcBuildAppModuleRpcApp({'),
       );
       expect(
         generatedOutput,
         contains('extension DartOrpcAppModuleGenerated on AppModule {'),
       );
-      expect(generatedOutput, contains('RpcHttpApp buildRpcApp({'));
+      expect(generatedOutput, contains('Future<RpcHttpApp> buildRpcApp({'));
       for (final option in [
         'bool sseFlushEachChunk = true',
         'bool encodeJsonToBytes = true',
@@ -217,7 +220,7 @@ final class SharedModule {
       );
       expect(
         generatedOutput,
-        contains('final container = _\$createAppModuleContainer();'),
+        contains('final container = await _\$createAppModuleContainer('),
       );
       expect(generatedOutput, contains('procedures: procedures'));
       expect(generatedOutput, contains('restRoutes: restRoutes'));
@@ -257,13 +260,16 @@ final class SharedModule {
         contains('Iterable<RpcHttpRoute> routes = const []'),
       );
       expect(
-        countMatches(generatedOutput, 'final userService = UserService();'),
+        countMatches(
+          run.compactOutput,
+          builtProvider('userService', 'UserService()'),
+        ),
         1,
       );
       expect(
         countMatches(
-          generatedOutput,
-          'final userController = UserController(userService);',
+          run.compactOutput,
+          builtController('userController', 'UserController(userService)'),
         ),
         1,
       );
@@ -358,13 +364,16 @@ final class SharedModule {
       final output = run.generatedOutput;
       final private = _parameterList(
         output,
-        r'RpcHttpApp _$buildAppModuleRpcApp({',
+        r'Future<RpcHttpApp> _$buildAppModuleRpcApp({',
       );
       final public = _parameterList(
         output,
-        'RpcHttpApp dartOrpcBuildAppModuleRpcApp({',
+        'Future<RpcHttpApp> dartOrpcBuildAppModuleRpcApp({',
       );
-      final extension = _parameterList(output, 'RpcHttpApp buildRpcApp({');
+      final extension = _parameterList(
+        output,
+        'Future<RpcHttpApp> buildRpcApp({',
+      );
 
       expect(private, anyElement(startsWith('RpcContextBindings bindings')));
       expect(
@@ -402,10 +411,13 @@ final class SharedModule {
       expect(run.succeeded, isTrue);
 
       final generatedOutput = run.generatedOutput;
-      expect(generatedOutput, contains('final authGuard = AuthGuard();'));
       expect(
-        generatedOutput,
-        contains('final userReadGuard = UserReadGuard(userService);'),
+        run.compactOutput,
+        contains(builtProvider('authGuard', 'AuthGuard()')),
+      );
+      expect(
+        run.compactOutput,
+        contains(builtProvider('userReadGuard', 'UserReadGuard(userService)')),
       );
       expect(
         generatedOutput,
@@ -460,7 +472,9 @@ final class SharedModule {
       );
       expect(
         generatedOutput,
-        contains('RestRouteRegistry _\$createAppModuleRestRouteRegistry() =>'),
+        contains(
+          'Future<RestRouteRegistry> _\$createAppModuleRestRouteRegistry({',
+        ),
       );
       expect(generatedOutput, contains("rpcMethod: 'user.getById',"));
       expect(generatedOutput, contains("rpcMethod: 'user.findBySlug',"));
@@ -677,16 +691,22 @@ final class SharedModule {
 
       final generatedOutput = run.generatedOutput;
       expect(
-        generatedOutput,
-        contains('final userController = UserController(userService);'),
+        run.compactOutput,
+        contains(
+          builtController('userController', 'UserController(userService)'),
+        ),
       );
       expect(
-        generatedOutput,
-        contains('final adminController = AdminController(userService);'),
+        run.compactOutput,
+        contains(
+          builtController('adminController', 'AdminController(userService)'),
+        ),
       );
       expect(
-        generatedOutput,
-        contains('final userController = UserController(userService);'),
+        run.compactOutput,
+        contains(
+          builtController('userController', 'UserController(userService)'),
+        ),
       );
       expect(generatedOutput, isNot(contains('userModuleRuntime')));
       expect(
@@ -713,8 +733,14 @@ final class SharedModule {
       final run = await runModuleBuilder(_constructorFactoryBindingsSource);
 
       expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
-      expect(run.generatedOutput, contains('final clock = Clock.system();'));
-      expect(run.generatedOutput, contains('final ledger = Ledger(clock);'));
+      expect(
+        run.compactOutput,
+        contains(builtProvider('clock', 'Clock.system()')),
+      );
+      expect(
+        run.compactOutput,
+        contains(builtProvider('ledger', 'Ledger(clock)')),
+      );
     });
 
     test('When provider bindings map interfaces and factories then constructor dependencies are injected and optional ones stay optional', () async {
@@ -722,49 +748,48 @@ final class SharedModule {
 
       expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
       expect(
-        run.generatedOutput,
-        contains('final userRepository = MemoryUserRepository();'),
+        run.compactOutput,
+        contains(builtProvider('userRepository', 'MemoryUserRepository()')),
       );
       expect(
-        run.generatedOutput,
-        contains('final genericRepository = MemoryGenericRepository();'),
-      );
-      expect(
-        run.generatedOutput,
-        contains('final searchClient = createSearchClient(userRepository);'),
-      );
-      expect(
-        run.generatedOutput,
-        contains('final optionalService = OptionalService();'),
-      );
-      expect(
-        run.generatedOutput,
-        matches(
-          RegExp(
-            r'final repositoryService = RepositoryService\(\s*userRepository,\s*searchClient: searchClient,\s*\);',
-          ),
+        run.compactOutput,
+        contains(
+          builtProvider('genericRepository', 'MemoryGenericRepository()'),
         ),
-        reason: run.generatedOutput
-            .split('\n')
-            .where(
-              (line) =>
-                  line.contains('repositoryService') ||
-                  line.contains('searchClient'),
-            )
-            .join('\n'),
       );
       expect(
-        run.generatedOutput,
-        contains('Future<void> dispose() => disposeRpcProviders(['),
+        run.compactOutput,
+        contains(
+          builtProvider('searchClient', 'createSearchClient(userRepository)'),
+        ),
       );
       expect(
-        run.generatedOutput,
-        matches(
-          RegExp(
-            r'disposeRpcProviders\(\[\s*repositoryService,\s*searchClient,\s*genericRepository,\s*userRepository,\s*optionalService,\s*\]\);',
+        run.compactOutput,
+        contains(builtProvider('optionalService', 'OptionalService()')),
+      );
+      expect(
+        run.compactOutput,
+        contains(
+          builtProvider(
+            'repositoryService',
+            'RepositoryService(userRepository, searchClient: searchClient)',
           ),
         ),
       );
+      expect(
+        run.generatedOutput,
+        contains('Future<void> dispose() => _scope.dispose();'),
+        reason: 'the scope disposes what it owns, in reverse build order',
+      );
+      final buildOrder = [
+        'optionalService',
+        'userRepository',
+        'genericRepository',
+        'searchClient',
+        'repositoryService',
+      ].map((name) => run.compactOutput.indexOf('final $name = ')).toList();
+      expect(buildOrder, everyElement(isNot(-1)));
+      expect(buildOrder, orderedEquals([...buildOrder]..sort()));
       expect(run.generatedOutput, contains('onClose: container.dispose,'));
       expect(run.generatedOutput, isNot(contains('required Logger logger')));
       expect(parseString(content: run.generatedOutput).errors, isEmpty);
@@ -794,15 +819,23 @@ final class SharedModule {
       final run = await runModuleBuilder(_globalModuleSource);
 
       expect(run.succeeded, isTrue);
-      expect(run.generatedOutput, contains(r'_$createAppModuleContainer() {'));
-      expect(run.generatedOutput, contains('final database = Database();'));
       expect(
         run.generatedOutput,
-        contains('final todoService = TodoService(database);'),
+        contains(r'Future<_$AppModuleContainer> _$createAppModuleContainer({'),
       );
       expect(
-        run.generatedOutput,
-        contains('final todoController = TodoController(todoService);'),
+        run.compactOutput,
+        contains(builtProvider('database', 'Database()')),
+      );
+      expect(
+        run.compactOutput,
+        contains(builtProvider('todoService', 'TodoService(database)')),
+      );
+      expect(
+        run.compactOutput,
+        contains(
+          builtController('todoController', 'TodoController(todoService)'),
+        ),
       );
       expect(run.generatedOutput, contains(r'class _$TodoModuleContainer'));
       expect(run.generatedOutput, contains('required Database database'));
@@ -839,8 +872,10 @@ final class SharedModule {
 
       final generatedOutput = run.generatedOutput;
       expect(
-        generatedOutput,
-        contains('final adminController = AdminController(userService);'),
+        run.compactOutput,
+        contains(
+          builtController('adminController', 'AdminController(userService)'),
+        ),
       );
       expect(generatedOutput, contains("method: 'admin.lookup',"));
     });
@@ -893,7 +928,8 @@ final class SharedModule {
         run.generatedOutput,
         matches(
           RegExp(
-            r'procedureRegistry\(\{\s*required MissingDependency missingDependency,?\s*\}\)',
+            r'Future<RpcProcedureRegistry> procedureRegistry\(\{\s*required MissingDependency missingDependency,'
+            r'\s*AppModuleOverrides overrides = const AppModuleOverrides\(\),?\s*\}\)',
           ),
         ),
         reason: 'the extension must accept and forward the requirement',
@@ -902,7 +938,8 @@ final class SharedModule {
         run.generatedOutput,
         matches(
           RegExp(
-            r'restRouteRegistry\(\{\s*required MissingDependency missingDependency,?\s*\}\)',
+            r'Future<RestRouteRegistry> restRouteRegistry\(\{\s*required MissingDependency missingDependency,'
+            r'\s*AppModuleOverrides overrides = const AppModuleOverrides\(\),?\s*\}\)',
           ),
         ),
       );

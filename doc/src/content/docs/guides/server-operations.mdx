@@ -10,7 +10,7 @@ description: Configure HTTP policies, CORS, health, metrics, static assets, envi
 Generated `buildRpcApp` creates shared provider, RPC, and REST registries. Runtime policies are explicit:
 
 ```dart
-final app = const AppModule().buildRpcApp(
+final app = await const AppModule().buildRpcApp(
   health: const RpcHttpHealthOptions(
     livenessPath: '/live',
     readinessPath: '/ready',

@@ -278,14 +278,12 @@ _ProviderDefinition _factoryProviderDefinition(
       element: factory,
     );
   }
-  if (_isFutureType(factory.returnType)) {
-    throw InvalidGenerationSourceError(
-      'Provider factory "${factory.displayName}" must be synchronous.',
-      element: factory,
-    );
-  }
+  final isAsync = _isAsyncResultType(factory.returnType);
+  final providedInstanceType = isAsync
+      ? _unwrapAsyncResult(factory.returnType)
+      : factory.returnType;
   if (!providedType.element.library.typeSystem.isSubtypeOf(
-    factory.returnType,
+    providedInstanceType,
     providedType,
   )) {
     throw InvalidGenerationSourceError(
@@ -310,6 +308,7 @@ _ProviderDefinition _factoryProviderDefinition(
     providerElement: factory,
     creationTarget: invocationTarget,
     parameters: factory.formalParameters,
+    isAsync: isAsync,
   );
 }
 

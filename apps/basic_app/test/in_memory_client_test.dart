@@ -12,7 +12,7 @@ void main() {
   late AppDatabase database;
   late TodoClientRoot client;
 
-  setUp(() {
+  setUp(() async {
     final directory = Directory.systemTemp.createTempSync('basic-app-memory');
     addTearDown(() => directory.deleteSync(recursive: true));
     database = AppDatabase.atPath('${directory.path}/todos.db');
@@ -25,10 +25,11 @@ void main() {
       },
       issuer: env.jwtIssuer,
     ).sign(SecretKey(env.jwtSecret));
-    final app = const TodoModule().buildRpcApp(
+    final app = await const TodoModule().buildRpcApp(
       appDatabase: database,
       bindings: const RpcContextBindings.empty().withValue(appEnvKey, env),
     );
+    addTearDown(app.close);
     client = const TodoModule().createClient(
       transports: RpcClientTransports.duplex(
         InMemoryRpcTransport(app, headers: {'authorization': 'Bearer $token'}),

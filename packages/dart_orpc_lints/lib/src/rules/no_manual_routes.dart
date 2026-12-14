@@ -20,7 +20,7 @@ class NoManualRoutes extends AnalysisRule {
         'generated client do not know about.',
     correctionMessage:
         'Declare the endpoint as an @RpcMethod on a @Controller (with a '
-        'RestMapping for REST), and serve it with buildRpcApp().listen().',
+        'RestMapping for REST), and serve it with (await buildRpcApp()).listen().',
     severity: DiagnosticSeverity.ERROR,
   );
 

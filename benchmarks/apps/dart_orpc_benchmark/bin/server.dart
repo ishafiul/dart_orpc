@@ -7,7 +7,7 @@ import 'package:dart_orpc_benchmark/benchmark_app.orpc.dart';
 const _message = 'Hello, World!';
 
 Future<void> main() async {
-  final app = const BenchmarkModule().buildRpcApp(
+  final app = await const BenchmarkModule().buildRpcApp(
     middleware: [_microBenchmarkMiddleware],
   );
 

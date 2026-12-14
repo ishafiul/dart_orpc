@@ -8,6 +8,7 @@ final class _ProviderDefinition {
     required this.providerElement,
     required this.creationTarget,
     required this.parameters,
+    this.isAsync = false,
   });
 
   final String typeKey;
@@ -16,6 +17,9 @@ final class _ProviderDefinition {
   final Element providerElement;
   final String creationTarget;
   final List<FormalParameterElement> parameters;
+
+  /// Whether [creationTarget] is a factory returning a `Future`.
+  final bool isAsync;
 }
 
 final class _ResolvedInstantiation {
@@ -25,7 +29,8 @@ final class _ResolvedInstantiation {
     required this.variableName,
     required this.providerElement,
     required this.tokenElement,
-    required this.code,
+    required this.creationExpression,
+    required this.isAsync,
   });
 
   final String typeKey;
@@ -33,7 +38,11 @@ final class _ResolvedInstantiation {
   final String variableName;
   final Element providerElement;
   final InterfaceElement tokenElement;
-  final String code;
+
+  /// Builds the provider, for example `AuthService(appDatabase)`. When
+  /// [isAsync], it evaluates to a `Future` that must be awaited.
+  final String creationExpression;
+  final bool isAsync;
 }
 
 final class _ExternalProviderRequirement {

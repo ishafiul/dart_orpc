@@ -27,7 +27,7 @@ void _writeOpenApiSections(StringBuffer buffer, _ModuleGenerationPlan context) {
     )
     ..writeln()
     ..writeln(
-      'RpcHttpApp ${names.buildAppName}(${_buildAppParameterBlock(context)}) {',
+      'Future<RpcHttpApp> ${names.buildAppName}(${_buildAppParameterBlock(context)}) async {',
     )
     ..writeln(
       '  final effectiveOpenApi = openApi ?? const OpenApiDocumentOptions();',
@@ -38,7 +38,7 @@ void _writeOpenApiSections(StringBuffer buffer, _ModuleGenerationPlan context) {
     )
     ..writeln('  final effectiveOpenApiPath = effectiveDocs.openApiPath;')
     ..writeln(
-      '  final container = ${names.createContainerName}(${_dependencyArgumentList(context)});',
+      '  final container = await ${names.createContainerName}(${_containerArgumentList(context)});',
     )
     ..writeln(
       '  final procedures = ${names.createRegistryFromContainerName}(container);',
@@ -71,6 +71,6 @@ void _writeOpenApiSections(StringBuffer buffer, _ModuleGenerationPlan context) {
     ..writeln('}')
     ..writeln()
     ..writeln(
-      'RpcHttpApp ${names.composeBuildAppName}(${_buildAppParameterBlock(context)}) => ${names.buildAppName}(${_buildAppForwardedArguments(context)});',
+      'Future<RpcHttpApp> ${names.composeBuildAppName}(${_buildAppParameterBlock(context)}) => ${names.buildAppName}(${_buildAppForwardedArguments(context)});',
     );
 }

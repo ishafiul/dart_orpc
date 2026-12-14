@@ -5,8 +5,11 @@ import 'package:drift/drift.dart';
 
 part 'app_database.g.dart';
 
+const _openAndMigrateQuery = 'SELECT 1';
+
 @DriftDatabase(tables: [Todos, Users])
-class AppDatabase extends _$AppDatabase implements RpcDisposable {
+class AppDatabase extends _$AppDatabase
+    implements RpcInitializable, RpcDisposable {
   AppDatabase(super.e);
 
   factory AppDatabase.atPath(String path) =>
@@ -14,6 +17,9 @@ class AppDatabase extends _$AppDatabase implements RpcDisposable {
 
   factory AppDatabase.atDefaultPath() =>
       AppDatabase.atPath(defaultDatabasePath());
+
+  @override
+  Future<void> onInit() => customSelect(_openAndMigrateQuery).get();
 
   @override
   Future<void> dispose() => close();

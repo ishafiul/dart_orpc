@@ -21,7 +21,10 @@ final class Module {
 
 /// Binds an injectable token to a generated class or factory.
 ///
-/// Providers are singletons within one generated application container.
+/// Providers are singletons within one generated application container. A
+/// provider that implements `RpcInitializable` is initialized right after it
+/// is built and before anything that depends on it; one that implements
+/// `RpcDisposable` is disposed when the app closes.
 final class RpcProviderBinding {
   const RpcProviderBinding.useClass({
     required this.provide,
@@ -39,7 +42,9 @@ final class RpcProviderBinding {
   /// Injectable class used to create [provide].
   final Type? useClass;
 
-  /// Top-level or static synchronous factory used to create [provide].
+  /// Top-level function, static method or constructor that creates
+  /// [provide]. It may return a `Future`: the app awaits it while it is
+  /// built, before building anything that depends on it.
   final Function? factory;
 }
 

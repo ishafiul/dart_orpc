@@ -18,7 +18,7 @@ import 'package:dart_orpc/dart_orpc.dart';
 import 'package:todo_api/todo_api.dart';
 
 Future<void> main() async {
-  final app = const AppModule().buildRpcApp(observer: RpcLogger());
+  final app = await const AppModule().buildRpcApp(observer: RpcLogger());
   await app.listen(3000, hostname: '127.0.0.1');
 }
 ```
@@ -113,7 +113,7 @@ The handler gets a context with the app's bindings and whatever middleware bound
 A practical replacement for the minimal app construction:
 
 ```dart
-final app = const AppModule().buildRpcApp(
+final app = await const AppModule().buildRpcApp(
   openApi: const OpenApiDocumentOptions(title: 'Todo API'),
   health: const RpcHttpHealthOptions(),
   maxConcurrentRequests: 128,

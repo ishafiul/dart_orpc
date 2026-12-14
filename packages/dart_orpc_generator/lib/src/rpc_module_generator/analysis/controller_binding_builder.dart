@@ -2,12 +2,12 @@ part of '../../rpc_module_generator.dart';
 
 /// Analyzes a controller the dependency layer has already planned.
 ///
-/// [instanceName] and [instantiationCode] say how the container builds it.
+/// [instanceName] and [creationExpression] say how the container builds it.
 _ControllerBinding _buildControllerBinding(
   InterfaceElement controllerElement, {
   required Map<String, String> availableProviders,
   required String instanceName,
-  required String instantiationCode,
+  required String creationExpression,
 }) {
   if (controllerElement is! ClassElement ||
       controllerElement.isAbstract ||
@@ -66,7 +66,7 @@ _ControllerBinding _buildControllerBinding(
   return _ControllerBinding(
     typeName: controllerElement.displayName,
     instanceName: instanceName,
-    instantiationCode: instantiationCode,
+    creationExpression: creationExpression,
     controllerElement: controllerElement,
     clientClassName: _clientClassNameFor(controllerElement.displayName),
     clientGetterName: _clientGetterNameFor(namespace),

@@ -24,8 +24,31 @@ import 'package:basic_app/modules/todo_analysis/todo_analysis_module.dart';
 import 'package:basic_app/modules/todo_analysis/todo_analysis_service.dart';
 import 'package:dart_orpc/dart_orpc.dart';
 
+/// Replacements for the providers of an app built from
+/// [TodoAnalysisModule], for tests.
+///
+/// Each field that is set replaces that provider for everything
+/// that depends on it. The app does not build, initialize or
+/// dispose a replacement: whoever passes it owns it.
+final class TodoAnalysisModuleOverrides {
+  const TodoAnalysisModuleOverrides({
+    this.todoService,
+    this.basicAppJwtAuthGuard,
+    this.todoRouteLoggerGuard,
+    this.todoPermissionGuard,
+    this.todoAnalysisService,
+  });
+
+  final TodoService? todoService;
+  final BasicAppJwtAuthGuard? basicAppJwtAuthGuard;
+  final TodoRouteLoggerGuard? todoRouteLoggerGuard;
+  final TodoPermissionGuard? todoPermissionGuard;
+  final TodoAnalysisService? todoAnalysisService;
+}
+
 class _$TodoAnalysisModuleContainer {
-  _$TodoAnalysisModuleContainer({
+  _$TodoAnalysisModuleContainer(
+    this._scope, {
     required this.todoService,
     required this.basicAppJwtAuthGuard,
     required this.todoRouteLoggerGuard,
@@ -34,6 +57,8 @@ class _$TodoAnalysisModuleContainer {
     required this.todoController,
     required this.todoAnalysisController,
   });
+
+  final RpcProviderScope _scope;
 
   final TodoService todoService;
 
@@ -49,32 +74,31 @@ class _$TodoAnalysisModuleContainer {
 
   final TodoAnalysisController todoAnalysisController;
 
-  Future<void> dispose() => disposeRpcProviders([
-    todoAnalysisController,
-    todoController,
-    todoAnalysisService,
-    todoPermissionGuard,
-    todoRouteLoggerGuard,
-    basicAppJwtAuthGuard,
-    todoService,
-  ]);
+  /// Disposes what the container built, in reverse build order.
+  Future<void> dispose() => _scope.dispose();
 }
 
-_$TodoAnalysisModuleContainer _$createTodoAnalysisModuleContainer({
+Future<_$TodoAnalysisModuleContainer> _$createTodoAnalysisModuleContainer({
   required AppDatabase appDatabase,
-}) {
-  final todoService = TodoService(appDatabase);
-  final basicAppJwtAuthGuard = BasicAppJwtAuthGuard();
-  final todoRouteLoggerGuard = TodoRouteLoggerGuard();
-  final todoPermissionGuard = TodoPermissionGuard();
-
-  final todoAnalysisService = TodoAnalysisService(todoService);
-
-  final todoController = TodoController(todoService);
-
-  final todoAnalysisController = TodoAnalysisController(todoAnalysisService);
-
+  TodoAnalysisModuleOverrides overrides = const TodoAnalysisModuleOverrides(),
+}) => RpcProviderScope.build((scope) async {
+  final todoService =
+      overrides.todoService ?? await scope.own(TodoService(appDatabase));
+  final basicAppJwtAuthGuard =
+      overrides.basicAppJwtAuthGuard ?? await scope.own(BasicAppJwtAuthGuard());
+  final todoRouteLoggerGuard =
+      overrides.todoRouteLoggerGuard ?? await scope.own(TodoRouteLoggerGuard());
+  final todoPermissionGuard =
+      overrides.todoPermissionGuard ?? await scope.own(TodoPermissionGuard());
+  final todoAnalysisService =
+      overrides.todoAnalysisService ??
+      await scope.own(TodoAnalysisService(todoService));
+  final todoController = await scope.own(TodoController(todoService));
+  final todoAnalysisController = await scope.own(
+    TodoAnalysisController(todoAnalysisService),
+  );
   return _$TodoAnalysisModuleContainer(
+    scope,
     todoService: todoService,
     basicAppJwtAuthGuard: basicAppJwtAuthGuard,
     todoRouteLoggerGuard: todoRouteLoggerGuard,
@@ -83,7 +107,7 @@ _$TodoAnalysisModuleContainer _$createTodoAnalysisModuleContainer({
     todoController: todoController,
     todoAnalysisController: todoAnalysisController,
   );
-}
+});
 
 RpcProcedureRegistry _$createTodoAnalysisModuleProcedureRegistryFromContainer(
   _$TodoAnalysisModuleContainer container,
@@ -286,20 +310,40 @@ RpcProcedureRegistry _$createTodoAnalysisModuleProcedureRegistryFromContainer(
   ]);
 }
 
-RpcProcedureRegistry _$createTodoAnalysisModuleProcedureRegistry({
+/// Builds the providers and returns the procedures; nothing disposes
+/// the providers. Use `buildRpcApp`, whose `close` does, to manage them.
+Future<RpcProcedureRegistry> _$createTodoAnalysisModuleProcedureRegistry({
   required AppDatabase appDatabase,
-}) => _$createTodoAnalysisModuleProcedureRegistryFromContainer(
-  _$createTodoAnalysisModuleContainer(appDatabase: appDatabase),
+  TodoAnalysisModuleOverrides overrides = const TodoAnalysisModuleOverrides(),
+}) async => _$createTodoAnalysisModuleProcedureRegistryFromContainer(
+  await _$createTodoAnalysisModuleContainer(
+    appDatabase: appDatabase,
+    overrides: overrides,
+  ),
 );
 
-RpcProcedureRegistry dartOrpcCreateTodoAnalysisModuleProcedureRegistry({
+Future<RpcProcedureRegistry> dartOrpcCreateTodoAnalysisModuleProcedureRegistry({
   required AppDatabase appDatabase,
-}) => _$createTodoAnalysisModuleProcedureRegistry(appDatabase: appDatabase);
+  TodoAnalysisModuleOverrides overrides = const TodoAnalysisModuleOverrides(),
+}) => _$createTodoAnalysisModuleProcedureRegistry(
+  appDatabase: appDatabase,
+  overrides: overrides,
+);
 
-({RpcProcedureRegistry procedures, RestRouteRegistry restRoutes})
-_$createTodoAnalysisModuleRuntime({required AppDatabase appDatabase}) {
-  final container = _$createTodoAnalysisModuleContainer(
+Future<
+  ({
+    RpcProcedureRegistry procedures,
+    RestRouteRegistry restRoutes,
+    Future<void> Function() dispose,
+  })
+>
+_$createTodoAnalysisModuleRuntime({
+  required AppDatabase appDatabase,
+  TodoAnalysisModuleOverrides overrides = const TodoAnalysisModuleOverrides(),
+}) async {
+  final container = await _$createTodoAnalysisModuleContainer(
     appDatabase: appDatabase,
+    overrides: overrides,
   );
   return (
     procedures: _$createTodoAnalysisModuleProcedureRegistryFromContainer(
@@ -308,12 +352,24 @@ _$createTodoAnalysisModuleRuntime({required AppDatabase appDatabase}) {
     restRoutes: _$createTodoAnalysisModuleRestRouteRegistryFromContainer(
       container,
     ),
+    dispose: container.dispose,
   );
 }
 
-({RpcProcedureRegistry procedures, RestRouteRegistry restRoutes})
-dartOrpcCreateTodoAnalysisModuleRuntime({required AppDatabase appDatabase}) =>
-    _$createTodoAnalysisModuleRuntime(appDatabase: appDatabase);
+Future<
+  ({
+    RpcProcedureRegistry procedures,
+    RestRouteRegistry restRoutes,
+    Future<void> Function() dispose,
+  })
+>
+dartOrpcCreateTodoAnalysisModuleRuntime({
+  required AppDatabase appDatabase,
+  TodoAnalysisModuleOverrides overrides = const TodoAnalysisModuleOverrides(),
+}) => _$createTodoAnalysisModuleRuntime(
+  appDatabase: appDatabase,
+  overrides: overrides,
+);
 
 RestRouteRegistry _$createTodoAnalysisModuleRestRouteRegistryFromContainer(
   _$TodoAnalysisModuleContainer container,
@@ -554,15 +610,25 @@ RestRouteRegistry _$createTodoAnalysisModuleRestRouteRegistryFromContainer(
   ]);
 }
 
-RestRouteRegistry _$createTodoAnalysisModuleRestRouteRegistry({
+/// Builds the providers and returns the REST routes; nothing disposes
+/// the providers. Use `buildRpcApp`, whose `close` does, to manage them.
+Future<RestRouteRegistry> _$createTodoAnalysisModuleRestRouteRegistry({
   required AppDatabase appDatabase,
-}) => _$createTodoAnalysisModuleRestRouteRegistryFromContainer(
-  _$createTodoAnalysisModuleContainer(appDatabase: appDatabase),
+  TodoAnalysisModuleOverrides overrides = const TodoAnalysisModuleOverrides(),
+}) async => _$createTodoAnalysisModuleRestRouteRegistryFromContainer(
+  await _$createTodoAnalysisModuleContainer(
+    appDatabase: appDatabase,
+    overrides: overrides,
+  ),
 );
 
-RestRouteRegistry dartOrpcCreateTodoAnalysisModuleRestRouteRegistry({
+Future<RestRouteRegistry> dartOrpcCreateTodoAnalysisModuleRestRouteRegistry({
   required AppDatabase appDatabase,
-}) => _$createTodoAnalysisModuleRestRouteRegistry(appDatabase: appDatabase);
+  TodoAnalysisModuleOverrides overrides = const TodoAnalysisModuleOverrides(),
+}) => _$createTodoAnalysisModuleRestRouteRegistry(
+  appDatabase: appDatabase,
+  overrides: overrides,
+);
 
 final ProcedureMetadataRegistry _$todoAnalysisModuleProcedureMetadata =
     ProcedureMetadataRegistry([
@@ -857,8 +923,9 @@ JsonObject dartOrpcCreateTodoAnalysisModuleOpenApiDocument({
   OpenApiDocumentOptions? options,
 }) => _$createTodoAnalysisModuleOpenApiDocument(options: options);
 
-RpcHttpApp _$buildTodoAnalysisModuleRpcApp({
+Future<RpcHttpApp> _$buildTodoAnalysisModuleRpcApp({
   required AppDatabase appDatabase,
+  TodoAnalysisModuleOverrides overrides = const TodoAnalysisModuleOverrides(),
   OpenApiDocumentOptions? openApi,
   RpcHttpDocsOptions? docs,
   RpcHttpStaticOptions? staticAssets,
@@ -874,14 +941,16 @@ RpcHttpApp _$buildTodoAnalysisModuleRpcApp({
   Duration? requestBodyIdleTimeout,
   RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
   Iterable<RpcHttpMiddleware> middleware = const [],
+  Iterable<RpcHttpRoute> routes = const [],
   RpcObserver? observer,
-}) {
+}) async {
   final effectiveOpenApi = openApi ?? const OpenApiDocumentOptions();
   final effectiveDocs = docs ?? const RpcHttpDocsOptions();
   final effectiveOpenApiTitle = effectiveOpenApi.title ?? 'TodoAnalysis API';
   final effectiveOpenApiPath = effectiveDocs.openApiPath;
-  final container = _$createTodoAnalysisModuleContainer(
+  final container = await _$createTodoAnalysisModuleContainer(
     appDatabase: appDatabase,
+    overrides: overrides,
   );
   final procedures = _$createTodoAnalysisModuleProcedureRegistryFromContainer(
     container,
@@ -917,6 +986,7 @@ RpcHttpApp _$buildTodoAnalysisModuleRpcApp({
     requestBodyIdleTimeout: requestBodyIdleTimeout,
     serverOptions: serverOptions,
     middleware: middleware,
+    routes: routes,
     observer: observer,
     upgradeHandlers: [
       if (webSocket != null)
@@ -929,8 +999,9 @@ RpcHttpApp _$buildTodoAnalysisModuleRpcApp({
   );
 }
 
-RpcHttpApp dartOrpcBuildTodoAnalysisModuleRpcApp({
+Future<RpcHttpApp> dartOrpcBuildTodoAnalysisModuleRpcApp({
   required AppDatabase appDatabase,
+  TodoAnalysisModuleOverrides overrides = const TodoAnalysisModuleOverrides(),
   OpenApiDocumentOptions? openApi,
   RpcHttpDocsOptions? docs,
   RpcHttpStaticOptions? staticAssets,
@@ -946,9 +1017,11 @@ RpcHttpApp dartOrpcBuildTodoAnalysisModuleRpcApp({
   Duration? requestBodyIdleTimeout,
   RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
   Iterable<RpcHttpMiddleware> middleware = const [],
+  Iterable<RpcHttpRoute> routes = const [],
   RpcObserver? observer,
 }) => _$buildTodoAnalysisModuleRpcApp(
   appDatabase: appDatabase,
+  overrides: overrides,
   openApi: openApi,
   docs: docs,
   staticAssets: staticAssets,
@@ -964,6 +1037,7 @@ RpcHttpApp dartOrpcBuildTodoAnalysisModuleRpcApp({
   requestBodyIdleTimeout: requestBodyIdleTimeout,
   serverOptions: serverOptions,
   middleware: middleware,
+  routes: routes,
   observer: observer,
 );
 
@@ -1030,22 +1104,29 @@ class TodoAnalysisClient {
 }
 
 extension DartOrpcTodoAnalysisModuleGenerated on TodoAnalysisModule {
-  RpcProcedureRegistry procedureRegistry({required AppDatabase appDatabase}) =>
-      dartOrpcCreateTodoAnalysisModuleProcedureRegistry(
-        appDatabase: appDatabase,
-      );
-  RestRouteRegistry restRouteRegistry({required AppDatabase appDatabase}) =>
-      dartOrpcCreateTodoAnalysisModuleRestRouteRegistry(
-        appDatabase: appDatabase,
-      );
+  Future<RpcProcedureRegistry> procedureRegistry({
+    required AppDatabase appDatabase,
+    TodoAnalysisModuleOverrides overrides = const TodoAnalysisModuleOverrides(),
+  }) => dartOrpcCreateTodoAnalysisModuleProcedureRegistry(
+    appDatabase: appDatabase,
+    overrides: overrides,
+  );
+  Future<RestRouteRegistry> restRouteRegistry({
+    required AppDatabase appDatabase,
+    TodoAnalysisModuleOverrides overrides = const TodoAnalysisModuleOverrides(),
+  }) => dartOrpcCreateTodoAnalysisModuleRestRouteRegistry(
+    appDatabase: appDatabase,
+    overrides: overrides,
+  );
   ProcedureMetadataRegistry procedureMetadata() =>
       dartOrpcCreateTodoAnalysisModuleProcedureMetadataRegistry();
   DtoSchemaRegistry dtoSchemaRegistry() =>
       dartOrpcCreateTodoAnalysisModuleDtoSchemaRegistry();
   JsonObject openApiDocument({OpenApiDocumentOptions? options}) =>
       dartOrpcCreateTodoAnalysisModuleOpenApiDocument(options: options);
-  RpcHttpApp buildRpcApp({
+  Future<RpcHttpApp> buildRpcApp({
     required AppDatabase appDatabase,
+    TodoAnalysisModuleOverrides overrides = const TodoAnalysisModuleOverrides(),
     OpenApiDocumentOptions? openApi,
     RpcHttpDocsOptions? docs,
     RpcHttpStaticOptions? staticAssets,
@@ -1061,9 +1142,11 @@ extension DartOrpcTodoAnalysisModuleGenerated on TodoAnalysisModule {
     Duration? requestBodyIdleTimeout,
     RpcHttpServerOptions serverOptions = const RpcHttpServerOptions(),
     Iterable<RpcHttpMiddleware> middleware = const [],
+    Iterable<RpcHttpRoute> routes = const [],
     RpcObserver? observer,
   }) => dartOrpcBuildTodoAnalysisModuleRpcApp(
     appDatabase: appDatabase,
+    overrides: overrides,
     openApi: openApi,
     docs: docs,
     staticAssets: staticAssets,
@@ -1079,6 +1162,7 @@ extension DartOrpcTodoAnalysisModuleGenerated on TodoAnalysisModule {
     requestBodyIdleTimeout: requestBodyIdleTimeout,
     serverOptions: serverOptions,
     middleware: middleware,
+    routes: routes,
     observer: observer,
   );
   TodoAnalysisClientRoot createClient({

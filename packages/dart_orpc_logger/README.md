@@ -16,7 +16,7 @@ final telemetry = RpcLogger(
   ],
 );
 
-final app = const AppModule().buildRpcApp(observer: telemetry);
+final app = await const AppModule().buildRpcApp(observer: telemetry);
 ```
 
 That is the whole setup. Every HTTP exchange (RPC, REST, SSE) and every

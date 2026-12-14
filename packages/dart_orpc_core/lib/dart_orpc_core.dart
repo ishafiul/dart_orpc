@@ -18,6 +18,7 @@ export 'src/rpc_json_writer.dart';
 export 'src/rpc_output_validation.dart';
 export 'src/rpc_procedure.dart';
 export 'src/rpc_procedure_registry.dart';
+export 'src/rpc_provider_scope.dart';
 export 'src/rpc_request.dart';
 export 'src/rpc_response.dart';
 export 'src/rpc_validation_issue.dart';
