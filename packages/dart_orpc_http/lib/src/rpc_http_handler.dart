@@ -29,6 +29,15 @@ typedef RestStreamRouteHandler = Stream<Object?> Function(
   RpcHttpRequest request,
   Map<String, String> pathParameters,
 );
+
+/// Answers a request to an [RpcHttpRoute]. The context carries the app's
+/// bindings, what middleware bound and the app's [RpcInvoker], so a handler
+/// can call procedures with `context.invoke`.
+typedef RpcHttpRouteHandler = FutureOr<RpcHttpResponse> Function(
+  RpcContext context,
+  RpcHttpRequest request,
+  Map<String, String> pathParameters,
+);
 typedef RpcContextFactory = FutureOr<RpcContext> Function(
   RpcHttpRequest request,
 );
@@ -470,6 +479,43 @@ final class RestStreamRoute extends RegisteredRestRoute {
 }
 
 typedef RestRoute = RestUnaryRoute;
+
+/// A hand-written HTTP endpoint outside the procedure contract, such as a
+/// webhook receiver or an MCP endpoint: its handler answers with an
+/// [RpcHttpResponse] directly.
+///
+/// It is routed with the generated REST routes, so `:name` path segments
+/// become path parameters, a known path with another method answers `405`
+/// with `Allow`, a GET route answers HEAD, and a route that repeats another's
+/// method and path fails app construction. Middleware, CORS, rate limits,
+/// metrics, `onError` and `mapError` apply as to any request; an error the
+/// handler throws becomes the RPC error envelope. It is not a procedure: it
+/// has no guards, no OpenAPI entry and no client method, so authenticate in
+/// the handler or in middleware.
+final class RpcHttpRoute extends RegisteredRestRoute {
+  const RpcHttpRoute({
+    required super.method,
+    required super.path,
+    required this.handler,
+  });
+
+  const RpcHttpRoute.get(String path, RpcHttpRouteHandler handler)
+    : this(method: 'GET', path: path, handler: handler);
+
+  const RpcHttpRoute.post(String path, RpcHttpRouteHandler handler)
+    : this(method: 'POST', path: path, handler: handler);
+
+  const RpcHttpRoute.put(String path, RpcHttpRouteHandler handler)
+    : this(method: 'PUT', path: path, handler: handler);
+
+  const RpcHttpRoute.patch(String path, RpcHttpRouteHandler handler)
+    : this(method: 'PATCH', path: path, handler: handler);
+
+  const RpcHttpRoute.delete(String path, RpcHttpRouteHandler handler)
+    : this(method: 'DELETE', path: path, handler: handler);
+
+  final RpcHttpRouteHandler handler;
+}
 
 final class RestRouteMatch {
   const RestRouteMatch({required this.route, required this.pathParameters});
@@ -1243,6 +1289,11 @@ FutureOr<RpcHttpResponse> _respondRest(
         pathParameters,
         encodeJson,
       );
+      return response is Future<RpcHttpResponse>
+          ? response.then(controlled)
+          : controlled(response);
+    case RpcHttpRoute(:final handler):
+      final response = handler(context, request, pathParameters);
       return response is Future<RpcHttpResponse>
           ? response.then(controlled)
           : controlled(response);

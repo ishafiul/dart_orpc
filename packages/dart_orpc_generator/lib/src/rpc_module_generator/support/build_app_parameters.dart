@@ -61,6 +61,11 @@ const _buildAppParameters = <_BuildAppParameter>[
     'Iterable<RpcHttpMiddleware>',
     defaultValue: 'const []',
   ),
+  _BuildAppParameter(
+    'routes',
+    'Iterable<RpcHttpRoute>',
+    defaultValue: 'const []',
+  ),
   _BuildAppParameter('observer', 'RpcObserver?'),
 ];
 

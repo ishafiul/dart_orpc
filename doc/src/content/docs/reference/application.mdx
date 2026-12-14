@@ -38,6 +38,7 @@ Isolated modules can introduce additional required typed dependencies. Inspect e
 | `requestBodyIdleTimeout` | null/disabled | Idle body-read deadline |
 | `serverOptions` | `RpcHttpServerOptions()` | Adapter policies/hooks |
 | `middleware` | empty | HTTP middleware chain |
+| `routes` | empty | Hand-written `RpcHttpRoute` endpoints, routed with the REST routes; see [Server](/dart-orpc/handbook/server#hand-written-routes) |
 | `observer` | null | `RpcObserver` for every HTTP exchange, WebSocket call, and server start/stop; use `RpcLogger` |
 
 `maxRequestBodyBytes`, `docsPath`, `openApiPath`, `websocketPath`, and `onClose` are not direct generated helper arguments. Configure docs paths through `docs`, WebSocket path through `webSocket`, and lower-level customization through `RpcHttpApp` where necessary.
@@ -88,7 +89,7 @@ CORS also accepts `allowedOrigins`, `allowOriginPredicate`, `allowMethods`, `all
 
 `RpcHttpHandler` returns `Future<RpcHttpResponse>` for `RpcHttpRequest`. `createRpcHttpHandler` builds a handler without the listening adapter; calling it directly does not exercise socket-level admission/body/deadline policies. `RpcHttpMiddleware` wraps a handler.
 
-`RestUnaryRoute` and `RestStreamRoute` are advanced manual route types collected by `RestRouteRegistry`. Normal annotated controllers use generated routes. `RpcHttpUpgradeHandler` defines upgrade matching, handling, and close behavior. Its `handle(HttpRequest request, RpcContext context, RpcUpgradeErrorReporter reportError)` receives a reporter that sends `transport: webSocket` events to `serverOptions.onError`; call it with the error, stack trace, and optional `rpcMethod` and `callId`. A connection may report any number of errors. The `reportError` parameter is new: custom upgrade handlers must add it.
+`RestUnaryRoute` and `RestStreamRoute` are advanced manual route types collected by `RestRouteRegistry`. `RpcHttpRoute` (with `.get`, `.post`, `.put`, `.patch` and `.delete`) is a hand-written endpoint whose `RpcHttpRouteHandler` returns an `RpcHttpResponse`; pass them as `routes` to `RpcHttpApp` or `buildRpcApp`. Normal annotated controllers use generated routes. `RpcHttpUpgradeHandler` defines upgrade matching, handling, and close behavior. Its `handle(HttpRequest request, RpcContext context, RpcUpgradeErrorReporter reportError)` receives a reporter that sends `transport: webSocket` events to `serverOptions.onError`; call it with the error, stack trace, and optional `rpcMethod` and `callId`. A connection may report any number of errors. The `reportError` parameter is new: custom upgrade handlers must add it.
 
 `rpcHttpErrorResponse(error, headers:, onError:)` writes the shared error envelope for custom HTTP code; `onError` receives the `RpcErrorDetailsEncodingException` when details have to be dropped.
 
