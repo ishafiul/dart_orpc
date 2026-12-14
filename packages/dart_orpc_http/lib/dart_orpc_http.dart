@@ -5,6 +5,7 @@ export 'src/rpc_http_handler.dart'
     hide
         nativeRpcHttpRequest,
         RpcHttpDispatch,
+        createHttpRpcInvoker,
         createRpcHttpDispatch,
         rpcHttpHandlerWith;
 export 'src/middleware/cors.dart';

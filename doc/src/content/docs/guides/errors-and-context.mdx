@@ -247,6 +247,38 @@ This fragment assumes an application `log`. What gets reported differs by transp
 
 The hook runs synchronously; an exception it throws is contained and does not affect the response.
 
+## Calling procedures in-process
+
+A handler can call other procedures as its own caller with `context.invoke` and `context.invokeStream`. This is how an LLM tool call runs on behalf of the signed-in user: the tool is an ordinary procedure, and the model only picks its name and arguments.
+
+```dart
+Future<ToolResult> runTool(RpcContext context, ToolCall call) async {
+  try {
+    final output = await context.invoke(call.method, call.arguments);
+    return ToolResult.success(output);
+  } on RpcException catch (error) {
+    return ToolResult.failure(error.code.wireName, error.message);
+  }
+}
+```
+
+This fragment assumes application `ToolCall` and `ToolResult` types. The called procedure runs as a remote call would: its input is decoded and validated, its guards run, and its output is validated and encoded to the JSON value a transport would send. It sees the calling context, so its guards authorize the same caller from the same headers and bindings, and it is cancelled when the calling call is. A failure is an `RpcException` with the code and message a client would get. An error that `mapError` translates, or that becomes `INTERNAL_ERROR`, keeps the original error as `diagnostic`, which is never sent to clients.
+
+HTTP middleware and the context factory do not run again; the calling context already stands for a received call. The called procedure gets its own `RpcHttpResponseControl`, so it cannot change the status, headers or cookies of the HTTP response that called it.
+
+Every call served by `RpcHttpApp` or `createRpcHttpHandler`, over HTTP, REST, SSE, WebSocket or `InMemoryRpcTransport`, binds the invoker under `rpcInvokerKey`. A context you build yourself needs it bound, or `invoke` throws a `StateError`.
+
+Outside a call, such as in a background job or a test, call the app directly. `bindings` go on top of the app's bindings, so a caller can be bound instead of authenticated from headers:
+
+```dart
+final summary = await app.invoke(
+  'todoAnalysis.summary',
+  bindings: const RpcContextBindings.empty().withValue(authUserKey, user),
+);
+```
+
+This fragment assumes an application `authUserKey` and `user`. `app.invoke` and `app.invokeStream` also take `headers` and a `cancellation` signal.
+
 ## Cancellation
 
 `RpcCancellationSource` owns cancellation; pass its `.signal` to work and call `.cancel()` to notify listeners. The signal provides `isCancelled`, `cancelled`, `throwIfCancelled()`, and the `onCancel` extension.
