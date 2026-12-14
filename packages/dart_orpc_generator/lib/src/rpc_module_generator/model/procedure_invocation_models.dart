@@ -18,6 +18,7 @@ final class _ResolvedInvocationParameter {
     required this.typeName,
     required this.typeElement,
     required this.usesLuthor,
+    this.restValue,
   });
 
   final String parameterName;
@@ -27,6 +28,9 @@ final class _ResolvedInvocationParameter {
   final String? typeName;
   final Element? typeElement;
   final bool usesLuthor;
+
+  /// What a `@PathParam` or `@QueryParam` value decodes into.
+  final _RestValue? restValue;
 }
 
 final class _ResolvedPathMapping {

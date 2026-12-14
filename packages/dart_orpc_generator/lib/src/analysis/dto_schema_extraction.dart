@@ -306,40 +306,15 @@ final class _DtoSchemaExtractor {
     );
   }
 
-  List<Object> _enumValues(EnumElement element, Element field) {
-    final jsonEnum = _annotation(element, 'json_annotation', 'JsonEnum');
-    final jsonEnumReader = jsonEnum == null ? null : ConstantReader(jsonEnum);
-    final valueField = jsonEnumReader?.peek('valueField');
-    if (valueField != null && !valueField.isNull) {
-      _fail(
-        'DTO "$_dtoName" field "${field.displayName}" uses enum '
-        '"${element.displayName}" with @JsonEnum(valueField:), which cannot '
-        'be described',
-        field,
+  List<Object> _enumValues(EnumElement element, Element field) =>
+      jsonEnumValues(
+        element,
+        fail: (problem) => _fail(
+          'DTO "$_dtoName" field "${field.displayName}" uses enum '
+          '"${element.displayName}", whose $problem',
+          field,
+        ),
       );
-    }
-    final rename = jsonEnum == null
-        ? _FieldRename.none
-        : _readFieldRename(jsonEnum, element);
-    return [
-      for (final constant in element.constants)
-        switch (_annotation(constant, 'json_annotation', 'JsonValue')) {
-          final DartObject value => _jsonScalar(value.getField('value'), field),
-          null => rename.apply(constant.displayName),
-        },
-    ];
-  }
-
-  Object _jsonScalar(DartObject? value, Element field) {
-    final reader = value == null ? null : ConstantReader(value);
-    final literal = reader?.literalValue;
-    if (literal is String || literal is num || literal is bool) return literal!;
-    _fail(
-      'DTO "$_dtoName" field "${field.displayName}" uses a @JsonValue that '
-      'is not a String, number or bool',
-      field,
-    );
-  }
 
   DtoFieldConstraints _constraints(List<Element> sources) {
     num? min;
@@ -379,20 +354,11 @@ final class _DtoSchemaExtractor {
     );
   }
 
-  _FieldRename _readFieldRename(DartObject annotation, Element element) {
-    final value = ConstantReader(annotation).peek('fieldRename');
-    if (value == null || value.isNull) return _FieldRename.none;
-    final name =
-        value.objectValue.variable?.displayName ??
-        value.objectValue.getField('_name')?.toStringValue();
-    return _FieldRename.values.firstWhere(
-      (rename) => rename.name == name,
-      orElse: () => _fail(
-        'DTO "$_dtoName" uses an unsupported fieldRename "$name"',
-        element,
-      ),
-    );
-  }
+  _FieldRename _readFieldRename(DartObject annotation, Element element) =>
+      _fieldRename(
+        annotation,
+        fail: (problem) => _fail('DTO "$_dtoName" uses $problem', element),
+      );
 
   Never _fail(String message, Element element) {
     throw InvalidGenerationSourceError(
@@ -400,6 +366,60 @@ final class _DtoSchemaExtractor {
       element: element,
     );
   }
+}
+
+/// The JSON value of each of [element]'s constants, in declaration order,
+/// as json_serializable writes them: a constant's `@JsonValue`, or else its
+/// name after the enum's `@JsonEnum(fieldRename:)`.
+///
+/// Calls [fail] with what cannot be described, such as
+/// `@JsonEnum(valueField:) cannot be described`; [fail] must throw.
+List<Object> jsonEnumValues(
+  EnumElement element, {
+  required Never Function(String problem) fail,
+}) {
+  final jsonEnum = _annotation(element, 'json_annotation', 'JsonEnum');
+  final jsonEnumReader = jsonEnum == null ? null : ConstantReader(jsonEnum);
+  final valueField = jsonEnumReader?.peek('valueField');
+  if (valueField != null && !valueField.isNull) {
+    fail('@JsonEnum(valueField:) cannot be described');
+  }
+  final rename = jsonEnum == null
+      ? _FieldRename.none
+      : _fieldRename(jsonEnum, fail: fail);
+  return [
+    for (final constant in element.constants)
+      switch (_annotation(constant, 'json_annotation', 'JsonValue')) {
+        final DartObject value => switch (ConstantReader(
+          value.getField('value'),
+        ).literalValue) {
+          final String literal => literal,
+          final num literal => literal,
+          final bool literal => literal,
+          _ => fail(
+            '@JsonValue on "${constant.displayName}" is not a String, number '
+            'or bool',
+          ),
+        },
+        null => rename.apply(constant.displayName),
+      },
+  ];
+}
+
+/// The `fieldRename` of a json_serializable [annotation].
+_FieldRename _fieldRename(
+  DartObject annotation, {
+  required Never Function(String problem) fail,
+}) {
+  final value = ConstantReader(annotation).peek('fieldRename');
+  if (value == null || value.isNull) return _FieldRename.none;
+  final name =
+      value.objectValue.variable?.displayName ??
+      value.objectValue.getField('_name')?.toStringValue();
+  return _FieldRename.values.firstWhere(
+    (rename) => rename.name == name,
+    orElse: () => fail('an unsupported fieldRename "$name"'),
+  );
 }
 
 /// json_serializable's `FieldRename`, applied to Dart identifiers.

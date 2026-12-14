@@ -10,9 +10,6 @@ Do not add release, package publication, or pub.dev tasks to this tracker.
 Framework gaps found while designing ShopChat, an AI shopping assistant built
 on dart_orpc. Ordered by dependency: each item builds on the ones above it.
 
-- [ ] **GEN-003 · P2 · Feature:** Support enums, `DateTime`, and repeated list
-  query parameters in REST path, query, and header bindings, with matching
-  OpenAPI parameter schemas.
 - [ ] **ERR-003 · P1 · Feature:** Allow application-defined error codes beyond
   the built-in ones, each with a wire name and HTTP status, through the same
   `RpcException` and envelope on every transport.
@@ -76,6 +73,13 @@ No blocked items.
 
 ## Done
 
+- [x] **GEN-003 · P2 · Feature:** REST path, query and header values, both
+  `@PathParam`/`@QueryParam` parameters and DTO field bindings, may be enums
+  (by their JSON value), `DateTime` (ISO 8601) and, for query parameters,
+  lists sent as repeated parameters. Generated routes decode them with typed
+  `RestValueCodec`s, which replace `decodeRestScalarParameter`, and OpenAPI
+  describes them from the new `ProcedureParameterMetadata.valueType` and
+  `format`.
 - [x] **DI-003 · P1 · Feature:** `RpcInitializable.onInit`, the pair of
   `RpcDisposable`. The generated container awaits it right after building a
   provider and before building anything that depends on it. A failed init or

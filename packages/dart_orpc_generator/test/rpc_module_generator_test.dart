@@ -509,12 +509,12 @@ final class SharedModule {
       expect(generatedOutput, contains("path: '/users/:id',"));
       expect(
         generatedOutput,
-        contains('final id = decodeRestScalarParameter<String>('),
+        contains('final id = decodeRestValue('),
       );
       expect(generatedOutput, contains("rawValue: pathParameters['id'],"));
       expect(
         generatedOutput,
-        contains('final view = decodeRestScalarParameter<String>('),
+        contains('final view = decodeRestValue('),
       );
       expect(
         generatedOutput,
@@ -566,7 +566,7 @@ final class SharedModule {
       );
       expect(
         generatedOutput,
-        contains("rawInput['id'] = decodeRestScalarParameter<String>("),
+        contains("rawInput['id'] = decodeRestValue("),
       );
       expect(generatedOutput, contains("rawValue: pathParameters['userId'],"));
       // Aliased bindings report validation issues at the DTO JSON key.
@@ -575,7 +575,7 @@ final class SharedModule {
       }
       expect(
         generatedOutput,
-        contains("rawInput['include'] = decodeRestScalarParameter<String?>("),
+        contains("rawInput['include'] = decodeOptionalRestValue("),
       );
       expect(
         generatedOutput,
@@ -583,7 +583,7 @@ final class SharedModule {
       );
       expect(
         generatedOutput,
-        contains("rawInput['tenantId'] = decodeRestScalarParameter<String?>("),
+        contains("rawInput['tenantId'] = decodeOptionalRestValue("),
       );
       expect(
         generatedOutput,
@@ -666,12 +666,12 @@ final class SharedModule {
       expect(generatedOutput, isNot(contains('request.body.trim()')));
       expect(
         generatedOutput,
-        contains("rawInput['id'] = decodeRestScalarParameter<String>("),
+        contains("rawInput['id'] = decodeRestValue("),
       );
       expect(generatedOutput, contains("rawValue: pathParameters['userId'],"));
       expect(
         generatedOutput,
-        contains("rawInput['tenantId'] = decodeRestScalarParameter<String?>("),
+        contains("rawInput['tenantId'] = decodeOptionalRestValue("),
       );
       expect(
         generatedOutput,

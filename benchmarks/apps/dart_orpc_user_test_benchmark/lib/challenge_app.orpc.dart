@@ -192,8 +192,9 @@ RestRouteRegistry _$createChallengeModuleRestRouteRegistryFromContainer(
       method: 'GET',
       path: '/posts/:id',
       handler: (context, request, pathParameters) {
-        final id = decodeRestScalarParameter<String>(
+        final id = decodeRestValue(
           rawValue: pathParameters['id'],
+          codec: RestValueCodec.string,
           source: 'path parameter',
           name: 'id',
           route: 'GET /posts/:id',
@@ -224,8 +225,9 @@ RestRouteRegistry _$createChallengeModuleRestRouteRegistryFromContainer(
       method: 'POST',
       path: '/posts/:id/like',
       handler: (context, request, pathParameters) {
-        final id = decodeRestScalarParameter<String>(
+        final id = decodeRestValue(
           rawValue: pathParameters['id'],
+          codec: RestValueCodec.string,
           source: 'path parameter',
           name: 'id',
           route: 'POST /posts/:id/like',

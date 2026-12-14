@@ -207,8 +207,20 @@ void _writeProcedureMetadata(
         ..writeln(
           '          source: ProcedureParameterSourceKind.${parameter.source.name},',
         )
-        ..writeln("          typeCode: '${parameter.typeCode}',")
-        ..writeln('        ),');
+        ..writeln("          typeCode: '${parameter.typeCode}',");
+      if (parameter.restValue case final value?) {
+        // A type code describes String, int, double and bool; enums,
+        // date-times and lists need the value type.
+        if (value.isList ||
+            value.kind == _RestScalarKind.enumeration ||
+            value.kind == _RestScalarKind.dateTime) {
+          buffer.writeln('          valueType: ${_dtoTypeLiteral(value.dtoType)},');
+        }
+        if (value.format case final format?) {
+          buffer.writeln('          format: DtoStringFormat.${format.name},');
+        }
+      }
+      buffer.writeln('        ),');
     }
     buffer.writeln('      ],');
   }

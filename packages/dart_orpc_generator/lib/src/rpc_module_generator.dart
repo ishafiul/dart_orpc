@@ -34,6 +34,7 @@ part 'rpc_module_generator/analysis/procedure_parameter_resolution.dart';
 part 'rpc_module_generator/analysis/resolved_rest_rpc_input_builder.dart';
 part 'rpc_module_generator/analysis/rest_input_field_resolver.dart';
 part 'rpc_module_generator/analysis/rest_rpc_input_resolver.dart';
+part 'rpc_module_generator/analysis/rest_value_resolver.dart';
 part 'rpc_module_generator/analysis/rpc_input_binding_resolver.dart';
 part 'rpc_module_generator/analysis/type_and_constructor_helpers.dart';
 part 'rpc_module_generator/analysis/type_checkers.dart';

@@ -39,13 +39,15 @@ void main() {
             method: 'GET',
             path: '/meta/users/:id',
             handler: (context, request, pathParameters) async {
-              final id = decodeRestScalarParameter<String>(
+              final id = decodeRestValue(
+                codec: RestValueCodec.string,
                 rawValue: pathParameters['id'],
                 source: 'path parameter',
                 name: 'id',
                 route: 'GET /meta/users/:id',
               );
-              final include = decodeRestScalarParameter<String?>(
+              final include = decodeOptionalRestValue(
+                codec: RestValueCodec.string,
                 rawValue: request.queryParameters['include'],
                 source: 'query parameter',
                 name: 'include',

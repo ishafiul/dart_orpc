@@ -136,18 +136,18 @@ List<_ResolvedRestInputField> _resolveRestPathFields(
         element: inputParameter,
       );
     }
-    _ensureSupportedRestInputField(
-      field,
-      sourceLabel: 'path parameter',
-      methodName: methodName,
-      element: inputParameter,
-    );
     pathFields.add(
       _ResolvedRestInputField(
         name: field.name,
         jsonKey: field.jsonKey,
         typeCode: field.typeCode,
         wireName: routeParameter,
+        value: _restValueOfField(
+          field,
+          sourceLabel: 'path parameter',
+          methodName: methodName,
+          element: inputParameter,
+        ),
       ),
     );
   }

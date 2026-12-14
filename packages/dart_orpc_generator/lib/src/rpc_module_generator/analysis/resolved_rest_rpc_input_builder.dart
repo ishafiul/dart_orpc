@@ -36,14 +36,6 @@ _ResolvedRestRpcInput _buildResolvedRestRpcInput(
         element: inputParameter,
       );
     }
-    for (final field in remainingFields) {
-      _ensureSupportedRestInputField(
-        field,
-        sourceLabel: 'query parameter',
-        methodName: methodName,
-        element: inputParameter,
-      );
-    }
     final inferredFields = [
       for (final field in remainingFields)
         _ResolvedRestInputField(
@@ -51,6 +43,12 @@ _ResolvedRestRpcInput _buildResolvedRestRpcInput(
           jsonKey: field.jsonKey,
           typeCode: field.typeCode,
           wireName: field.name,
+          value: _restValueOfField(
+            field,
+            sourceLabel: 'query parameter',
+            methodName: methodName,
+            element: inputParameter,
+          ),
         ),
     ];
     _ensureJsonKeysMatchFieldNames(
@@ -121,6 +119,7 @@ List<_ResolvedParameter> _buildRestMetadataParameters(
         wireName: field.wireName,
         source: ProcedureParameterSourceKind.path,
         typeCode: field.typeCode,
+        restValue: field.value,
       ),
     for (final field in queryFields)
       _ResolvedParameter(
@@ -128,6 +127,7 @@ List<_ResolvedParameter> _buildRestMetadataParameters(
         wireName: field.wireName,
         source: ProcedureParameterSourceKind.query,
         typeCode: field.typeCode,
+        restValue: field.value,
       ),
     for (final field in headerFields)
       _ResolvedParameter(
@@ -135,6 +135,7 @@ List<_ResolvedParameter> _buildRestMetadataParameters(
         wireName: field.wireName,
         source: ProcedureParameterSourceKind.header,
         typeCode: field.typeCode,
+        restValue: field.value,
       ),
     if (includeBody)
       _ResolvedParameter(

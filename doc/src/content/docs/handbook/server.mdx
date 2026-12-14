@@ -91,6 +91,27 @@ This fragment assumes an application `webhooks` handler. Routes share the router
 
 The handler gets a context with the app's bindings and whatever middleware bound, so it can call procedures with `context.invoke`. A route is not a procedure: it has no guards, OpenAPI entry or client method, so authenticate inside the handler or in middleware. Routes cannot use `/rpc` or the paths under it.
 
+To read typed values from the request, use the decoders generated routes use. They answer a missing or invalid value with the same `BAD_REQUEST` and validation issue:
+
+```dart
+final since = decodeOptionalRestValue(
+  rawValue: request.queryParameters['since'],
+  codec: RestValueCodec.dateTime,
+  source: 'query parameter',
+  name: 'since',
+  route: 'GET /exports',
+);
+final ids = decodeRestValues(
+  rawValues: request.queryParametersAll['id'],
+  codec: RestValueCodec.integer,
+  source: 'query parameter',
+  name: 'id',
+  route: 'GET /exports',
+);
+```
+
+`RestValueCodec` has `string`, `integer`, `number`, `boolean` and `dateTime`, and `RestValueCodec.oneOf({...})` maps the accepted texts to values, for example an enum's.
+
 ## Every RpcHttpServerOptions option
 
 | Option | Default | Purpose |

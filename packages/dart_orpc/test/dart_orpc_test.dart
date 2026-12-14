@@ -99,7 +99,8 @@ void main() {
         final restRoutes = RestRouteRegistry(const []);
         final transport = HttpRpcTransport(baseUrl: 'http://localhost:3000');
         final caller = RpcCaller(const _StaticTransport({'ok': true}));
-        final optionalQuery = decodeRestScalarParameter<String?>(
+        final optionalQuery = decodeOptionalRestValue(
+          codec: RestValueCodec.string,
           rawValue: null,
           source: 'query parameter',
           name: 'include',

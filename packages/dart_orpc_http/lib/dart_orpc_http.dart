@@ -8,6 +8,7 @@ export 'src/rpc_http_handler.dart'
         createHttpRpcInvoker,
         createRpcHttpDispatch,
         rpcHttpHandlerWith;
+export 'src/rest_values.dart' hide restDecodingError;
 export 'src/middleware/cors.dart';
 export 'src/rpc_http_options.dart';
 export 'src/rpc_http_metrics.dart';
