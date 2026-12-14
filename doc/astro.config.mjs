@@ -72,6 +72,10 @@ export default defineConfig({
           ],
         },
         {
+          label: "App Showcase",
+          autogenerate: { directory: "showcase" },
+        },
+        {
           label: "Packages",
           autogenerate: { directory: "packages" },
         },
