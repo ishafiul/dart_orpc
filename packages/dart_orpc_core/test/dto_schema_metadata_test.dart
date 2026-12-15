@@ -226,6 +226,135 @@ void main() {
       expect(local.names, ['OrderDto']);
     });
   });
+
+  group('Given a union DTO schema', () {
+    const shape = DtoSchemaMetadata.union(
+      name: 'Shape',
+      union: DtoUnionMetadata(
+        discriminator: 'kind',
+        variants: [
+          DtoUnionVariant(value: 'circle', component: 'Circle'),
+          DtoUnionVariant(value: 'square', component: 'Square'),
+        ],
+      ),
+    );
+
+    test('When indexed then it has variants and no fields', () {
+      final registry = DtoSchemaRegistry(const [shape]);
+
+      final union = registry['Shape']!.union!;
+      expect(registry['Shape']!.fields, isEmpty);
+      expect(union.discriminator, 'kind');
+      expect(
+        [for (final variant in union.variants) variant.value],
+        ['circle', 'square'],
+      );
+    });
+
+    test('When a plain schema is indexed then it is not a union', () {
+      expect(DtoSchemaRegistry(const [_address])['AddressDto']!.union, isNull);
+    });
+
+    test('When two variants share a value then construction fails', () {
+      expect(
+        () => DtoSchemaRegistry(const [
+          DtoSchemaMetadata.union(
+            name: 'Shape',
+            union: DtoUnionMetadata(
+              discriminator: 'kind',
+              variants: [
+                DtoUnionVariant(value: 'circle', component: 'Circle'),
+                DtoUnionVariant(value: 'circle', component: 'Disc'),
+              ],
+            ),
+          ),
+        ]),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'Duplicate discriminator value "circle" in union DTO schema '
+                '"Shape".',
+          ),
+        ),
+      );
+    });
+
+    test('When a union has no variants then construction fails', () {
+      expect(
+        () => DtoSchemaRegistry(const [
+          DtoSchemaMetadata.union(
+            name: 'Shape',
+            union: DtoUnionMetadata(discriminator: 'kind', variants: []),
+          ),
+        ]),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'Union DTO schema "Shape" has no variants.',
+          ),
+        ),
+      );
+    });
+
+    test('When the variant list changes later then the snapshot is kept', () {
+      final variants = [
+        const DtoUnionVariant(value: 'circle', component: 'Circle'),
+      ];
+      final schema = DtoSchemaMetadata.union(
+        name: 'Shape',
+        union: DtoUnionMetadata(discriminator: 'kind', variants: variants),
+      );
+      DtoSchemaRegistry([schema]);
+
+      variants.add(const DtoUnionVariant(value: 'square', component: 'Square'));
+
+      expect(schema.union!.variants, hasLength(1));
+    });
+  });
+
+  group('Given a generic DTO instance with a type code', () {
+    const page = DtoSchemaMetadata(
+      name: 'CursorPageAddressDto',
+      typeCode: 'CursorPage<AddressDto>',
+      fields: [
+        DtoFieldMetadata(
+          wireName: 'items',
+          type: DtoListType(DtoObjectType('AddressDto')),
+        ),
+      ],
+    );
+
+    test('When looked up by type code then the instance is found', () {
+      final registry = DtoSchemaRegistry(const [_address, page]);
+
+      expect(registry.forTypeCode('CursorPage<AddressDto>'), same(page));
+      expect(registry.forTypeCode('AddressDto'), same(_address));
+      expect(registry.forTypeCode('CursorPage<UserDto>'), isNull);
+      expect(registry['CursorPageAddressDto'], same(page));
+    });
+
+    test('When two schemas share a type code then construction fails', () {
+      expect(
+        () => DtoSchemaRegistry(const [
+          page,
+          DtoSchemaMetadata(
+            name: 'OtherPage',
+            typeCode: 'CursorPage<AddressDto>',
+            fields: [],
+          ),
+        ]),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'Duplicate DTO schema type code "CursorPage<AddressDto>".',
+          ),
+        ),
+      );
+    });
+  });
 }
 
 String _describe(DtoFieldType type) => switch (type) {

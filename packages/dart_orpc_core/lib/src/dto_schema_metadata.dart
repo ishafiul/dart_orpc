@@ -7,13 +7,35 @@ final class DtoSchemaMetadata {
     required this.name,
     required List<DtoFieldMetadata> fields,
     this.unknownKeys = DtoUnknownKeys.strip,
-  }) : _fields = fields;
+    this.typeCode,
+  }) : _fields = fields,
+       union = null;
+
+  /// A union of DTOs, one of which a JSON object picks by the value of its
+  /// [DtoUnionMetadata.discriminator] key.
+  ///
+  /// The union has no fields of its own: each variant is a DTO in the same
+  /// registry whose fields include the discriminator.
+  const DtoSchemaMetadata.union({
+    required this.name,
+    required DtoUnionMetadata this.union,
+    this.typeCode,
+  }) : _fields = const [],
+       unknownKeys = DtoUnknownKeys.strip;
 
   /// The component name, unique within a [DtoSchemaRegistry].
   final String name;
 
+  /// The Dart type this schema describes, as procedure metadata spells it,
+  /// when that differs from [name]: `CursorPage<TodoDto>` for the generic
+  /// DTO instance named `CursorPageTodoDto`.
+  final String? typeCode;
+
   /// How input validation treats keys the DTO does not declare.
   final DtoUnknownKeys unknownKeys;
+
+  /// The variants, when this schema is a union; `null` for an object.
+  final DtoUnionMetadata? union;
 
   final List<DtoFieldMetadata> _fields;
 
@@ -31,7 +53,40 @@ final class DtoSchemaMetadata {
     for (final field in fields) {
       field.type._prepare();
     }
+    union?.variants;
   }
+}
+
+/// How a union DTO picks its variant: the [discriminator] key of a JSON
+/// object holds one variant's [DtoUnionVariant.value].
+final class DtoUnionMetadata {
+  const DtoUnionMetadata({
+    required this.discriminator,
+    required List<DtoUnionVariant> variants,
+  }) : _variants = variants;
+
+  /// The JSON key that names the variant.
+  final String discriminator;
+
+  final List<DtoUnionVariant> _variants;
+
+  static final _snapshots = Expando<List<DtoUnionVariant>>();
+
+  /// The variants in declaration order, as an immutable snapshot taken on
+  /// preparation or first use.
+  List<DtoUnionVariant> get variants =>
+      _snapshots[this] ??= List.unmodifiable(_variants);
+}
+
+/// One variant of a union DTO.
+final class DtoUnionVariant {
+  const DtoUnionVariant({required this.value, required this.component});
+
+  /// The discriminator value that selects this variant.
+  final String value;
+
+  /// The [DtoSchemaMetadata.name] of the variant's object schema.
+  final String component;
 }
 
 /// How a DTO's validation treats JSON keys it does not declare, matching
@@ -193,16 +248,33 @@ final class DtoSchemaRegistry {
 
   DtoSchemaMetadata? operator [](String name) => _schemas[name];
 
+  /// The schema of the Dart type [typeCode], as procedure metadata spells
+  /// it: a schema whose [DtoSchemaMetadata.typeCode] it is, such as
+  /// `CursorPage<TodoDto>`, or else the schema named [typeCode].
+  DtoSchemaMetadata? forTypeCode(String typeCode) =>
+      _byTypeCode[typeCode] ?? _schemas[typeCode];
+
+  late final Map<String, DtoSchemaMetadata> _byTypeCode = {
+    for (final schema in _schemas.values)
+      if (schema.typeCode case final typeCode?) typeCode: schema,
+  };
+
   static Map<String, DtoSchemaMetadata> _indexSchemas(
     Iterable<DtoSchemaMetadata> schemas,
   ) {
     final indexed = <String, DtoSchemaMetadata>{};
+    final typeCodes = <String>{};
 
     for (final schema in schemas) {
       if (indexed.containsKey(schema.name)) {
         throw StateError('Duplicate DTO schema "${schema.name}".');
       }
+      if (schema.typeCode case final typeCode?
+          when !typeCodes.add(typeCode)) {
+        throw StateError('Duplicate DTO schema type code "$typeCode".');
+      }
       schema.prepare();
+      if (schema.union case final union?) _checkUnion(schema.name, union);
       final wireNames = <String>{};
       for (final field in schema.fields) {
         if (!wireNames.add(field.wireName)) {
@@ -217,5 +289,20 @@ final class DtoSchemaRegistry {
     }
 
     return Map.unmodifiable(indexed);
+  }
+
+  static void _checkUnion(String name, DtoUnionMetadata union) {
+    if (union.variants.isEmpty) {
+      throw StateError('Union DTO schema "$name" has no variants.');
+    }
+    final values = <String>{};
+    for (final variant in union.variants) {
+      if (!values.add(variant.value)) {
+        throw StateError(
+          'Duplicate discriminator value "${variant.value}" in union DTO '
+          'schema "$name".',
+        );
+      }
+    }
   }
 }
