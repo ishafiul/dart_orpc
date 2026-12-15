@@ -5,6 +5,7 @@ Future<Set<String>> _collectImportDirectivesForModule(
   required BuildStep buildStep,
   required List<_ResolvedInstantiation> importedProviderInstantiations,
   required List<_ExternalProviderRequirement> externalProviderRequirements,
+  Iterable<Element> dtoElements = const [],
 }) async {
   final currentLibraryAsset = buildStep.inputId;
   final imports = <String>{};
@@ -14,7 +15,7 @@ Future<Set<String>> _collectImportDirectivesForModule(
       return;
     }
     final library = element.library;
-    if (library == null || library.isInSdk) {
+    if (library == null || library.isInSdk || _isFrameworkCore(library)) {
       return;
     }
     final asset = await buildStep.resolver.assetIdForElement(element);
@@ -60,6 +61,9 @@ Future<Set<String>> _collectImportDirectivesForModule(
       }
     }
   }
+  for (final element in dtoElements) {
+    await addElementImport(element);
+  }
 
   return imports;
 }
@@ -76,7 +80,7 @@ Future<Set<String>> _collectExportDirectivesForModule(
       return;
     }
     final library = element.library;
-    if (library == null || library.isInSdk) {
+    if (library == null || library.isInSdk || _isFrameworkCore(library)) {
       return;
     }
     final asset = await buildStep.resolver.assetIdForElement(element);
@@ -121,3 +125,10 @@ String _packageImportUriFor(AssetId asset) {
   }
   return 'package:${asset.package}/${asset.path.substring(4)}';
 }
+
+/// Whether [library] belongs to dart_orpc_core, whose types, such as
+/// `CursorPage`, generated libraries get through their `dart_orpc` import
+/// rather than through the core package's `src/` libraries.
+bool _isFrameworkCore(LibraryElement library) =>
+    library.uri.scheme == 'package' &&
+    library.uri.pathSegments.firstOrNull == 'dart_orpc_core';

@@ -45,13 +45,18 @@ void _writeRestRouteRegistries(
         for (final declaration in _restRpcInputDeclarations(
           procedure.restRpcInput!,
           procedure,
+          dtoValidators: names.dtoValidatorsName,
         )) {
           buffer.writeln('        $declaration');
         }
       }
       for (final parameter in procedure.restInvocationParameters) {
         if (parameter.source != _InvocationParameterSourceKind.rpcInput) {
-          final declaration = _restParameterDeclaration(parameter, procedure);
+          final declaration = _restParameterDeclaration(
+            parameter,
+            procedure,
+            dtoValidators: names.dtoValidatorsName,
+          );
           if (declaration != null) {
             buffer.writeln('        $declaration');
           }
@@ -66,7 +71,7 @@ void _writeRestRouteRegistries(
             '        final output = container.${controller.instanceName}.${procedure.methodName}($invocationArguments);',
           )
           ..writeln(
-            '        return output.map(${_encodeOutputExpression(procedure)});',
+            '        return output.map(${_encodeOutputExpression(procedure, dtoValidators: names.dtoValidatorsName)});',
           );
       } else {
         if (procedure.isVoid) {
@@ -82,7 +87,9 @@ void _writeRestRouteRegistries(
             ..writeln(
               '        final output = ${awaitPrefix}container.${controller.instanceName}.${procedure.methodName}($invocationArguments);',
             )
-            ..writeln('        return ${_encodedOutput(procedure, 'output')};');
+            ..writeln(
+              '        return ${_encodedOutput(procedure, 'output', dtoValidators: names.dtoValidatorsName)};',
+            );
         }
       }
       buffer

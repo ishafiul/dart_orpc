@@ -6,6 +6,14 @@ _ResolvedRestRpcInput _resolveRestRpcInput(
   required String methodName,
   _ResolvedRpcInputDetails? binding,
 }) {
+  if (_metadataDtoType(inputParameter.type) != null) {
+    return _resolveWholeBodyRestRpcInput(
+      inputParameter,
+      path: path,
+      methodName: methodName,
+      binding: binding,
+    );
+  }
   final inputFields = _resolveDtoFields(
     inputParameter.type,
     methodName: methodName,
@@ -175,4 +183,50 @@ List<_ResolvedRestInputField> _resolveRestInputFieldBindings(
         requiresScalar: requiresScalar,
       ),
   ];
+}
+
+/// The REST input of a union DTO: the whole JSON request body, since which
+/// fields exist depends on the variant.
+_ResolvedRestRpcInput _resolveWholeBodyRestRpcInput(
+  FormalParameterElement inputParameter, {
+  required _ResolvedPathMapping path,
+  required String methodName,
+  _ResolvedRpcInputDetails? binding,
+}) {
+  final typeCode = inputParameter.type.getDisplayString();
+  final httpMethod = path.method.toUpperCase();
+  final problem = switch (null) {
+    _ when httpMethod == 'GET' || httpMethod == 'DELETE' =>
+      'a ${path.method} route, which has no request body',
+    _ when path.route.parameterNames.isNotEmpty =>
+      'path parameters, which cannot bind fields of a union',
+    _ when binding != null =>
+      '@RpcInput(binding: ...), which cannot bind fields of a union',
+    _ => null,
+  };
+  if (problem != null) {
+    throw InvalidGenerationSourceError(
+      'REST-enabled RPC method "$methodName" takes the union DTO "$typeCode" '
+      'as input on $problem. A union input is the whole JSON body of a '
+      'POST, PUT or PATCH route.',
+      element: inputParameter,
+    );
+  }
+  return _ResolvedRestRpcInput(
+    parameterName: inputParameter.displayName,
+    mode: _ResolvedRestRpcInputMode.body,
+    pathFields: const [],
+    queryFields: const [],
+    headerFields: const [],
+    bodyFields: const [],
+    wholeBody: true,
+    metadataParameters: [
+      _ResolvedParameter(
+        parameterName: inputParameter.displayName,
+        wireName: inputParameter.displayName,
+        source: ProcedureParameterSourceKind.body,
+        typeCode: typeCode,
+      ),
+    ],
+  );
 }

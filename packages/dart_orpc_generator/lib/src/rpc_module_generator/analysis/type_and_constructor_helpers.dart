@@ -137,6 +137,16 @@ bool _isFutureOfStream(DartType type) {
 
 bool _isRpcContext(DartType type) => _rpcContextChecker.isExactlyType(type);
 
+/// [type] when generated code validates it with `LuthorDtoValidators`,
+/// from its schema metadata: a freezed union or a generic DTO instance,
+/// which luthor_generator cannot generate validators for.
+InterfaceType? _metadataDtoType(DartType type) =>
+    type is InterfaceType &&
+        type.nullabilitySuffix == NullabilitySuffix.none &&
+        isMetadataDtoType(type)
+    ? type
+    : null;
+
 bool _usesLuthorValidation(DartType type) {
   final element = type.element;
   return element is InterfaceElement &&
@@ -153,11 +163,27 @@ bool _supportsGeneratedOutputCodec(DartType type) {
   final hasStaticFromJson = element.methods.any(
     (method) => method.isStatic && method.displayName == 'fromJson',
   );
+  if (type is InterfaceType &&
+      type.typeArguments.isNotEmpty &&
+      isGenericDtoClass(element)) {
+    return type.typeArguments.every(_supportsGenericArgumentCodec);
+  }
   final toJson = element.lookUpMethod(name: 'toJson', library: element.library);
   final hasToJson =
       toJson != null && !toJson.isStatic && toJson.formalParameters.isEmpty;
   return (hasFromJsonConstructor || hasStaticFromJson) && hasToJson;
 }
+
+/// Whether generated code can convert a type argument of a generic DTO
+/// instance: a non-nullable JSON scalar, DTO, union or generic instance.
+bool _supportsGenericArgumentCodec(DartType type) =>
+    type.nullabilitySuffix == NullabilitySuffix.none &&
+    (type.isDartCoreString ||
+        type.isDartCoreInt ||
+        type.isDartCoreDouble ||
+        type.isDartCoreNum ||
+        type.isDartCoreBool ||
+        _supportsGeneratedOutputCodec(type));
 
 String _typeKeyFor(DartType type) => type.getDisplayString();
 

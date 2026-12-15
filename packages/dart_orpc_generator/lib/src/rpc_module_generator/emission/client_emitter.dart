@@ -127,7 +127,7 @@ void _writeClientProcedure(StringBuffer buffer, _ResolvedProcedure procedure) {
   final inputExpression = procedure.hasInput && headerParameters.isNotEmpty
       ? _clientInputExpression(procedure, procedure.inputParameterName!)
       : procedure.hasInput
-      ? 'input.toJson()'
+      ? '${procedure.inputParameterName!}.toJson()'
       : null;
   if (procedure.isVoid) {
     _writeVoidClientProcedure(
@@ -184,6 +184,9 @@ String _clientDecodeExpression(_ResolvedProcedure procedure) {
     return nullable
         ? '(json) => json == null ? null : $decode'
         : '(json) => $decode';
+  }
+  if (procedure.outputMetadataDto case final type?) {
+    return '(json) => ${_jsonDecodeExpression(type, 'json', context: 'RPC response for "${procedure.rpcMethod}"')}';
   }
   return '(json) => ${procedure.outputTypeCode}.fromJson(Map<String, dynamic>.from(expectJsonObject(json, context: \'RPC response for "${procedure.rpcMethod}"\')))';
 }

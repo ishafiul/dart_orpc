@@ -121,11 +121,14 @@ List<DtoSchemaMetadata> applyLuthorUnknownKeys(
       switch (unannotated.containsKey(schema.name)
           ? modeFor(unannotated[schema.name] ?? rootPackage)
           : null) {
-        final mode? when mode != schema.unknownKeys => DtoSchemaMetadata(
-          name: schema.name,
-          fields: schema.fields,
-          unknownKeys: mode,
-        ),
+        // A union has no keys of its own; its variants carry the mode.
+        final mode? when mode != schema.unknownKeys && schema.union == null =>
+          DtoSchemaMetadata(
+            name: schema.name,
+            typeCode: schema.typeCode,
+            fields: schema.fields,
+            unknownKeys: mode,
+          ),
         _ => schema,
       },
   ];

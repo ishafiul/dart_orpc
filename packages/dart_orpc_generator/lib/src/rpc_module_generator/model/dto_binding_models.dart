@@ -129,10 +129,15 @@ final class _ResolvedRestRpcInput {
     required this.headerFields,
     required this.bodyFields,
     required this.metadataParameters,
+    this.wholeBody = false,
   });
 
   final String parameterName;
   final _ResolvedRestRpcInputMode mode;
+
+  /// Whether the whole JSON body is the input, as for a union DTO, whose
+  /// fields depend on the variant and cannot be bound one by one.
+  final bool wholeBody;
   final List<_ResolvedRestInputField> pathFields;
   final List<_ResolvedRestInputField> queryFields;
   final List<_ResolvedRestInputField> headerFields;

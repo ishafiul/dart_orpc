@@ -437,7 +437,7 @@ void main() {
 
     test('When extracted then referenced DTOs are reported once', () {
       return _extract('UserDto', (extraction) {
-        expect(extraction.references.map((element) => element.displayName), [
+        expect(extraction.references.map((type) => type.getDisplayString()), [
           'AddressDto',
         ]);
       });
@@ -530,7 +530,7 @@ void main() {
           _describe(extraction.schema.fields.single.type),
           'list of object NodeDto',
         );
-        expect(extraction.references.map((element) => element.displayName), [
+        expect(extraction.references.map((type) => type.getDisplayString()), [
           'NodeDto',
         ]);
       });

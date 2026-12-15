@@ -80,6 +80,7 @@ final class _ResolvedProcedureParameter {
         typeName: parameter.type.element?.displayName,
         typeElement: parameter.type.element,
         usesLuthor: _usesLuthorValidation(parameter.type),
+        metadataDto: _metadataDtoType(parameter.type),
       ),
       metadataParameters: restRpcInput == null
           ? [
@@ -132,6 +133,7 @@ final class _ResolvedProcedureParameter {
         typeName: parameter.type.element?.displayName,
         typeElement: parameter.type.element,
         usesLuthor: _usesLuthorValidation(parameter.type),
+        metadataDto: _metadataDtoType(parameter.type),
       ),
       metadataParameters: [
         _ResolvedParameter(

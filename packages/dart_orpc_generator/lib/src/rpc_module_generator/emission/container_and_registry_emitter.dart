@@ -140,8 +140,12 @@ void _writeLocalProcedureRegistry(
           '    $procedureClass<$inputTypeCode, ${procedure.outputTypeCode}>(',
         )
         ..writeln("      method: '${procedure.rpcMethod}',")
-        ..writeln('      decodeInput: ${_decodeInputExpression(procedure)},')
-        ..writeln('      encodeOutput: ${_encodeOutputExpression(procedure)},')
+        ..writeln(
+          '      decodeInput: ${_decodeInputExpression(procedure, dtoValidators: names.dtoValidatorsName)},',
+        )
+        ..writeln(
+          '      encodeOutput: ${_encodeOutputExpression(procedure, dtoValidators: names.dtoValidatorsName)},',
+        )
         ..writeln(_rpcGuardInvocationBlock(procedure))
         ..writeln(
           '      handler: ${_serverHandlerExpression(procedure, invocationExpression)},',

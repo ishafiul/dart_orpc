@@ -89,6 +89,9 @@ final class _ResolvedProcedure {
     this.tags = const [],
     this.errors = const [],
     required this.inputUsesLuthor,
+    this.inputMetadataDto,
+    required this.outputType,
+    this.outputMetadataDto,
     required this.outputTypeCode,
     required this.outputTypeName,
     required this.outputTypeElement,
@@ -127,6 +130,15 @@ final class _ResolvedProcedure {
   final List<String> tags;
   final List<_ResolvedProcedureError> errors;
   final bool inputUsesLuthor;
+
+  /// The input type, when it is validated from its schema metadata.
+  final InterfaceType? inputMetadataDto;
+
+  /// The output type, or each event's type for a stream.
+  final DartType outputType;
+
+  /// [outputType], when it is validated from its schema metadata.
+  final InterfaceType? outputMetadataDto;
   final String outputTypeCode;
   final String outputTypeName;
   final Element? outputTypeElement;

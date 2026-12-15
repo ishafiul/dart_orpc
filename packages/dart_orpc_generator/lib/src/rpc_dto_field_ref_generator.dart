@@ -4,6 +4,7 @@ import 'package:luthor/luthor.dart';
 import 'package:source_gen/source_gen.dart';
 
 import 'analysis/dto_field_discovery.dart';
+import 'analysis/dto_schema_extraction.dart';
 
 const _luthorFieldRefChecker = TypeChecker.typeNamed(
   Luthor,
@@ -47,6 +48,12 @@ final class RpcDtoFieldRefGenerator extends Generator {
 
   bool _shouldGenerateFieldRefs(InterfaceElement element) {
     if (element.isPrivate || element.displayName.endsWith('Fields')) {
+      return false;
+    }
+    // Field refs bind @RpcInput fields to REST sources, which unions and
+    // generic DTOs cannot be: a union input is the whole body, and generic
+    // DTOs are outputs only.
+    if (element.typeParameters.isNotEmpty || isDtoUnionOrVariant(element)) {
       return false;
     }
 
