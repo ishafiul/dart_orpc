@@ -194,7 +194,42 @@ final class OrderController {
 
 This fragment assumes your app defines `AuthUser`, `authUserKey`, `AppJwtGuard` and the DTOs. `anyOf` holds when the caller has at least one of its permissions, `allOf` when it has every one; with both, both must hold. Declarations on the controller and the procedure all apply, so `updateStatus` needs `order.write` and one of `order.read` or `order.admin`.
 
-The guard fails closed. A procedure without declarations passes; with declarations, a missing principal is `UNAUTHORIZED`, an unmet requirement is `FORBIDDEN`, and malformed metadata is `INTERNAL_ERROR` with the reason as the server-only `diagnostic`. `permissionsOf` may be async, for permissions loaded per call. List the permission guard after the authentication guard.
+The guard fails closed. A procedure without declarations passes; with declarations, a missing principal is `UNAUTHORIZED`, an unmet requirement is `FORBIDDEN`, and malformed metadata is `INTERNAL_ERROR` with the reason as the server-only `diagnostic`. `permissionsOf` may be async, for permissions loaded per call; it runs once per call however many declarations apply. List the permission guard after the authentication guard.
+
+### Matching rules
+
+How a requirement is matched is your app's policy, so both steps can be overridden. By default a permission is held when it is in the set `permissionsOf` returns, and a declaration holds with one of its `anyOf` and all of its `allOf`.
+
+Override `hasPermission` for wildcards or permissions that imply others. Then procedures name only what they need, instead of listing an admin permission as an alternative everywhere:
+
+```dart
+final class AppPermissionGuard extends PermissionGuard<AuthUser> {
+  // ...principalKey and permissionsOf as above.
+
+  /// `order.*` grants every `order.` permission; `admin` grants everything.
+  @override
+  bool hasPermission(Set<String> granted, String permission) =>
+      granted.contains('admin') ||
+      granted.contains(permission) ||
+      granted.contains('${permission.split('.').first}.*');
+}
+```
+
+Override `allows` to decide a whole declaration, for example from the principal's state. `requirement.isMetBy(granted)` and `requirement.isSatisfiedBy(test)` apply the default any/all rule:
+
+```dart
+@override
+bool allows(
+  AuthUser user,
+  Set<String> granted,
+  PermissionRequirement requirement,
+  RpcGuardContext context,
+) => !user.tenantSuspended && requirement.isMetBy(granted);
+```
+
+Override `deny` to change the `FORBIDDEN` error. Its message reaches the client, so don't put policy details in it.
+
+Checks that depend on the data a procedure touches, such as "only your own order", belong in the handler or service. A guard runs before the handler and doesn't see the row.
 
 ## Calls with a bound caller
 
@@ -227,7 +262,37 @@ Future<TodoListResponseDto> importMany(RpcContext context, @RpcInput() ImportTod
 }
 ```
 
-A guard reads `context.procedure.metadataValues('featureFlag')`, validates the metadata shape, and enforces it. `metadataEntries`, `firstMetadataValue`, `guardTypes`, and `securityRequirements` support inspection. Metadata alone grants or denies nothing. Fail closed when required identity or state is absent.
+Metadata alone grants or denies nothing: a guard has to enforce it. For a policy checked against the caller, extend `MetadataPolicyGuard<P, R>` from `dart_orpc_auth`, which `PermissionGuard` is built on. You say how to read one declaration and whether the principal meets it. The base class reads the controller's and the procedure's declarations and fails closed, like the permission guard: no principal is `UNAUTHORIZED`, an unmet declaration is `FORBIDDEN`, and a declaration `parse` rejects is `INTERNAL_ERROR`:
+
+```dart
+@RpcMetadata('scopes')
+final class RequireScope {
+  const RequireScope(this.scope);
+  final String scope;
+}
+
+final class ScopeGuard extends MetadataPolicyGuard<AuthUser, String> {
+  @override
+  RpcContextKey<AuthUser> get principalKey => authUserKey;
+
+  @override
+  String get metadataKey => 'scopes';
+
+  @override
+  String parse(JsonObject metadata) => switch (metadata['scope']) {
+    final String scope when scope.isNotEmpty => scope,
+    _ => throw ArgumentError.value(metadata, 'metadata', 'needs "scope"'),
+  };
+
+  @override
+  bool check(AuthUser user, String scope, RpcGuardContext context) =>
+      user.scopes.contains(scope);
+}
+```
+
+`parse` signals a bad shape with `ArgumentError` or `FormatException`. Override `deny` for a different error, and `enforce` to see every declaration at once, for example to load grants a single time.
+
+For metadata that isn't about the caller, such as the feature flag above, write an `RpcGuard` that reads `context.procedure.metadataValues('featureFlag')`, checks the shape, and enforces it. `metadataEntries`, `firstMetadataValue`, `guardTypes`, and `securityRequirements` help with inspection. Fail closed when required identity or state is missing.
 
 ## HTTP client bearer tokens
 
