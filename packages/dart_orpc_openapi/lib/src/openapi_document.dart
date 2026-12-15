@@ -259,9 +259,11 @@ JsonObject _buildOperation(
         bodyParameter: bodyParameter,
         schema: requestBodySchema,
       ),
-      'content': {
-        'application/json': {'schema': requestBodySchema},
-      },
+      'content': _requestContent(
+        requestBodySchema,
+        schemas.schemas[_nonNullableTypeCode(bodyParameter.typeCode)],
+        schemas,
+      ),
     };
   }
 
@@ -333,13 +335,129 @@ JsonObject _buildRpcOperation(
     operation['requestBody'] = {
       // An empty body means no input, which only a nullable input accepts.
       'required': !_isNullableTypeCode(inputTypeCode),
-      'content': {
-        'application/json': {'schema': schema},
-      },
+      'content': _requestContent(schema, inputSchema, schemas),
     };
   }
   return operation;
 }
+
+/// The request content for an input of [schema]: JSON, or multipart form
+/// data when [input] has file fields, as `RpcMultipart` encodes them.
+JsonObject _requestContent(
+  JsonObject schema,
+  DtoSchemaMetadata? input,
+  JsonSchemaGenerator schemas,
+) {
+  final registry = schemas.schemas;
+  if (input == null || !_containsFile(input, registry, {})) {
+    return {
+      'application/json': {'schema': schema},
+    };
+  }
+  final properties = <String, Object?>{
+    RpcMultipart.jsonPartName: _jsonPartSchema(
+      schema.containsKey(r'$ref') ? schemas.dto(input.name) : schema,
+      input,
+    ),
+  };
+  final required = <String>[RpcMultipart.jsonPartName];
+  final encoding = <String, Object?>{
+    RpcMultipart.jsonPartName: {'contentType': 'application/json'},
+  };
+  final variableParts = <String>[];
+  for (final field in input.fields) {
+    final pointer = '/${field.wireName.replaceAll('~', '~0').replaceAll('/', '~1')}';
+    switch (field.type) {
+      case final DtoFileType file:
+        properties[pointer] = {'type': 'string', 'format': 'binary'};
+        if (field.required && !field.nullable) required.add(pointer);
+        if (file.contentTypes.isNotEmpty) {
+          encoding[pointer] = {'contentType': file.contentTypes.join(', ')};
+        }
+      case DtoListType(element: DtoFileType()):
+        variableParts.add('`$pointer/0`, `$pointer/1`, ...');
+      case final type when _typeContainsFile(type, registry, {}):
+        variableParts.add('`$pointer/...`');
+      default:
+    }
+  }
+  return {
+    RpcMultipart.mediaType: {
+      'schema': {
+        'type': 'object',
+        'required': required,
+        'properties': properties,
+        if (variableParts.isNotEmpty) ...{
+          'additionalProperties': {'type': 'string', 'format': 'binary'},
+          'description':
+              'Each file is a part named by its JSON Pointer in the input; '
+              'nested files use ${variableParts.join(', ')}.',
+        },
+      },
+      'encoding': encoding,
+    },
+  };
+}
+
+/// [schema], the input's object schema, as the `json` part carries it: each
+/// top-level file is `null` there, in place of its own part.
+JsonObject _jsonPartSchema(JsonObject schema, DtoSchemaMetadata input) {
+  final properties = schema['properties'];
+  if (properties is! Map<String, Object?>) return schema;
+  return {
+    ...schema,
+    'description': 'The input as JSON, with null in place of each file.',
+    'properties': {
+      for (final MapEntry(:key, :value) in properties.entries)
+        key: input.fields.any(
+              (field) => field.wireName == key && field.type is DtoFileType,
+            )
+            ? {
+                'nullable': true,
+                'enum': [null],
+                'description':
+                    'Always null: the file is the '
+                    '`/${key.replaceAll('~', '~0').replaceAll('/', '~1')}` part.',
+              }
+            : value,
+    },
+  };
+}
+
+bool _containsFile(
+  DtoSchemaMetadata schema,
+  DtoSchemaRegistry registry,
+  Set<String> visited,
+) {
+  if (!visited.add(schema.name)) return false;
+  final union = schema.union;
+  if (union != null) {
+    return union.variants.any(
+      (variant) => switch (registry[variant.component]) {
+        final component? => _containsFile(component, registry, visited),
+        null => false,
+      },
+    );
+  }
+  return schema.fields.any(
+    (field) => _typeContainsFile(field.type, registry, visited),
+  );
+}
+
+bool _typeContainsFile(
+  DtoFieldType type,
+  DtoSchemaRegistry registry,
+  Set<String> visited,
+) => switch (type) {
+  DtoFileType() => true,
+  DtoListType(:final element) => _typeContainsFile(element, registry, visited),
+  DtoMapType(:final value) => _typeContainsFile(value, registry, visited),
+  DtoObjectType(:final component) => switch (registry[component]) {
+    final schema? => _containsFile(schema, registry, visited),
+    null => false,
+  },
+  _ => false,
+};
 
 /// Adds [procedure]'s description and security requirements to [operation].
 void _describeOperation(JsonObject operation, ProcedureMetadata procedure) {

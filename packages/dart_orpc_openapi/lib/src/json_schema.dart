@@ -269,6 +269,7 @@ final class _SchemaWriter {
     DtoNumberType() => {'type': 'number'},
     DtoBooleanType() => {'type': 'boolean'},
     DtoAnyType() => <String, Object?>{},
+    DtoFileType() => {'type': 'string', 'format': 'binary'},
     DtoObjectType(:final component) => switch (_generator.schemas[component]) {
       final schema? => _dtoReference(schema),
       // Unknown components keep their name, as OpenAPI always did.

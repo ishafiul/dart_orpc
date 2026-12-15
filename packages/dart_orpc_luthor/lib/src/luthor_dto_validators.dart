@@ -163,6 +163,9 @@ final class LuthorDtoValidators {
         return required ? l.bool().required() : l.bool();
       case DtoAnyType():
         return l.any();
+      case final DtoFileType file:
+        final validator = _file(file);
+        return required ? validator.required() : validator;
       case DtoEnumType(:final values):
         final oneOf = l.oneOf(values);
         return required ? oneOf.required() : oneOf;
@@ -195,6 +198,32 @@ final class LuthorDtoValidators {
         );
         return required ? map.required() : map;
     }
+  }
+
+  /// A validator for an `RpcFile` that multipart decoding placed in the
+  /// input, within [type]'s size and media type limits.
+  AnyValidator<Object?> _file(DtoFileType type) {
+    var file = l.any().custom(
+      (value) => value is RpcFile,
+      messageBuilder: (issue) =>
+          '${issue.fieldName ?? 'value'} must be an uploaded file',
+    );
+    if (type.maxBytes case final maxBytes?) {
+      file = file.custom(
+        (value) => value is! RpcFile || value.length <= maxBytes,
+        messageBuilder: (issue) =>
+            '${issue.fieldName ?? 'value'} must be at most $maxBytes bytes',
+      );
+    }
+    if (type.contentTypes.isNotEmpty) {
+      file = file.custom(
+        (value) => value is! RpcFile || type.accepts(value.contentType),
+        messageBuilder: (issue) =>
+            '${issue.fieldName ?? 'value'} must be one of '
+            '${type.contentTypes.join(', ')}',
+      );
+    }
+    return file;
   }
 
   StringValidator<String?> _string(DtoFieldConstraints constraints) {
