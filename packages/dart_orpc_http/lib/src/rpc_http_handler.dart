@@ -533,14 +533,9 @@ final class RestRouteMatch {
 }
 
 final class _IndexedRestRoute {
-  const _IndexedRestRoute({
-    required this.route,
-    required this.registrationIndex,
-    required this.parameterSlots,
-  });
+  const _IndexedRestRoute({required this.route, required this.parameterSlots});
 
   final RegisteredRestRoute route;
-  final int registrationIndex;
   final List<({int index, String name})> parameterSlots;
   bool get hasPathParameters => parameterSlots.isNotEmpty;
 }
@@ -549,14 +544,9 @@ final class _RestRouteTrieNode {
   final Map<String, _RestRouteTrieNode> literalChildren = {};
   final Map<String, _IndexedRestRoute> routesByMethod = {};
   _RestRouteTrieNode? parameterChild;
-  final Map<String, int> firstRegistrationByMethod = {};
 
-  int firstRegistrationFor(String method) =>
-      firstRegistrationByMethod[method] ?? 1 << 62;
-
-  void includeRoute(String method, int registrationIndex) {
-    firstRegistrationByMethod.putIfAbsent(method, () => registrationIndex);
-  }
+  /// Methods of the routes at or below this node, to prune lookups.
+  final Set<String> methods = {};
 }
 
 final class _RestRequestPath {
@@ -587,18 +577,22 @@ final class _ResolvedRestRequest {
   late final List<String> allowedMethods = registry._allowedMethodsFor(path);
 }
 
+/// Matches REST requests to registered routes.
+///
+/// When several routes match a path, the more specific one wins: segments are
+/// compared left to right and the first literal segment beats a `:parameter`
+/// in the same position, so `/users/me` answers before `/users/:id` and
+/// `/users/:id` before `/:group/list`. Registration order does not matter.
 final class RestRouteRegistry {
   RestRouteRegistry(Iterable<RegisteredRestRoute> routes)
     : _routes = List<RegisteredRestRoute>.unmodifiable(routes) {
     _ensureUniqueRoutes(_routes);
 
-    for (var index = 0; index < _routes.length; index++) {
-      final route = _routes[index];
+    for (final route in _routes) {
       final method = route.method.toUpperCase();
       final segments = _splitPathSegments(route.path);
       final indexedRoute = _IndexedRestRoute(
         route: route,
-        registrationIndex: index,
         parameterSlots: [
           for (var index = 0; index < segments.length; index++)
             if (segments[index].startsWith(':'))
@@ -615,7 +609,7 @@ final class RestRouteRegistry {
       }
 
       var node = _parameterizedRouteRoot;
-      node.includeRoute(method, index);
+      node.methods.add(method);
       for (final segment in segments) {
         if (segment.startsWith(':')) {
           final parameterChild = node.parameterChild ??= _RestRouteTrieNode();
@@ -626,7 +620,7 @@ final class RestRouteRegistry {
             _RestRouteTrieNode.new,
           );
         }
-        node.includeRoute(method, index);
+        node.methods.add(method);
       }
       node.routesByMethod[method] = indexedRoute;
     }
@@ -666,19 +660,15 @@ final class RestRouteRegistry {
 
   RestRouteMatch? _match(String method, _RestRequestPath path) {
     final normalizedMethod = method.toUpperCase();
-    final exactRoute = _exactRoutes[normalizedMethod]?[path.canonical];
-    final needsTrieSearch =
-        _parameterizedRouteRoot.firstRegistrationFor(normalizedMethod) <
-        (exactRoute?.registrationIndex ?? 1 << 62);
-    final matchedRoute = needsTrieSearch
-        ? _findParameterizedRestRoute(
-            node: _parameterizedRouteRoot,
-            pathSegments: path.segments,
-            pathIndex: 0,
-            method: normalizedMethod,
-            bestMatch: exactRoute,
-          )
-        : exactRoute;
+    // An all-literal route is more specific than any parameterized one.
+    final matchedRoute =
+        _exactRoutes[normalizedMethod]?[path.canonical] ??
+        _findParameterizedRestRoute(
+          node: _parameterizedRouteRoot,
+          pathSegments: path.segments,
+          pathIndex: 0,
+          method: normalizedMethod,
+        );
 
     if (matchedRoute == null) {
       return null;
@@ -699,7 +689,7 @@ final class RestRouteRegistry {
 
   List<String> _allowedMethodsFor(_RestRequestPath path) {
     final methods = <String>{...?_exactMethodsByPath[path.canonical]};
-    if (_parameterizedRouteRoot.firstRegistrationByMethod.isNotEmpty) {
+    if (_parameterizedRouteRoot.methods.isNotEmpty) {
       _collectParameterizedRestMethods(
         node: _parameterizedRouteRoot,
         pathSegments: path.segments,
@@ -1148,8 +1138,7 @@ Future<RpcHttpResponse> _handleRpcRequest(
     final context = built is Future<RpcContext> ? await built : built;
 
     if (_acceptsEventStream(request) &&
-        procedures.kindOf(rpcRequest.method) ==
-            RpcProcedureKind.serverStream) {
+        procedures.kindOf(rpcRequest.method) == RpcProcedureKind.serverStream) {
       final response = RpcHttpResponse.streaming(
         statusCode: HttpStatus.ok,
         headers: const {
@@ -1213,8 +1202,10 @@ bool _acceptsEventStream(RpcHttpRequest request) {
   if (accept == null) return false;
   return accept
       .split(',')
-      .any((type) => type.split(';').first.trim().toLowerCase() ==
-          'text/event-stream');
+      .any(
+        (type) =>
+            type.split(';').first.trim().toLowerCase() == 'text/event-stream',
+      );
 }
 
 /// The JSON document of a multipart body, with its files in place.
@@ -1979,84 +1970,43 @@ Stream<List<int>> encodeSseResponseBody(
   return controller.stream;
 }
 
+/// Depth-first, literal child before parameter child, so the first route
+/// found is the most specific one.
 _IndexedRestRoute? _findParameterizedRestRoute({
   required _RestRouteTrieNode node,
   required List<String> pathSegments,
   required int pathIndex,
   required String method,
-  required _IndexedRestRoute? bestMatch,
 }) {
-  if (node.firstRegistrationFor(method) >=
-      (bestMatch?.registrationIndex ?? 1 << 62)) {
-    return bestMatch;
+  if (!node.methods.contains(method)) {
+    return null;
   }
-
   if (pathIndex == pathSegments.length) {
-    final candidate = node.routesByMethod[method];
-    if (candidate != null &&
-        (bestMatch == null ||
-            candidate.registrationIndex < bestMatch.registrationIndex)) {
-      return candidate;
-    }
-    return bestMatch;
+    return node.routesByMethod[method];
   }
 
-  final segment = pathSegments[pathIndex];
-  final literalChild = node.literalChildren[segment];
+  final literalChild = node.literalChildren[pathSegments[pathIndex]];
+  if (literalChild != null) {
+    final match = _findParameterizedRestRoute(
+      node: literalChild,
+      pathSegments: pathSegments,
+      pathIndex: pathIndex + 1,
+      method: method,
+    );
+    if (match != null) {
+      return match;
+    }
+  }
+
   final parameterChild = node.parameterChild;
-  if (literalChild == null) {
-    if (parameterChild == null) {
-      return bestMatch;
-    }
-    return _findParameterizedRestRoute(
-      node: parameterChild,
-      pathSegments: pathSegments,
-      pathIndex: pathIndex + 1,
-      method: method,
-      bestMatch: bestMatch,
-    );
-  }
   if (parameterChild == null) {
-    return _findParameterizedRestRoute(
-      node: literalChild,
-      pathSegments: pathSegments,
-      pathIndex: pathIndex + 1,
-      method: method,
-      bestMatch: bestMatch,
-    );
+    return null;
   }
-
-  if (literalChild.firstRegistrationFor(method) <=
-      parameterChild.firstRegistrationFor(method)) {
-    bestMatch = _findParameterizedRestRoute(
-      node: literalChild,
-      pathSegments: pathSegments,
-      pathIndex: pathIndex + 1,
-      method: method,
-      bestMatch: bestMatch,
-    );
-    return _findParameterizedRestRoute(
-      node: parameterChild,
-      pathSegments: pathSegments,
-      pathIndex: pathIndex + 1,
-      method: method,
-      bestMatch: bestMatch,
-    );
-  }
-
-  bestMatch = _findParameterizedRestRoute(
+  return _findParameterizedRestRoute(
     node: parameterChild,
     pathSegments: pathSegments,
     pathIndex: pathIndex + 1,
     method: method,
-    bestMatch: bestMatch,
-  );
-  return _findParameterizedRestRoute(
-    node: literalChild,
-    pathSegments: pathSegments,
-    pathIndex: pathIndex + 1,
-    method: method,
-    bestMatch: bestMatch,
   );
 }
 

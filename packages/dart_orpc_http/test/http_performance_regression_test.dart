@@ -38,7 +38,7 @@ void main() {
       expect(registry.allowedMethodsFor('/missing'), isEmpty);
     });
 
-    test('earlier registrations win across literal and parameter branches', () {
+    test('literal segments win over parameters in any registration order', () {
       final literal = route('GET', '/users/me');
       final parameter = route('GET', '/users/:id');
 
@@ -47,25 +47,80 @@ void main() {
         [parameter, literal],
       ]) {
         final registry = RestRouteRegistry(routes);
-        final match = registry.match(method: 'GET', path: '/users/me');
-        expect(match?.route, same(routes.first));
-        expect(
-          match?.pathParameters,
-          routes.first == parameter ? {'id': 'me'} : isEmpty,
-        );
+        final me = registry.match(method: 'GET', path: '/users/me');
+        expect(me?.route, same(literal));
+        expect(me?.pathParameters, isEmpty);
+        final other = registry.match(method: 'GET', path: '/users/42');
+        expect(other?.route, same(parameter));
+        expect(other?.pathParameters, {'id': '42'});
       }
 
-      final earlier = route('GET', '/:group/list');
-      final later = route('GET', '/users/:id');
-      final registry = RestRouteRegistry([earlier, later]);
-      final match = registry.match(method: 'GET', path: '/users/list');
-      expect(match?.route, same(earlier));
-      expect(match?.pathParameters, {'group': 'users'});
+      final groupFirst = route('GET', '/:group/list');
+      final usersFirst = route('GET', '/users/:id');
+      for (final routes in [
+        [groupFirst, usersFirst],
+        [usersFirst, groupFirst],
+      ]) {
+        final registry = RestRouteRegistry(routes);
+        final match = registry.match(method: 'GET', path: '/users/list');
+        expect(match?.route, same(usersFirst));
+        expect(match?.pathParameters, {'id': 'list'});
+        expect(
+          () => match!.pathParameters['id'] = 'changed',
+          throwsUnsupportedError,
+        );
+        expect(
+          registry.match(method: 'GET', path: '/teams/list')?.pathParameters,
+          {'group': 'teams'},
+        );
+      }
+    });
+
+    test('a literal route answers before an earlier parameter sibling', () {
+      // https://github.com/ishafiul/dart_orpc/issues/171
+      final byId = route('GET', '/admin/products/:id');
+      final lowStock = route('GET', '/admin/products/low-stock');
+      final nestedById = route('GET', '/admin/:section/:id/history');
+      final nestedLiteral = route('GET', '/admin/products/:id/history');
+      final registry = RestRouteRegistry([
+        byId,
+        nestedById,
+        lowStock,
+        nestedLiteral,
+      ]);
+
       expect(
-        () => match!.pathParameters['group'] = 'changed',
-        throwsUnsupportedError,
+        registry.match(method: 'GET', path: '/admin/products/low-stock')?.route,
+        same(lowStock),
+      );
+      expect(
+        registry.match(method: 'GET', path: '/admin/products/7')?.route,
+        same(byId),
+      );
+      expect(
+        registry.match(method: 'GET', path: '/admin/products/7/history')?.route,
+        same(nestedLiteral),
+      );
+      expect(
+        registry.match(method: 'GET', path: '/admin/orders/7/history')?.route,
+        same(nestedById),
       );
     });
+
+    test(
+      'a literal branch without a route for the path falls back to a parameter',
+      () {
+        final parameter = route('GET', '/files/:name');
+        final deeper = route('GET', '/files/archive/:year');
+        final otherMethod = route('POST', '/files/archive');
+        final registry = RestRouteRegistry([deeper, otherMethod, parameter]);
+
+        final match = registry.match(method: 'GET', path: '/files/archive');
+        expect(match?.route, same(parameter));
+        expect(match?.pathParameters, {'name': 'archive'});
+        expect(registry.allowedMethodsFor('/files/archive'), ['GET', 'POST']);
+      },
+    );
 
     test(
       'method misses combine literal and parameter routes into sorted Allow',
