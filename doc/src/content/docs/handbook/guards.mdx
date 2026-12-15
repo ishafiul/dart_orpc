@@ -105,7 +105,7 @@ final class TodoModule {
 }
 ```
 
-Generation must construct the guard, so register it or import its exported binding. Guards can inject auth/policy services through their constructors. A global guard provider is only visible, not automatically active.
+Generation must construct the guard, so register it or import its exported binding. Guards can inject auth/policy services through their constructors. A guard that a global module provides and exports can be named in `@UseGuards` in any module without importing that module; it is only visible, not automatically active.
 
 Any other controller exposing the same service needs its own guard declarations. Injecting a guarded controller's service does not inherit that controller's authorization policy.
 

@@ -47,6 +47,7 @@ class _$TodoModuleContainer {
     required this.basicAppJwtAuthGuard,
     required this.todoRouteLoggerGuard,
     required this.todoPermissionGuard,
+    required this.appDatabase,
     required this.todoController,
   });
 
@@ -59,6 +60,8 @@ class _$TodoModuleContainer {
   final TodoRouteLoggerGuard todoRouteLoggerGuard;
 
   final TodoPermissionGuard todoPermissionGuard;
+
+  final AppDatabase appDatabase;
 
   final TodoController todoController;
 
@@ -85,6 +88,7 @@ Future<_$TodoModuleContainer> _$createTodoModuleContainer({
     basicAppJwtAuthGuard: basicAppJwtAuthGuard,
     todoRouteLoggerGuard: todoRouteLoggerGuard,
     todoPermissionGuard: todoPermissionGuard,
+    appDatabase: appDatabase,
     todoController: todoController,
   );
 });

@@ -120,8 +120,42 @@ di.ControllerDeclaration _controllerDeclaration(InterfaceElement controller) {
       ).formalParameters)
         _dependencyParameter(parameter),
     ],
+    guards: _guardDependencies(controller),
     origin: controller,
   );
+}
+
+/// One dependency per distinct guard type that `@UseGuards` names on
+/// [controller] or its methods. Entries that are not guard classes are left
+/// for procedure analysis to report.
+List<di.DependencyParameter> _guardDependencies(InterfaceElement controller) {
+  final guards = <String, di.DependencyParameter>{};
+  for (final element in <Element>[controller, ...controller.methods]) {
+    for (final annotation in _useGuardsChecker.annotationsOfExact(element)) {
+      final entries = ConstantReader(annotation).read('guards');
+      if (!entries.isList) continue;
+      for (final entry in entries.listValue) {
+        final type = entry.toTypeValue();
+        if (type is! InterfaceType ||
+            !_rpcGuardChecker.isAssignableFromType(type)) {
+          continue;
+        }
+        guards.putIfAbsent(
+          _dependencyTypeKeyFor(type),
+          () => di.DependencyParameter(
+            name: type.element.displayName,
+            kind: di.ParameterKind.requiredPositional,
+            dependencyKey: _dependencyTypeKeyFor(type),
+            externalType: di.ExternalType(
+              name: type.element.displayName,
+              origin: type.element,
+            ),
+          ),
+        );
+      }
+    }
+  }
+  return guards.values.toList(growable: false);
 }
 
 di.DependencyParameter _dependencyParameter(FormalParameterElement parameter) {

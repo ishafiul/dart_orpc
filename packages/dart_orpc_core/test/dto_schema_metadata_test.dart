@@ -176,9 +176,15 @@ void main() {
       expect(registry.schemas, [_address, _user]);
     });
 
-    test('When two schemas share a name then construction fails', () {
+    test('When two different schemas share a name then construction fails', () {
       expect(
-        () => DtoSchemaRegistry(const [_user, _user]),
+        () => DtoSchemaRegistry(const [
+          _user,
+          DtoSchemaMetadata(
+            name: 'UserDto',
+            fields: [DtoFieldMetadata(wireName: 'id', type: DtoStringType())],
+          ),
+        ]),
         throwsA(
           isA<StateError>().having(
             (error) => error.message,
@@ -188,6 +194,27 @@ void main() {
         ),
       );
     });
+
+    test(
+      'When modules contribute the same const schema then it is kept once',
+      () {
+        // Each module emits the literal of a DTO it uses, and Dart
+        // canonicalizes identical const literals to one instance.
+        const fromCart = DtoSchemaMetadata(
+          name: 'OutOfStockDto',
+          fields: [DtoFieldMetadata(wireName: 'sku', type: DtoStringType())],
+        );
+        const fromOrder = DtoSchemaMetadata(
+          name: 'OutOfStockDto',
+          fields: [DtoFieldMetadata(wireName: 'sku', type: DtoStringType())],
+        );
+
+        final composed = DtoSchemaRegistry(const [fromCart, _user, fromOrder]);
+
+        expect(composed.names, ['OutOfStockDto', 'UserDto']);
+        expect(composed['OutOfStockDto'], same(fromCart));
+      },
+    );
 
     test('When one schema repeats a wire name then construction fails', () {
       expect(

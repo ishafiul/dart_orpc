@@ -38,6 +38,17 @@ on dart_orpc. Ordered by dependency: each item builds on the ones above it.
   call from Flutter web. Add a supported way (a query credential source fed
   from the upgrade request, or an auth frame after connecting) that keeps the
   token out of access logs. Found while designing ShopChat's web client.
+- [ ] **AUTH-004 · P2 · Feature:** An optional-auth mode for `JwtAuthGuard`
+  and `ApiKeyAuthGuard`: bind the principal when a valid credential is sent,
+  continue anonymously when none is, and still reject a bad one. ShopChat
+  needed separate `admin*` procedures because a public procedure can't tell
+  whether a staff member is calling.
+- [ ] **AUTH-005 · P2 · DX:** A JWT signer to pair with `JwtVerifier.hmac`
+  (claims, `exp`/`iat`/`iss`, HS256), so apps that verify with
+  `dart_orpc_auth` don't need `dart_jsonwebtoken` only to issue tokens.
+- [ ] **CORE-005 · P3 · DX:** `EnvReader` helpers for optional strings and
+  booleans (`optionalString`, `boolean(name, fallback:)`); ShopChat's config
+  parses `DEMO_MODE` and `TRUST_PROXY` by hand.
 
 ## In progress
 
@@ -48,6 +59,18 @@ No items in progress.
 No blocked items.
 
 ## Done
+
+- [x] **GEN-005 · P1 · Bug:** A guard that a global module provides and
+  exports can be used with `@UseGuards` in other modules. Generation used to
+  fail with "not available as a module provider"; guards are now dependencies
+  of their controller, so a feature module takes them as typed requirements
+  and the app passes in the global module's instance.
+- [x] **CORE-004 · P1 · Bug:** Two sibling modules that use the same DTO (for
+  example an `@RpcError` details class listed in both modules' `errors:`) no
+  longer make the composed registry fail with `Duplicate DTO schema`. Each
+  module emits the DTO's const literal, which Dart canonicalizes, so
+  `DtoSchemaRegistry` keeps an identical schema once; a different schema with
+  the same name is still rejected.
 
 - [x] **AUTH-002 · P1 · Feature:** `@RequirePermissions(anyOf:, allOf:)` and
   `PermissionGuard<P>` in `dart_orpc_auth`: declarations on controllers and

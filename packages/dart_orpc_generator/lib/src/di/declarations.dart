@@ -107,11 +107,18 @@ final class ControllerDeclaration {
   const ControllerDeclaration({
     required this.token,
     required this.parameters,
+    this.guards = const [],
     this.origin,
   });
 
   final DependencyToken token;
   final List<DependencyParameter> parameters;
+
+  /// The guards its `@UseGuards` name, on the controller and its methods.
+  /// They are not constructor arguments, but each must be injectable, so a
+  /// guard nothing in the graph provides is an external requirement, as a
+  /// missing constructor dependency is.
+  final List<DependencyParameter> guards;
   final Object? origin;
 }
 

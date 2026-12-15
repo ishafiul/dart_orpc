@@ -299,11 +299,15 @@ final class DtoSchemaRegistry {
     final typeCodes = <String>{};
 
     for (final schema in schemas) {
+      // Modules that use the same DTO each emit the same const literal,
+      // which Dart canonicalizes to one instance, so a composed registry
+      // sees it once per module. A different schema under the name is
+      // still a conflict.
+      if (identical(indexed[schema.name], schema)) continue;
       if (indexed.containsKey(schema.name)) {
         throw StateError('Duplicate DTO schema "${schema.name}".');
       }
-      if (schema.typeCode case final typeCode?
-          when !typeCodes.add(typeCode)) {
+      if (schema.typeCode case final typeCode? when !typeCodes.add(typeCode)) {
         throw StateError('Duplicate DTO schema type code "$typeCode".');
       }
       schema.prepare();
