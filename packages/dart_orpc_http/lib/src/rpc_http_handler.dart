@@ -1086,26 +1086,39 @@ Future<RpcHttpResponse> _handleRpcRequest(
   }
 
   try {
-    final contentType = lookupRestHeader(
-      request.headers,
-      'content-type',
-    )?.split(';').first.trim().toLowerCase();
+    final contentTypeHeader = lookupRestHeader(request.headers, 'content-type');
+    final contentType = contentTypeHeader
+        ?.split(';')
+        .first
+        .trim()
+        .toLowerCase();
+    final multipart = RpcMultipart.matches(contentTypeHeader);
     if (contentType != null &&
+        !multipart &&
         contentType != 'application/json' &&
         !contentType.endsWith('+json')) {
       throw const RpcException(
         code: RpcErrorCode.unsupportedMediaType,
-        message: 'RPC requests require a JSON content type.',
+        message:
+            'RPC requests require a JSON or multipart/form-data content type.',
       );
     }
     final RpcRequest rpcRequest;
     if (path == '/rpc') {
-      rpcRequest = RpcRequest.fromJson(_decodeRpcJsonBody(request));
+      rpcRequest = RpcRequest.fromJson(
+        multipart
+            ? _decodeMultipartBody(request, contentTypeHeader!)
+            : _decodeRpcJsonBody(request),
+      );
     } else {
       final bytes = request.bodyBytes;
       rpcRequest = RpcRequest(
         method: _rpcMethodFromPath(path),
-        input: _isBlankJson(bytes) ? null : _decodeRpcJsonBody(request),
+        input: multipart
+            ? _decodeMultipartBody(request, contentTypeHeader!)
+            : _isBlankJson(bytes)
+            ? null
+            : _decodeRpcJsonBody(request),
       );
     }
     currentRpcCallObservation()?.identify(rpcRequest.method);
@@ -1144,6 +1157,20 @@ Future<RpcHttpResponse> _handleRpcRequest(
     return _rpcErrorResponse(
       toRpcException(error, stack, mapError: mapError),
       request,
+    );
+  }
+}
+
+/// The JSON document of a multipart body, with its files in place.
+///
+/// A malformed body is the client's mistake and becomes `BAD_REQUEST`,
+/// whose message says what is wrong.
+Object? _decodeMultipartBody(RpcHttpRequest request, String contentType) {
+  try {
+    return RpcMultipart.decode(contentType, request.bodyBytes);
+  } on FormatException catch (error) {
+    throw RpcException.badRequest(
+      'Multipart request body is invalid: ${error.message}',
     );
   }
 }
@@ -2196,6 +2223,18 @@ JsonObject decodeRestRpcInputBody(
           );
   }
 
+  final contentType = lookupRestHeader(request.headers, 'content-type');
+  if (RpcMultipart.matches(contentType)) {
+    final input = _decodeMultipartBody(request, contentType!);
+    if (input is! Map<String, Object?>) {
+      throw restDecodingError(
+        'Body for "$route" must be a JSON object.',
+        path: const [],
+        code: 'invalidType',
+      );
+    }
+    return input;
+  }
   final bytes = request.bodyBytes;
   if (_isBlankJson(bytes)) return <String, Object?>{};
   final Object? rawJson;
