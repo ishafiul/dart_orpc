@@ -1381,6 +1381,11 @@ DtoSchemaRegistry _$createTodoModuleLocalDtoSchemaRegistry() {
       unknownKeys: DtoUnknownKeys.strict,
     ),
     DtoSchemaMetadata(
+      name: 'SearchTodosDto',
+      fields: [DtoFieldMetadata(wireName: 'text', type: DtoStringType())],
+      unknownKeys: DtoUnknownKeys.strict,
+    ),
+    DtoSchemaMetadata(
       name: 'TodoAttachmentResponseDto',
       fields: [
         DtoFieldMetadata(wireName: 'todoId', type: DtoIntegerType()),

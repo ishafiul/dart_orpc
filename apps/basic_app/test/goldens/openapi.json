@@ -200,6 +200,18 @@
         ],
         "type": "object"
       },
+      "SearchTodosDto": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
       "SignUpDto": {
         "additionalProperties": false,
         "properties": {
