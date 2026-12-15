@@ -49,6 +49,18 @@ No blocked items.
 
 ## Done
 
+- [x] **GEN-005 · P1 · Bug:** A guard that a global module provides and
+  exports can be used with `@UseGuards` in other modules. Generation used to
+  fail with "not available as a module provider"; guards are now dependencies
+  of their controller, so a feature module takes them as typed requirements
+  and the app passes in the global module's instance.
+- [x] **CORE-004 · P1 · Bug:** Two sibling modules that use the same DTO (for
+  example an `@RpcError` details class listed in both modules' `errors:`) no
+  longer make the composed registry fail with `Duplicate DTO schema`. Each
+  module emits the DTO's const literal, which Dart canonicalizes, so
+  `DtoSchemaRegistry` keeps an identical schema once; a different schema with
+  the same name is still rejected.
+
 - [x] **AUTH-002 · P1 · Feature:** `@RequirePermissions(anyOf:, allOf:)` and
   `PermissionGuard<P>` in `dart_orpc_auth`: declarations on controllers and
   procedures all apply, and the guard fails closed (no principal is
