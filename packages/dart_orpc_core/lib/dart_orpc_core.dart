@@ -1,5 +1,6 @@
 library dart_orpc_core;
 
+export 'src/cursor_page.dart';
 export 'src/delay.dart';
 export 'src/dto_schema_metadata.dart';
 export 'src/json_utils.dart';
