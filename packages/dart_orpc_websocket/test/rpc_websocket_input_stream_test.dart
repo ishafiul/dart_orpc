@@ -36,6 +36,10 @@ void main() {
           }),
         ),
         _stream('feed.watch'),
+        _bidi('chat.open', (_, inputs) {
+          final reading = inputs.listen(null);
+          return StreamController<JsonObject>(onCancel: reading.cancel).stream;
+        }),
         _bidi('chat.guarded', (_, inputs) => inputs, guards: [_DenyGuard()]),
       ]);
       server = await RpcHttpApp(
@@ -157,7 +161,7 @@ void main() {
     test(
       'When a client sends after ending then the call fails as a bad request',
       () async {
-        call('chat.slow', RpcWebSocketCallKind.bidiStream);
+        call('chat.open', RpcWebSocketCallKind.bidiStream);
         await nextFrame();
 
         sendFrame(const RpcWebSocketEndFrame('1'));
@@ -172,7 +176,7 @@ void main() {
     test(
       'When a client ends twice then the call fails as a bad request',
       () async {
-        call('chat.slow', RpcWebSocketCallKind.bidiStream);
+        call('chat.open', RpcWebSocketCallKind.bidiStream);
         await nextFrame();
 
         sendFrame(const RpcWebSocketEndFrame('1'));
