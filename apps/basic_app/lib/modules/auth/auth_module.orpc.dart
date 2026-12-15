@@ -33,12 +33,15 @@ class _$AuthModuleContainer {
   _$AuthModuleContainer(
     this._scope, {
     required this.authService,
+    required this.appDatabase,
     required this.authController,
   });
 
   final RpcProviderScope _scope;
 
   final AuthService authService;
+
+  final AppDatabase appDatabase;
 
   final AuthController authController;
 
@@ -56,6 +59,7 @@ Future<_$AuthModuleContainer> _$createAuthModuleContainer({
   return _$AuthModuleContainer(
     scope,
     authService: authService,
+    appDatabase: appDatabase,
     authController: authController,
   );
 });

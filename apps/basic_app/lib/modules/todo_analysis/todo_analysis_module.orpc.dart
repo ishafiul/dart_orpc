@@ -55,6 +55,7 @@ class _$TodoAnalysisModuleContainer {
     required this.todoRouteLoggerGuard,
     required this.todoPermissionGuard,
     required this.todoAnalysisService,
+    required this.appDatabase,
     required this.todoController,
     required this.todoAnalysisController,
   });
@@ -70,6 +71,8 @@ class _$TodoAnalysisModuleContainer {
   final TodoPermissionGuard todoPermissionGuard;
 
   final TodoAnalysisService todoAnalysisService;
+
+  final AppDatabase appDatabase;
 
   final TodoController todoController;
 
@@ -105,6 +108,7 @@ Future<_$TodoAnalysisModuleContainer> _$createTodoAnalysisModuleContainer({
     todoRouteLoggerGuard: todoRouteLoggerGuard,
     todoPermissionGuard: todoPermissionGuard,
     todoAnalysisService: todoAnalysisService,
+    appDatabase: appDatabase,
     todoController: todoController,
     todoAnalysisController: todoAnalysisController,
   );

@@ -37,6 +37,11 @@ final class _ModuleAnalyzer {
       rootModule.controllerBindings,
     );
     final dtoSchemas = _extractModuleDtoSchemas(openApiSchemaComponents);
+    final externalProviderRequirements = {
+      for (final module in moduleGraph.orderedModules)
+        for (final requirement in module.externalProviderRequirements)
+          requirement.typeKey: requirement,
+    }.values.toList(growable: false);
     return _ModuleGenerationPlan(
       moduleName: element.displayName,
       rootModule: rootModule,
@@ -70,17 +75,21 @@ final class _ModuleAnalyzer {
             typeName: instantiation.typeName,
             name: instantiation.variableName,
           ),
+        // Passed in rather than built, but procedures reach guards through
+        // the container, so a guard nothing in the graph provides is kept
+        // here too.
+        for (final requirement in externalProviderRequirements)
+          _GeneratedContainerMember(
+            typeName: requirement.typeName,
+            name: requirement.variableName,
+          ),
         for (final controller in allControllers)
           _GeneratedContainerMember(
             typeName: controller.typeName,
             name: controller.instanceName,
           ),
       ],
-      externalProviderRequirements: {
-        for (final module in moduleGraph.orderedModules)
-          for (final requirement in module.externalProviderRequirements)
-            requirement.typeKey: requirement,
-      }.values.toList(growable: false),
+      externalProviderRequirements: externalProviderRequirements,
     );
   }
 }

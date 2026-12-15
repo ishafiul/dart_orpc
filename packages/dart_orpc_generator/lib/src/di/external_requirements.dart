@@ -58,6 +58,7 @@ final class ExternalRequirements {
     }
     for (final controller in module.controllers) {
       controller.parameters.forEach(require);
+      controller.guards.forEach(require);
     }
     return requirements.values.toList(growable: false);
   }

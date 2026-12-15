@@ -507,15 +507,9 @@ final class SharedModule {
       );
       expect(generatedOutput, contains("method: 'GET',"));
       expect(generatedOutput, contains("path: '/users/:id',"));
-      expect(
-        generatedOutput,
-        contains('final id = decodeRestValue('),
-      );
+      expect(generatedOutput, contains('final id = decodeRestValue('));
       expect(generatedOutput, contains("rawValue: pathParameters['id'],"));
-      expect(
-        generatedOutput,
-        contains('final view = decodeRestValue('),
-      );
+      expect(generatedOutput, contains('final view = decodeRestValue('));
       expect(
         generatedOutput,
         contains("rawValue: request.queryParameters['include'],"),
@@ -564,10 +558,7 @@ final class SharedModule {
         generatedOutput,
         contains("description: 'Resolve a user by id from a shared contract.'"),
       );
-      expect(
-        generatedOutput,
-        contains("rawInput['id'] = decodeRestValue("),
-      );
+      expect(generatedOutput, contains("rawInput['id'] = decodeRestValue("));
       expect(generatedOutput, contains("rawValue: pathParameters['userId'],"));
       // Aliased bindings report validation issues at the DTO JSON key.
       for (final key in ['id', 'include', 'tenantId']) {
@@ -664,10 +655,7 @@ final class SharedModule {
         contains('final rawInput = decodeRestRpcInputBody('),
       );
       expect(generatedOutput, isNot(contains('request.body.trim()')));
-      expect(
-        generatedOutput,
-        contains("rawInput['id'] = decodeRestValue("),
-      );
+      expect(generatedOutput, contains("rawInput['id'] = decodeRestValue("));
       expect(generatedOutput, contains("rawValue: pathParameters['userId'],"));
       expect(
         generatedOutput,
@@ -946,15 +934,62 @@ final class SharedModule {
       expect(parseString(content: run.generatedOutput).errors, isEmpty);
     });
 
-    test('When a guard is declared but not registered as a provider then generation fails', () async {
+    test('When a guard is declared but no module provides it then the builder emits a typed requirement', () async {
       final run = await runModuleBuilder(_missingGuardProviderSource);
 
-      expect(run.succeeded, isFalse);
-      expect(run.errors.join('\n'), contains('guard "AuthGuard"'));
+      expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
+      expect(run.generatedOutput, contains('required AuthGuard authGuard'));
       expect(
-        run.errors.join('\n'),
-        contains('not available as a module provider'),
+        run.generatedOutput,
+        matches(
+          RegExp(
+            r'Future<RpcProcedureRegistry> procedureRegistry\(\{\s*required AuthGuard authGuard,',
+          ),
+        ),
+        reason: 'the guard is passed in like a missing provider dependency',
       );
+      expect(
+        run.generatedOutput,
+        contains('final AuthGuard authGuard;'),
+        reason: 'procedures read their guards from the container',
+      );
+      expect(run.generatedOutput, contains('container.authGuard'));
+      expect(parseString(content: run.generatedOutput).errors, isEmpty);
+    });
+
+    test('When a feature module uses a guard a global module exports then it generates alone and in the app', () async {
+      final run = await runModuleBuilder(_globalGuardSource);
+
+      expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
+      expect(
+        run.generatedOutput,
+        matches(
+          RegExp(
+            r'Future<RpcProcedureRegistry> procedureRegistry\(\{\s*AppModuleOverrides overrides',
+          ),
+        ),
+        reason: 'the app graph sees the global export, so nothing is passed in',
+      );
+      expect(
+        run.generatedOutput,
+        matches(
+          RegExp(
+            r'dartOrpcCreateUserModuleRuntime\(\{\s*required AuthGuard authGuard,?\s*\}\)',
+          ),
+        ),
+        reason:
+            'built alone, the feature module takes the guard like a dependency',
+      );
+      expect(
+        run.generatedOutput,
+        matches(
+          RegExp(
+            r'_\$UserModuleContainer\(\s*this\._scope,\s*\{[^}]*required this\.authGuard',
+          ),
+        ),
+        reason: 'and keeps it for its procedures',
+      );
+      expect(parseString(content: run.generatedOutput).errors, isEmpty);
     });
 
     test('When provider constructors form a cycle then generation reports the full cycle', () async {
@@ -1741,6 +1776,42 @@ final class UserResponseDto {
 }
 ''';
 
+const _globalGuardSource = r'''
+library example;
+
+import 'package:dart_orpc_annotations/dart_orpc_annotations.dart';
+import 'package:dart_orpc_core/dart_orpc_core.dart';
+
+part 'example.g.dart';
+
+@Module(imports: [AuthCoreModule, UserModule])
+final class AppModule {
+  const AppModule();
+}
+
+@Module(global: true, providers: [AuthGuard], exports: [AuthGuard])
+final class AuthCoreModule {
+  const AuthCoreModule();
+}
+
+@Module(controllers: [UserController])
+final class UserModule {
+  const UserModule();
+}
+
+final class AuthGuard implements RpcGuard {
+  @override
+  Future<void> canActivate(RpcGuardContext context) async {}
+}
+
+@Controller('user')
+final class UserController {
+  @UseGuards([AuthGuard])
+  @RpcMethod(name: 'status')
+  String status() => 'ready';
+}
+''';
+
 const _missingGuardProviderSource = r'''
 library example;
 
@@ -1769,7 +1840,7 @@ final class UserController {
   final UserService userService;
 
   @RpcMethod(name: 'status')
-  JsonObject status() => {'ready': true};
+  String status() => 'ready';
 }
 ''';
 
