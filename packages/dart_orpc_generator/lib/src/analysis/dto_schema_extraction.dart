@@ -27,12 +27,17 @@ final class DtoSchemaExtraction {
     required this.schema,
     required this.references,
     required this.jsonKeys,
+    this.variants = const [],
     this.annotatedUnknownKeys,
   });
 
   /// The schema, with the annotated unknown-key mode or else the default
   /// given to [extractDtoSchema].
   final DtoSchemaMetadata schema;
+
+  /// The object schema of each variant, in declaration order, when
+  /// [schema] is a union; otherwise empty.
+  final List<DtoSchemaMetadata> variants;
 
   /// The mode from `@Luthor(unknownKeys: ...)`, or `null` when the DTO does
   /// not set one and luthor_generator's builder option applies.
@@ -41,8 +46,205 @@ final class DtoSchemaExtraction {
   /// Each serialized field's JSON key, by Dart parameter name.
   final Map<String, String> jsonKeys;
 
-  /// Referenced DTO classes in first-use order, without duplicates.
-  final List<InterfaceElement> references;
+  /// Referenced DTO types in first-use order, without duplicates: classes,
+  /// unions, and generic DTO instances such as `CursorPage<TodoDto>`.
+  final List<InterfaceType> references;
+}
+
+/// A freezed union: a class whose factory constructors redirect to one
+/// generated class per variant, serialized with a discriminator key.
+final class DtoUnionDeclaration {
+  const DtoUnionDeclaration({
+    required this.element,
+    required this.discriminator,
+    required this.variants,
+  });
+
+  final InterfaceElement element;
+
+  /// The JSON key naming the variant: `@Freezed(unionKey:)`, or freezed's
+  /// default `runtimeType`.
+  final String discriminator;
+
+  final List<DtoUnionVariantDeclaration> variants;
+}
+
+/// One variant of a [DtoUnionDeclaration].
+final class DtoUnionVariantDeclaration {
+  const DtoUnionVariantDeclaration({
+    required this.value,
+    required this.component,
+    required this.constructor,
+    this.variantClass,
+  });
+
+  /// The discriminator value: `@FreezedUnionValue`, or else the
+  /// constructor name after `@Freezed(unionValueCase:)`.
+  final String value;
+
+  /// The variant's schema name: the class the factory redirects to, or the
+  /// union and constructor names when that class is private.
+  final String component;
+
+  /// The factory constructor, whose parameters are the variant's fields.
+  final ConstructorElement constructor;
+
+  /// The class the factory redirects to, once freezed has generated it.
+  final InterfaceElement? variantClass;
+}
+
+/// [element] as a freezed union, or `null` when it declares no variants.
+///
+/// A class is a union when it has two or more redirecting factory
+/// constructors besides `fromJson`. Unions without `@Freezed`, and unions
+/// with a `fallbackUnion`, whose JSON cannot be described, fail the build.
+DtoUnionDeclaration? readDtoUnion(InterfaceElement element) {
+  final constructors = _unionConstructors(element);
+  if (constructors.length < 2) return null;
+  final name = element.displayName;
+  final freezed = _annotation(element, 'freezed_annotation', 'Freezed');
+  if (freezed == null) {
+    throw InvalidGenerationSourceError(
+      'DTO "$name" is a union of factory constructors without @Freezed. '
+      'Declare it as a freezed union, whose JSON names the variant, so its '
+      'schema can be described.',
+      element: element,
+    );
+  }
+  final reader = ConstantReader(freezed);
+  final fallback = reader.peek('fallbackUnion');
+  if (fallback != null && !fallback.isNull) {
+    throw InvalidGenerationSourceError(
+      'Union DTO "$name" sets @Freezed(fallbackUnion:), which decodes '
+      'unknown variants that its schema cannot describe.',
+      element: element,
+    );
+  }
+  final valueCase = _fieldRename(
+    freezed,
+    field: 'unionValueCase',
+    fail: (problem) => throw InvalidGenerationSourceError(
+      'Union DTO "$name" uses $problem',
+      element: element,
+    ),
+  );
+  final variants = <DtoUnionVariantDeclaration>[];
+  final values = <String>{};
+  for (final constructor in constructors) {
+    final constructorName = switch (constructor.name) {
+      null || '' || 'new' => null,
+      final named => named,
+    };
+    final explicit = _annotation(
+      constructor,
+      'freezed_annotation',
+      'FreezedUnionValue',
+    );
+    final value =
+        (explicit == null
+            ? null
+            : ConstantReader(explicit).peek('value')?.stringValue) ??
+        (constructorName == null ? 'default' : valueCase.apply(constructorName));
+    if (!values.add(value)) {
+      throw InvalidGenerationSourceError(
+        'Union DTO "$name" has two variants with the discriminator value '
+        '"$value".',
+        element: constructor,
+      );
+    }
+    final redirected = constructor.redirectedConstructor?.enclosingElement;
+    final variantClass = redirected is InterfaceElement ? redirected : null;
+    final className = variantClass?.displayName;
+    variants.add(
+      DtoUnionVariantDeclaration(
+        value: value,
+        component: className != null && !className.startsWith('_')
+            ? className
+            : '$name${_FieldRename.pascal.apply(constructorName ?? 'default')}',
+        constructor: constructor,
+        variantClass: variantClass,
+      ),
+    );
+  }
+  return DtoUnionDeclaration(
+    element: element,
+    discriminator: reader.peek('unionKey')?.stringValue ?? 'runtimeType',
+    variants: List.unmodifiable(variants),
+  );
+}
+
+/// Whether [element] declares union variants, as [readDtoUnion] reads
+/// them, or implements a class that does, as freezed's variant classes do.
+///
+/// Unlike [readDtoUnion], it never fails the build.
+bool isDtoUnionOrVariant(InterfaceElement element) =>
+    _unionConstructors(element).length >= 2 ||
+    element.allSupertypes.any(
+      (supertype) => _unionConstructors(supertype.element).length >= 2,
+    );
+
+List<ConstructorElement> _unionConstructors(InterfaceElement element) => [
+  for (final constructor in element.constructors)
+    if (constructor.isFactory &&
+        constructor.redirectedConstructor != null &&
+        constructor.displayName != 'fromJson')
+      constructor,
+];
+
+/// Whether [element] is a generic DTO whose JSON helpers take a converter
+/// per type parameter, as `genericArgumentFactories` writes them:
+/// `fromJson(json, fromJsonT)` and `toJson(toJsonT)`.
+bool isGenericDtoClass(InterfaceElement element) {
+  final count = element.typeParameters.length;
+  if (count == 0) return false;
+  final fromJson =
+      element.getNamedConstructor('fromJson') ??
+      element.methods
+          .where((method) => method.isStatic && method.displayName == 'fromJson')
+          .firstOrNull;
+  final toJson = element.lookUpMethod(name: 'toJson', library: element.library);
+  return fromJson != null &&
+      fromJson.formalParameters.length == count + 1 &&
+      fromJson.formalParameters.skip(1).every(
+        (parameter) => parameter.type is FunctionType,
+      ) &&
+      toJson != null &&
+      !toJson.isStatic &&
+      toJson.formalParameters.length == count &&
+      toJson.formalParameters.every(
+        (parameter) => parameter.type is FunctionType,
+      );
+}
+
+/// Whether [type] is described by metadata that luthor_generator cannot
+/// generate a validator for: a freezed union or a generic DTO instance.
+bool isMetadataDtoType(DartType type) {
+  if (type is! InterfaceType) return false;
+  final element = type.element;
+  return (type.typeArguments.isNotEmpty && isGenericDtoClass(element)) ||
+      (type.typeArguments.isEmpty && readDtoUnion(element) != null);
+}
+
+/// The schema name of the DTO type [type]: the class name, followed by the
+/// name of each type argument of a generic DTO instance, such as
+/// `CursorPageTodoDto` for `CursorPage<TodoDto>`.
+String dtoComponentName(InterfaceType type) => [
+  type.element.displayName,
+  for (final argument in type.typeArguments) _typeArgumentName(argument),
+].join();
+
+String _typeArgumentName(DartType type) {
+  if (type is! InterfaceType) return type.getDisplayString();
+  final name = type.element.displayName;
+  if (type.isDartCoreList || type.isDartCoreMap || type.isDartCoreSet) {
+    return [
+      name,
+      for (final argument in type.typeArguments.skip(type.isDartCoreMap ? 1 : 0))
+        _typeArgumentName(argument),
+    ].join();
+  }
+  if (type.element.library.isDartCore) return _FieldRename.pascal.apply(name);
+  return dtoComponentName(type);
 }
 
 /// Describes [dto]'s JSON shape and constraints at build time.
@@ -60,27 +262,53 @@ DtoSchemaExtraction extractDtoSchema(
   InterfaceElement dto, {
   bool Function(InterfaceElement element)? isDto,
   DtoUnknownKeys defaultUnknownKeys = DtoUnknownKeys.strip,
+}) => extractDtoTypeSchema(
+  dto.thisType,
+  isDto: isDto,
+  defaultUnknownKeys: defaultUnknownKeys,
+);
+
+/// Describes the DTO type [type], like [extractDtoSchema]; [type] may also
+/// be a generic DTO instance such as `CursorPage<TodoDto>`, whose schema is
+/// named by [dtoComponentName] and has the type arguments in place of the
+/// type parameters.
+DtoSchemaExtraction extractDtoTypeSchema(
+  InterfaceType type, {
+  bool Function(InterfaceElement element)? isDto,
+  DtoUnknownKeys defaultUnknownKeys = DtoUnknownKeys.strip,
 }) {
   return _DtoSchemaExtractor(
-    dto,
+    type,
     isDto ?? _luthorChecker.hasAnnotationOfExact,
     defaultUnknownKeys,
   ).extract();
 }
 
 final class _DtoSchemaExtractor {
-  _DtoSchemaExtractor(this.dto, this.isDto, this.defaultUnknownKeys);
+  _DtoSchemaExtractor(this.type, this.isDto, this.defaultUnknownKeys)
+    : dto = type.element,
+      _substitution = {
+        for (final (index, parameter) in type.element.typeParameters.indexed)
+          parameter: type.typeArguments[index],
+      };
 
+  final InterfaceType type;
   final InterfaceElement dto;
   final bool Function(InterfaceElement element) isDto;
   final DtoUnknownKeys defaultUnknownKeys;
-  final List<InterfaceElement> _references = [];
+  final Map<TypeParameterElement, DartType> _substitution;
+  final List<InterfaceType> _references = [];
+
+  /// The class whose fields back the parameters being read: the DTO, or a
+  /// union variant's generated class.
+  late InterfaceElement _fieldOwner = dto;
 
   String get _dtoName => dto.displayName;
 
   DtoSchemaExtraction extract() {
-    _checkShape();
-    final rename = _classFieldRename();
+    final union = _checkShape();
+    if (union != null) return _extractUnion(union);
+    final rename = _classFieldRename([dto, ..._unnamedConstructors]);
     final annotatedUnknownKeys = _annotatedUnknownKeys();
     final fields = <DtoFieldMetadata>[];
     final jsonKeys = <String, String>{};
@@ -91,9 +319,11 @@ final class _DtoSchemaExtractor {
       fields.add(field);
       jsonKeys[parameter.displayName] = field.wireName;
     }
+    final generic = type.typeArguments.isNotEmpty;
     return DtoSchemaExtraction(
       schema: DtoSchemaMetadata(
-        name: _dtoName,
+        name: generic ? dtoComponentName(type) : _dtoName,
+        typeCode: generic ? type.getDisplayString() : null,
         fields: List.unmodifiable(fields),
         unknownKeys: annotatedUnknownKeys ?? defaultUnknownKeys,
       ),
@@ -103,34 +333,108 @@ final class _DtoSchemaExtractor {
     );
   }
 
-  void _checkShape() {
-    if (dto.typeParameters.isNotEmpty) {
-      _fail('DTO "$_dtoName" is generic', dto);
+  /// The union schema, with one object schema per variant whose fields are
+  /// the discriminator, as an enum of the variant's value, and the factory
+  /// constructor's parameters.
+  DtoSchemaExtraction _extractUnion(DtoUnionDeclaration union) {
+    final variants = <DtoSchemaMetadata>[];
+    for (final variant in union.variants) {
+      _fieldOwner = variant.variantClass ?? dto;
+      final rename = _classFieldRename([dto, variant.constructor]);
+      final fields = <DtoFieldMetadata>[
+        DtoFieldMetadata(
+          wireName: union.discriminator,
+          type: DtoEnumType([variant.value]),
+        ),
+      ];
+      for (final parameter in variant.constructor.formalParameters) {
+        if (parameter.displayName.startsWith('_')) continue;
+        final field = _field(parameter, rename);
+        if (field == null) continue;
+        if (field.wireName == union.discriminator) {
+          _fail(
+            'Union DTO "$_dtoName" variant "${variant.value}" has a field '
+            'serialized as "${union.discriminator}", the discriminator key',
+            parameter,
+          );
+        }
+        fields.add(field);
+      }
+      variants.add(
+        DtoSchemaMetadata(
+          name: variant.component,
+          fields: List.unmodifiable(fields),
+          unknownKeys: defaultUnknownKeys,
+        ),
+      );
     }
-    if (dto case ClassElement(isSealed: true)) {
-      _fail('DTO "$_dtoName" is sealed', dto);
-    }
-    final variants = dto.constructors.where(
-      (constructor) =>
-          constructor.isFactory &&
-          constructor.redirectedConstructor != null &&
-          constructor.displayName != 'fromJson' &&
-          (constructor.name ?? '').isNotEmpty &&
-          constructor.name != 'new',
+    return DtoSchemaExtraction(
+      schema: DtoSchemaMetadata.union(
+        name: _dtoName,
+        union: DtoUnionMetadata(
+          discriminator: union.discriminator,
+          variants: [
+            for (final variant in union.variants)
+              DtoUnionVariant(value: variant.value, component: variant.component),
+          ],
+        ),
+      ),
+      variants: List.unmodifiable(variants),
+      references: List.unmodifiable(_references),
+      jsonKeys: const {},
     );
-    if (variants.isNotEmpty) {
-      _fail('DTO "$_dtoName" is a union of factory constructors', dto);
-    }
   }
 
-  /// Class-level json_serializable settings: rejects converters on the class
-  /// or its unnamed constructor, then returns the field rename.
-  _FieldRename _classFieldRename() {
-    final unnamed = dto.constructors.where(
-      (constructor) =>
-          (constructor.name ?? '').isEmpty || constructor.name == 'new',
-    );
-    final elements = [dto, ...unnamed];
+  Iterable<ConstructorElement> get _unnamedConstructors =>
+      dto.constructors.where(
+        (constructor) =>
+            (constructor.name ?? '').isEmpty || constructor.name == 'new',
+      );
+
+  /// Fails for shapes that can't be described; returns the union when [dto]
+  /// is a freezed union.
+  DtoUnionDeclaration? _checkShape() {
+    if (dto.typeParameters.isNotEmpty) {
+      if (!isGenericDtoClass(dto)) {
+        _fail(
+          'DTO "$_dtoName" is generic without genericArgumentFactories JSON '
+          'helpers: fromJson(json, fromJsonT) and toJson(toJsonT)',
+          dto,
+        );
+      }
+      if (type.typeArguments.any((argument) => argument is TypeParameterType)) {
+        _fail(
+          'DTO "$_dtoName" is generic; describe an instance such as '
+          '"$_dtoName<TodoDto>" instead',
+          dto,
+        );
+      }
+      for (final argument in type.typeArguments) {
+        if (_isNullable(argument)) {
+          _fail(
+            'DTO "${type.getDisplayString()}" has the nullable type argument '
+            '"${argument.getDisplayString()}"; make the field that holds it '
+            'nullable instead',
+            dto,
+          );
+        }
+      }
+    }
+    final union = readDtoUnion(dto);
+    if (union != null) return union;
+    if (dto case ClassElement(isSealed: true)) {
+      _fail(
+        'DTO "$_dtoName" is sealed without freezed union constructors; '
+        'declare it as a freezed union so its JSON names the variant',
+        dto,
+      );
+    }
+    return null;
+  }
+
+  /// Class-level json_serializable settings of [elements]: rejects
+  /// converters, then returns the field rename.
+  _FieldRename _classFieldRename(List<Element> elements) {
     for (final element in elements) {
       if (_hasJsonConverter(element)) {
         _fail(
@@ -218,8 +522,11 @@ final class _DtoSchemaExtractor {
       );
     }
 
-    final type = parameter.type;
-    final nullable = _isNullable(type);
+    final type = switch (parameter.type) {
+      TypeParameterType(:final element) => _substitution[element] ?? parameter.type,
+      final type => type,
+    };
+    final nullable = _isNullable(parameter.type) || _isNullable(type);
     final hasDefault =
         parameter.hasDefaultValue ||
         _firstAnnotation(sources, 'freezed_annotation', 'Default') != null ||
@@ -251,11 +558,22 @@ final class _DtoSchemaExtractor {
     if (parameter case FieldFormalParameterElement(:final field?)) {
       return field;
     }
-    final field = dto.getField(parameter.displayName);
+    final field = _fieldOwner.getField(parameter.displayName);
     return field != null && !field.isStatic ? field : null;
   }
 
   DtoFieldType _type(DartType type, Element field) {
+    if (type is TypeParameterType) {
+      final argument = _substitution[type.element];
+      if (argument == null) {
+        _fail(
+          'DTO "$_dtoName" field "${field.displayName}" has the type '
+          'parameter "${type.getDisplayString()}" of another declaration',
+          field,
+        );
+      }
+      return _type(argument, field);
+    }
     if (type is DynamicType || type.isDartCoreObject || type is InvalidType) {
       return const DtoAnyType();
     }
@@ -293,15 +611,21 @@ final class _DtoSchemaExtractor {
       final element = type.element;
       if (element is EnumElement)
         return DtoEnumType(_enumValues(element, field));
-      if (isDto(element)) {
-        if (!_references.contains(element)) _references.add(element);
-        return DtoObjectType(element.displayName);
+      if (isMetadataDtoType(type) ||
+          (type.typeArguments.isEmpty && isDto(element))) {
+        final reference = element.instantiate(
+          typeArguments: type.typeArguments,
+          nullabilitySuffix: NullabilitySuffix.none,
+        );
+        if (!_references.contains(reference)) _references.add(reference);
+        return DtoObjectType(dtoComponentName(reference));
       }
     }
     _fail(
       'DTO "$_dtoName" field "${field.displayName}" has type '
       '"${type.getDisplayString()}", which cannot be described; use a JSON '
-      'scalar, DateTime, an enum, a List, a String-keyed Map, or a @luthor DTO',
+      'scalar, DateTime, an enum, a List, a String-keyed Map, a @luthor DTO, '
+      'a freezed union, or a generic DTO instance',
       field,
     );
   }
@@ -357,6 +681,7 @@ final class _DtoSchemaExtractor {
   _FieldRename _readFieldRename(DartObject annotation, Element element) =>
       _fieldRename(
         annotation,
+        field: 'fieldRename',
         fail: (problem) => _fail('DTO "$_dtoName" uses $problem', element),
       );
 
@@ -386,7 +711,7 @@ List<Object> jsonEnumValues(
   }
   final rename = jsonEnum == null
       ? _FieldRename.none
-      : _fieldRename(jsonEnum, fail: fail);
+      : _fieldRename(jsonEnum, field: 'fieldRename', fail: fail);
   return [
     for (final constant in element.constants)
       switch (_annotation(constant, 'json_annotation', 'JsonValue')) {
@@ -406,23 +731,26 @@ List<Object> jsonEnumValues(
   ];
 }
 
-/// The `fieldRename` of a json_serializable [annotation].
+/// The rename in [field] of [annotation]: json_serializable's
+/// `fieldRename`, or freezed's `unionValueCase`, which share their values.
 _FieldRename _fieldRename(
   DartObject annotation, {
+  required String field,
   required Never Function(String problem) fail,
 }) {
-  final value = ConstantReader(annotation).peek('fieldRename');
+  final value = ConstantReader(annotation).peek(field);
   if (value == null || value.isNull) return _FieldRename.none;
   final name =
       value.objectValue.variable?.displayName ??
       value.objectValue.getField('_name')?.toStringValue();
   return _FieldRename.values.firstWhere(
     (rename) => rename.name == name,
-    orElse: () => fail('an unsupported fieldRename "$name"'),
+    orElse: () => fail('an unsupported $field "$name"'),
   );
 }
 
-/// json_serializable's `FieldRename`, applied to Dart identifiers.
+/// json_serializable's `FieldRename`, and freezed's `FreezedUnionCase`,
+/// applied to Dart identifiers.
 enum _FieldRename {
   none,
   kebab,

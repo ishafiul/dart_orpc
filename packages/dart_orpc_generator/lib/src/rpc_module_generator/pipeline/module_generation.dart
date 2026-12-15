@@ -37,6 +37,7 @@ final class _ModuleGenerationPipeline {
       buildStep: buildStep,
       importedProviderInstantiations: context.importedProviderInstantiations,
       externalProviderRequirements: context.externalProviderRequirements,
+      dtoElements: context.metadataDtoValidation.elements,
     );
     final exportDirectives = await _collectExportDirectivesForModule(
       context.rootModule,

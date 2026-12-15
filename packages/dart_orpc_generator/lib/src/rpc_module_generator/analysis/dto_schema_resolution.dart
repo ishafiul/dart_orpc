@@ -13,20 +13,41 @@ part of '../../rpc_module_generator.dart';
 })
 _extractModuleDtoSchemas(List<_ResolvedOpenApiSchemaComponent> components) {
   final schemas = <String, DtoSchemaMetadata>{};
+  final typeCodes = <String, String>{};
   final packages = <String>{};
   final unannotated = <String, String?>{};
-  final pending = <InterfaceElement>[
-    for (final component in components) ?component.element,
+  final pending = <InterfaceType>[
+    for (final component in components) ?component.type,
   ];
+  void add(DtoSchemaMetadata schema, String typeCode, Element element) {
+    final known = typeCodes[schema.name];
+    if (known != null && known != typeCode) {
+      throw InvalidGenerationSourceError(
+        'The DTO types "$known" and "$typeCode" both have the schema name '
+        '"${schema.name}". Rename one of them.',
+        element: element,
+      );
+    }
+    typeCodes[schema.name] = typeCode;
+    schemas[schema.name] = schema;
+  }
+
   while (pending.isNotEmpty) {
-    final element = pending.removeAt(0);
-    if (schemas.containsKey(element.displayName)) continue;
-    final extraction = extractDtoSchema(element);
-    schemas[element.displayName] = extraction.schema;
+    final type = pending.removeAt(0);
+    final name = dtoComponentName(type);
+    final typeCode = type.getDisplayString();
+    if (typeCodes[name] == typeCode) continue;
+    final element = type.element;
+    final extraction = extractDtoTypeSchema(type);
+    add(extraction.schema, typeCode, element);
     final package = dtoOwningPackage(element);
     if (package != null) packages.add(package);
     if (extraction.annotatedUnknownKeys == null) {
-      unannotated[element.displayName] = package;
+      unannotated[name] = package;
+    }
+    for (final variant in extraction.variants) {
+      add(variant, '$typeCode/${variant.name}', element);
+      unannotated[variant.name] = package;
     }
     pending.addAll(extraction.references);
   }
@@ -35,6 +56,50 @@ _extractModuleDtoSchemas(List<_ResolvedOpenApiSchemaComponent> components) {
       ..sort((left, right) => left.name.compareTo(right.name)),
     packages: packages,
     unannotated: unannotated,
+  );
+}
+
+/// The unions and generic DTO instances that [controllers]' procedures take
+/// or return, and the DTOs they reach.
+///
+/// The walk stops at @luthor DTOs: their generated validators cover what
+/// they contain.
+_MetadataDtoValidation _resolveMetadataDtoValidation(
+  Iterable<_ControllerBinding> controllers,
+) {
+  final pending = <InterfaceType>[
+    for (final controller in controllers)
+      for (final procedure in controller.procedures) ...[
+        ?procedure.inputMetadataDto,
+        ?procedure.outputMetadataDto,
+        for (final parameter in procedure.restInvocationParameters)
+          ?parameter.metadataDto,
+      ],
+  ];
+  final used = pending.isNotEmpty;
+  final visited = <String>{};
+  final luthorSchemas = <String>{};
+  final elements = <InterfaceElement>{};
+  while (pending.isNotEmpty) {
+    final type = pending.removeAt(0);
+    if (!visited.add(type.getDisplayString())) continue;
+    elements.add(type.element);
+    for (final argument in type.typeArguments) {
+      if (argument is InterfaceType && !argument.element.library.isInSdk) {
+        pending.add(argument);
+      }
+    }
+    if (type.typeArguments.isEmpty &&
+        _luthorChecker.hasAnnotationOfExact(type.element)) {
+      luthorSchemas.add(type.element.displayName);
+      continue;
+    }
+    pending.addAll(extractDtoTypeSchema(type).references);
+  }
+  return _MetadataDtoValidation(
+    used: used,
+    luthorSchemas: luthorSchemas.toList()..sort(),
+    elements: elements,
   );
 }
 

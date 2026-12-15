@@ -18,6 +18,7 @@ final class _ResolvedInvocationParameter {
     required this.typeName,
     required this.typeElement,
     required this.usesLuthor,
+    this.metadataDto,
     this.restValue,
   });
 
@@ -28,6 +29,9 @@ final class _ResolvedInvocationParameter {
   final String? typeName;
   final Element? typeElement;
   final bool usesLuthor;
+
+  /// The parameter's type, when it is validated from its schema metadata.
+  final InterfaceType? metadataDto;
 
   /// What a `@PathParam` or `@QueryParam` value decodes into.
   final _RestValue? restValue;
@@ -51,10 +55,11 @@ final class _ResolvedPathMapping {
 }
 
 final class _ResolvedOpenApiSchemaComponent {
-  const _ResolvedOpenApiSchemaComponent({required this.name, this.element});
+  const _ResolvedOpenApiSchemaComponent({required this.name, this.type});
 
   final String name;
 
-  /// The @luthor DTO class, used to extract its schema metadata.
-  final InterfaceElement? element;
+  /// The DTO type whose schema metadata is extracted: a @luthor class, a
+  /// union or a generic DTO instance.
+  final InterfaceType? type;
 }

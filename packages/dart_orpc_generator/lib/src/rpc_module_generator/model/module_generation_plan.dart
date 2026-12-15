@@ -21,6 +21,7 @@ final class _ModuleGenerationPlan {
     required this.dtoSchemas,
     required this.dtoSchemaPackages,
     required this.unannotatedDtoSchemas,
+    required this.metadataDtoValidation,
     required this.containerMembers,
     required this.externalProviderRequirements,
   });
@@ -48,6 +49,10 @@ final class _ModuleGenerationPlan {
   /// Names of [dtoSchemas] whose `@Luthor` sets no `unknownKeys`, with the
   /// package that owns each, or `null` outside any package's `lib/`.
   final Map<String, String?> unannotatedDtoSchemas;
+
+  /// How the procedures this module registers validate unions and generic
+  /// DTO instances.
+  final _MetadataDtoValidation metadataDtoValidation;
   final List<_GeneratedContainerMember> containerMembers;
   final List<_ExternalProviderRequirement> externalProviderRequirements;
 
@@ -57,4 +62,24 @@ final class _ModuleGenerationPlan {
     ...importedProviderInstantiations,
     ...rootModule.providerInstantiations,
   ];
+}
+
+/// The unions and generic DTO instances a module's procedures validate from
+/// schema metadata, and what their validators need.
+final class _MetadataDtoValidation {
+  const _MetadataDtoValidation({
+    required this.used,
+    required this.luthorSchemas,
+    required this.elements,
+  });
+
+  /// Whether any procedure takes or returns such a type.
+  final bool used;
+
+  /// Names of the @luthor DTOs those types reach, sorted, whose generated
+  /// `$NameSchema` validators are reused.
+  final List<String> luthorSchemas;
+
+  /// Every class those types reach, which the generated library imports.
+  final Set<InterfaceElement> elements;
 }

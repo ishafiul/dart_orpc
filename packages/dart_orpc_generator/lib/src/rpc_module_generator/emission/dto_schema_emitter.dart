@@ -48,9 +48,13 @@ void _writeDtoSchemaSections(
 }
 
 String _dtoSchemaLiteral(DtoSchemaMetadata schema) {
+  if (schema.union case final union?) return _dtoUnionLiteral(schema, union);
   final buffer = StringBuffer()
     ..writeln('    DtoSchemaMetadata(')
     ..writeln("      name: '${_escapeDartString(schema.name)}',");
+  if (schema.typeCode case final typeCode?) {
+    buffer.writeln("      typeCode: '${_escapeDartString(typeCode)}',");
+  }
   if (schema.fields.isEmpty) {
     buffer.writeln('      fields: [],');
   } else {
@@ -67,6 +71,54 @@ String _dtoSchemaLiteral(DtoSchemaMetadata schema) {
   }
   buffer.write('    )');
   return buffer.toString();
+}
+
+String _dtoUnionLiteral(DtoSchemaMetadata schema, DtoUnionMetadata union) {
+  final buffer = StringBuffer()
+    ..writeln('    DtoSchemaMetadata.union(')
+    ..writeln("      name: '${_escapeDartString(schema.name)}',")
+    ..writeln('      union: DtoUnionMetadata(')
+    ..writeln(
+      "        discriminator: '${_escapeDartString(union.discriminator)}',",
+    )
+    ..writeln('        variants: [');
+  for (final variant in union.variants) {
+    buffer.writeln(
+      "          DtoUnionVariant(value: '${_escapeDartString(variant.value)}', "
+      "component: '${_escapeDartString(variant.component)}'),",
+    );
+  }
+  buffer
+    ..writeln('        ],')
+    ..writeln('      ),')
+    ..write('    )');
+  return buffer.toString();
+}
+
+/// The module's `LuthorDtoValidators`, when its procedures take or return
+/// unions or generic DTO instances, which luthor_generator cannot validate.
+///
+/// They read the composed registry, since procedures of imported modules'
+/// controllers are registered here too, and take the luthor schema of each
+/// @luthor DTO those types reach so its custom validators still run.
+void _writeDtoValidators(StringBuffer buffer, _ModuleGenerationPlan context) {
+  final validation = context.metadataDtoValidation;
+  if (!validation.used) return;
+  final names = context.generatedNames;
+  buffer
+    ..writeln()
+    ..writeln(
+      'final LuthorDtoValidators ${names.dtoValidatorsName} = LuthorDtoValidators(',
+    )
+    ..writeln('  ${names.createDtoSchemaRegistryName}(),');
+  if (validation.luthorSchemas.isNotEmpty) {
+    buffer.writeln('  schemas: {');
+    for (final name in validation.luthorSchemas) {
+      buffer.writeln("    '${_escapeDartString(name)}': \$${name}Schema,");
+    }
+    buffer.writeln('  },');
+  }
+  buffer.writeln(');');
 }
 
 /// Only non-default properties are written, so the output stays readable.

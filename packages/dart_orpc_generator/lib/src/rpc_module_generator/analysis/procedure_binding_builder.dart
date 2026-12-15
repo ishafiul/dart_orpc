@@ -103,6 +103,10 @@ _ResolvedProcedure _buildMethodBinding(
     );
   }
 
+  for (final parameter in [?inputParameter, ...bodyParameters]) {
+    _validateMetadataDtoInput(parameter, methodName: methodName);
+  }
+
   final restRpcInput =
       path != null && inputParameter != null && !hasRestSourceParameters
       ? _resolveRestRpcInput(
@@ -207,6 +211,11 @@ _ResolvedProcedure _buildMethodBinding(
     inputParameterName: inputParameter?.displayName,
     inputUsesLuthor:
         inputParameter != null && _usesLuthorValidation(inputParameter.type),
+    inputMetadataDto: inputParameter == null
+        ? null
+        : _metadataDtoType(inputParameter.type),
+    outputType: outputType,
+    outputMetadataDto: _metadataDtoType(outputType),
     outputTypeCode: generatedOutputType,
     outputTypeName:
         outputType.element?.displayName ?? outputType.getDisplayString(),
@@ -574,4 +583,31 @@ List<String> _readTags(ConstantReader annotationReader) {
   return tagsReader.listValue
       .map((tag) => ConstantReader(tag).stringValue)
       .toList(growable: false);
+}
+
+/// Fails for input types that generated code cannot validate from their
+/// schema metadata: generic DTO instances, which only describe outputs, and
+/// nullable unions.
+void _validateMetadataDtoInput(
+  FormalParameterElement parameter, {
+  required String methodName,
+}) {
+  final type = parameter.type;
+  if (type is! InterfaceType || !isMetadataDtoType(type)) return;
+  if (type.typeArguments.isNotEmpty) {
+    throw InvalidGenerationSourceError(
+      'RPC method "$methodName" takes the generic DTO '
+      '"${type.getDisplayString()}" as input. Generic DTOs describe outputs '
+      'only; declare a concrete input DTO.',
+      element: parameter,
+    );
+  }
+  if (type.nullabilitySuffix != NullabilitySuffix.none) {
+    throw InvalidGenerationSourceError(
+      'RPC method "$methodName" takes the nullable union DTO '
+      '"${type.getDisplayString()}" as input. Union inputs must be '
+      'non-nullable.',
+      element: parameter,
+    );
+  }
 }

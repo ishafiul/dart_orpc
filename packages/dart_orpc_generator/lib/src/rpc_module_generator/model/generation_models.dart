@@ -25,6 +25,7 @@ final class _GeneratedModuleNames {
     required this.createDtoSchemaRegistryName,
     required this.createLocalDtoSchemaRegistryName,
     required this.composeDtoSchemaRegistryName,
+    required this.dtoValidatorsName,
     required this.createOpenApiDocumentName,
     required this.composeOpenApiDocumentName,
     required this.containerClassName,
@@ -67,6 +68,8 @@ final class _GeneratedModuleNames {
       composeDtoSchemaRegistryName: _publicDtoSchemaRegistryFactoryNameFor(
         moduleName,
       ),
+      dtoValidatorsName:
+          '_\$${moduleName[0].toLowerCase()}${moduleName.substring(1)}DtoValidators',
       createOpenApiDocumentName: '_\$create${moduleName}OpenApiDocument',
       composeOpenApiDocumentName: _publicOpenApiDocumentFactoryNameFor(
         moduleName,
@@ -99,6 +102,10 @@ final class _GeneratedModuleNames {
   final String createDtoSchemaRegistryName;
   final String createLocalDtoSchemaRegistryName;
   final String composeDtoSchemaRegistryName;
+
+  /// The module's `LuthorDtoValidators`, for unions and generic DTO
+  /// instances, built on first use.
+  final String dtoValidatorsName;
   final String createOpenApiDocumentName;
   final String composeOpenApiDocumentName;
   final String containerClassName;

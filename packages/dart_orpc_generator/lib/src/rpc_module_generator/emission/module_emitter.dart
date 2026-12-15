@@ -18,6 +18,7 @@ final class _ModuleEmitter {
     _writeRestAndMetadataSections(buffer, context);
     _writeOpenApiSections(buffer, context);
     _writeDtoSchemaSections(buffer, context, dtoSchemas);
+    _writeDtoValidators(buffer, context);
     _writeClientSections(buffer, context);
     return buffer.toString().trimRight();
   }

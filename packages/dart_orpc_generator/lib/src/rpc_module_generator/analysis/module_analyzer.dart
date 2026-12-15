@@ -63,6 +63,7 @@ final class _ModuleAnalyzer {
       dtoSchemas: dtoSchemas.schemas,
       dtoSchemaPackages: dtoSchemas.packages,
       unannotatedDtoSchemas: dtoSchemas.unannotated,
+      metadataDtoValidation: _resolveMetadataDtoValidation(allControllers),
       containerMembers: [
         for (final instantiation in allProviderInstantiations)
           _GeneratedContainerMember(

@@ -53,7 +53,7 @@ List<_ResolvedOpenApiSchemaComponent> _collectOpenApiSchemaComponents(
 
     components[name] = _ResolvedOpenApiSchemaComponent(
       name: name,
-      element: element is InterfaceElement ? element : null,
+      type: element is InterfaceElement ? element.thisType : null,
     );
 
     if (element is InterfaceElement) {
@@ -95,11 +95,29 @@ List<_ResolvedOpenApiSchemaComponent> _collectOpenApiSchemaComponents(
     addComponent(element);
   };
 
+  // Unions and generic DTO instances are validated from their metadata, so
+  // they are described for every procedure, not only REST ones.
+  void addMetadataDto(InterfaceType? type) {
+    if (type == null) return;
+    components.putIfAbsent(
+      dtoComponentName(type),
+      () => _ResolvedOpenApiSchemaComponent(
+        name: dtoComponentName(type),
+        type: type,
+      ),
+    );
+  }
+
   for (final controller in controllerBindings) {
     for (final procedure in controller.procedures) {
       // Errors are documented for /rpc/{method} too.
       for (final error in procedure.errors) {
         addComponent(error.detailsElement, isErrorDetails: true);
+      }
+      addMetadataDto(procedure.inputMetadataDto);
+      addMetadataDto(procedure.outputMetadataDto);
+      for (final parameter in procedure.restInvocationParameters) {
+        addMetadataDto(parameter.metadataDto);
       }
       if (procedure.path == null) {
         continue;
