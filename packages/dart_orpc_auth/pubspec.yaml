@@ -1,0 +1,17 @@
+name: dart_orpc_auth
+description: JWT and API-key authentication guards for dart_orpc servers that verify credentials and bind a typed principal.
+version: 0.1.0-dev.1
+repository: https://github.com/ishafiul/dart_orpc/tree/main/packages/dart_orpc_auth
+issue_tracker: https://github.com/ishafiul/dart_orpc/issues
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  dart_jsonwebtoken: ^3.4.1
+  dart_orpc_core: ^0.1.0-dev.11
+  pointycastle: ^4.0.0
+
+dev_dependencies:
+  test: ^1.33.0
