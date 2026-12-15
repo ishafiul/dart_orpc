@@ -12,11 +12,13 @@ description: Transport capability interfaces, call options, interceptors, WebSoc
 | `RpcDuplexTransport` | Unary and stream capabilities |
 | `RpcUnaryTransportWithOptions` | Adds `sendWithOptions(request, {options})` |
 | `RpcStreamTransportWithOptions` | Adds `subscribeWithOptions(request, {options})` |
+| `RpcInputStreamTransport` | `clientStream(method, inputs)` and `bidiStream(method, inputs)`, both returning `Stream<Object?>` |
 | `RpcTransport` | Alias for unary transport |
 | `RpcCaller` | Low-level typed unary invocation/decoding |
 | `RpcStreamCaller` | Low-level typed stream invocation/decoding |
+| `RpcInputStreamCaller` | Low-level typed `clientStream` (a `Future`) and `bidiStream` invocation/decoding; only `options.cancellation` applies |
 
-`RpcClientTransports.unary`, `.streaming`, `.duplex`, and `.split(unary:, streaming:)` configure generated client capabilities. Missing capability throws `RpcClientConfigurationException` when invoked.
+`RpcClientTransports.unary`, `.streaming`, `.duplex`, and `.split(unary:, streaming:)` configure generated client capabilities. Missing capability throws `RpcClientConfigurationException` when invoked. Client-stream and bidirectional methods need the `streaming` transport to implement `RpcInputStreamTransport` (`requireInputStreaming`).
 
 ## HttpRpcTransport
 
@@ -51,7 +53,7 @@ Interceptors see HTTP responses **before** RPC envelope parsing. A server `{erro
 
 ## WebSocketRpcTransport
 
-Create with asynchronous static `connect(Uri, {maxFrameBytes: 1048576, headers: const {}, reconnect})`. It implements `RpcDuplexTransport` using `dart:io`; it is not the bundled browser transport.
+Create with asynchronous static `connect(Uri, {maxFrameBytes: 1048576, headers: const {}, reconnect})`. It implements `RpcDuplexTransport` and `RpcInputStreamTransport` using `dart:io`; it is not the bundled browser transport.
 
 `send`, `subscribe`, `pendingCalls`, and async `close` manage multiplexed calls. Cancelling a subscription sends `cancel`. `state` and `stateChanges` report `WebSocketConnectionState.connected`, `reconnecting` and `closed`. Options-aware per-call headers are not implemented.
 
@@ -70,9 +72,10 @@ Without `reconnect`, a connection error fails pending work and closes the transp
 | `maxBufferedBytesPerConnection` | 8 MiB |
 | `maxConnections` | 10,000 |
 | `pingInterval` | 30 seconds |
+| `inputWindow` | 16; inputs a client may send ahead of a streamed-input procedure |
 | `authorize` | null; app callback before upgrade |
 
-`RpcWebSocketUpgradeHandler` adapts a procedure registry to HTTP upgrades. `rpcWebSocketSubprotocol`, frame classes (`Call`, `Cancel`, `Result`, `Next`, `Complete`, `Error`; `Call.resumeAfter` and `Next.cursor` carry resume cursors), and `RpcWebSocketFrameCodec` support custom adapters. See [Protocol](/dart-orpc/architecture) for exact wire examples.
+`RpcWebSocketUpgradeHandler` adapts a procedure registry to HTTP upgrades. `rpcWebSocketSubprotocol`, frame classes (`Call`, `Cancel`, `Send`, `End`, `Pull`, `Result`, `Next`, `Complete`, `Error`; `Call.resumeAfter` and `Next.cursor` carry resume cursors), and `RpcWebSocketFrameCodec` support custom adapters. See [Protocol](/dart-orpc/architecture) for exact wire examples.
 
 ## Failure types and ownership
 

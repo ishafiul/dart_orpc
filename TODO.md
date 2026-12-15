@@ -10,9 +10,6 @@ Do not add release, package publication, or pub.dev tasks to this tracker.
 Framework gaps found while designing ShopChat, an AI shopping assistant built
 on dart_orpc. Ordered by dependency: each item builds on the ones above it.
 
-- [ ] **TRANSPORT-006 · P2 · Feature:** Add client-streaming and bidirectional
-  RPC after the server-streaming protocol has stabilized.
-
 ## Backlog
 
 - [ ] **HTTP-006 · P2 · Feature:** Finish HTTP/2: stream request bodies to Dart,
@@ -54,6 +51,20 @@ No items in progress.
 No blocked items.
 
 ## Done
+
+- [x] **TRANSPORT-006 · P2 · Feature:** Client-streaming and bidirectional
+  RPC over WebSocket. An `@RpcInput() Stream<T>` parameter makes a procedure
+  a client stream (returning `Future<O>`) or bidirectional (returning
+  `Stream<O>`); core runs it with `RpcClientStreamProcedure` /
+  `RpcBidiStreamProcedure`, decoding and validating each input after the
+  guards pass. The `dart-orpc.v1` protocol gains `send`, `end` and credit
+  `pull` frames, so the server grants `inputWindow` inputs as the handler
+  reads them and a slow handler pauses the client's stream. Generated clients
+  take a `Stream<T>` through `RpcInputStreamCaller` and
+  `RpcInputStreamTransport`, which `WebSocketRpcTransport` and
+  `InMemoryRpcTransport` implement. The generator rejects REST mappings,
+  resumability, extra parameters, non-DTO and file inputs; OpenAPI leaves
+  these procedures out.
 
 - [x] **TRANSPORT-001 · P1 · Feature:** File uploads. `RpcFile` is a DTO
   field type (with `@FileLimits` for size and media types) carried as
