@@ -1,0 +1,72 @@
+---
+title: ShopChat
+description: A chat-first shop with a dart_orpc API, a Flutter web client and an LLM shopping agent, with customer and admin roles, live stock and a typed chat stream.
+sidebar:
+  order: 2
+---
+
+import { LinkCard, CardGrid } from "@astrojs/starlight/components";
+
+ShopChat is a shop you run through chat. Customers ask for products, compare them, fill a cart and check out; the admin asks for sales, low stock and orders waiting to ship. Every answer is streamed, and the agent acts only through the same guarded procedures the web app calls, so the chat and the screens never disagree.
+
+It is the test bed for dart_orpc's production features: Postgres, permissions, REST and SSE, typed errors, and a generated contract for the Flutter client.
+
+<CardGrid>
+  <LinkCard title="Try it live" href="https://shopchat-web-9u1i59.craftiq.studio" description="shopchat-web-9u1i59.craftiq.studio" />
+  <LinkCard title="Read the source" href="https://github.com/ishafiul/chatshop" description="github.com/ishafiul/chatshop" />
+  <LinkCard title="Browse the API docs" href="https://shopchat-api-n2uy7o.craftiq.studio/docs" description="OpenAPI 3.0.3, generated from the controllers" />
+</CardGrid>
+
+## Sign in and browse
+
+The app has two roles. Sign in with a demo account, or create a customer account from the sign-in page.
+
+| Role | Email | What you can do |
+| --- | --- | --- |
+| Admin | `admin@shopchat.dev` | Dashboard, products and categories, orders, users, roles and permissions, and chat with the store's stats |
+| Customer | `customer@shopchat.dev` | Shop, chat with the shopping assistant, cart, checkout and your own orders |
+
+The password for each demo account is not published here. Ask the maintainer for it privately. A new account always starts as a customer, and an admin can change its role.
+
+![ShopChat's sign-in page](../../../assets/showcase/chatshop-sign-in.png)
+
+### As an admin
+
+The admin dashboard shows today's orders and revenue, pending orders, low-stock products and customers, with a seven-day revenue chart. The admin menu replaces the shop's cart and orders, since staff don't buy.
+
+![The admin dashboard: stats, seven-day revenue chart and low-stock products](../../../assets/showcase/chatshop-admin-dashboard.png)
+
+Products are managed in the same list the customers browse, with stock status and per-product actions. Admins also see the orders, users, roles and permissions screens.
+
+![The admin products list with stock status and actions](../../../assets/showcase/chatshop-admin-products.png)
+
+### As a customer
+
+The shop lists products with stock status and filters by category. The chat is the main way to shop: the assistant searches the catalog, shows product cards, and asks before it changes the cart or places an order.
+
+![The customer shop: product grid with stock status and add to cart](../../../assets/showcase/chatshop-customer-shop.png)
+
+![A customer chat: the concierge hands off to the shopping assistant, which searches products and shows the result](../../../assets/showcase/chatshop-customer-chat.png)
+
+## What it shows
+
+- **One contract, a typed client in Flutter.** Controllers declare procedures once. The build generates RPC, REST, OpenAPI and a contract package with the DTOs and an `AppClient`, which the Flutter app depends on alone.
+- **Permissions and roles.** Routes declare what they need with `@RequirePermissions`, and a role grants a set of permissions. The admin role keeps every permission so the store can't lock itself out, and the client hides screens by the same permission list the server checks.
+- **REST for reads and writes, SSE for the chat.** Catalog, cart, orders and admin resources use typed REST mappings (`GET /catalog/products`, `PATCH /admin/products/:id`, `DELETE /cart/items/:productId`). The chat sends and streams its answers over `POST /chat/messages`, using `RestMapping.ssePost`, so no message text ends up in URLs or access logs.
+- **Typed errors.** Stock and status errors carry details the UI can use: `OUT_OF_STOCK` lists what's left, and `INVALID_STATUS_TRANSITION` lists the allowed next states.
+- **Tools for an agent.** Procedures marked `@AgentTool` are the tools the shopping assistant calls. Each one runs through the same validation and guards as a button tap. Placing an order asks the customer to confirm first.
+- **Postgres in production.** Drift on Postgres, with migrations and a seeded demo catalog. Stock is reserved in one conditional update, so two checkouts can't oversell.
+
+## Known gaps
+
+- A literal path segment loses to a parameter route with the same method, so `GET /admin/products/low-stock` is served by `/admin/products/:id`. ShopChat uses `/admin/stock/low` until this is fixed: [dart_orpc#171](https://github.com/ishafiul/dart_orpc/issues/171).
+
+## The layout
+
+```text
+apps/api/        the dart_orpc server (Postgres, auth, catalog, cart, orders, chat)
+apps/api/contract/  GENERATED: the contract package the web app uses
+apps/web/        the Flutter web client; depends on the contract only
+packages/agent_harness/  the agent loop, guardrails and model clients
+packages/shop_ui/, shop_ui_protocol/  the chat's presentation and protocol
+```
