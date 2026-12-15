@@ -10,10 +10,6 @@ Do not add release, package publication, or pub.dev tasks to this tracker.
 Framework gaps found while designing ShopChat, an AI shopping assistant built
 on dart_orpc. Ordered by dependency: each item builds on the ones above it.
 
-- [ ] **GEN-004 · P2 · Feature:** Support sealed-union DTOs discriminated by a
-  key, and generic DTO outputs such as `Paginated<T>`, across validation,
-  OpenAPI (`oneOf` with `discriminator`) and the generated client, and add
-  pagination helpers.
 - [ ] **TRANSPORT-004 · P2 · Feature:** Opt-in WebSocket reconnection with
   backoff, and resumable server streams: events carry a cursor, and a
   reconnecting client resumes after the last one it received.
@@ -29,6 +25,10 @@ on dart_orpc. Ordered by dependency: each item builds on the ones above it.
   (OpenTelemetry). Route metrics already exist via `RpcHttpMetricsOptions` and
   `onComplete`.
 - [ ] **CLIENT-003 · P1 · Feature:** Add RPC batching.
+- [ ] **OAPI-005 · P2 · Bug:** Query and header parameters bound from DTO
+  fields are documented as required from their Dart type alone, so a field
+  with a default, such as `@Default(20) int limit`, is listed as required.
+  Carry whether the field is required into `ProcedureParameterMetadata`.
 - [ ] **HTTP-003 · P1 · Security:** Harden the custom HTTP implementation and expand
   security and edge-case coverage.
 - [ ] **TRANSPORT-005 · P2 · Feature:** Add a browser WebSocket client adapter.
@@ -59,6 +59,14 @@ No blocked items.
 
 ## Done
 
+- [x] **GEN-004 · P2 · Feature:** Freezed union DTOs and generic DTO
+  instances, such as `CursorPage<TodoDto>`, as procedure inputs (unions
+  only), outputs and stream events. Each variant and instance gets its own
+  schema; unions are an OpenAPI `oneOf` with a `discriminator`. Validation
+  comes from the same metadata through `LuthorDtoValidators`, since
+  luthor_generator cannot generate either, and the generated client decodes
+  instances with each type argument's `fromJson`. `CursorPage<T>` and
+  `CursorPage.fromOverfetch` are the pagination helpers.
 - [x] **AUTH-001 · P1 · Feature:** New `dart_orpc_auth` package, exported
   by the facade: `JwtVerifier` (HMAC, RSA and ECDSA, each key bound to one
   algorithm; `exp`, `nbf`, `iss` and `aud` with leeway; key rotation by

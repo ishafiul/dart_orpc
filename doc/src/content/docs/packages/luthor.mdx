@@ -12,6 +12,13 @@ This package re-exports Luthor and adapts its schema results to framework errors
 | `encodeRpcOutputJsonWithLuthor<T>` | Validates serialized JSON without reconstructing a DTO |
 | `LuthorValidator<T>` | `ValidationResult<T> Function(Object? json)`, such as a generated `$XValidate` |
 | `LuthorJsonValidator` | JSON-only validation, such as a generated schema's `validate` |
+| `LuthorDtoValidators` | Validates union DTOs and generic DTO instances from their `DtoSchemaMetadata`, reusing generated `$XSchema` validators for the `@luthor` DTOs they contain |
+
+## Unions and generic DTOs
+
+luthor_generator cannot generate validators for freezed unions or generic DTOs such as `CursorPage<TodoDto>`. For those, each generated module creates one `LuthorDtoValidators` from its DTO schema registry, the same metadata OpenAPI documents, and passes it the generated schemas of the `@luthor` DTOs they reach. Generated procedures call `validate` for input and `validateJson` for output; you do not call it yourself.
+
+A union reads its discriminator first and validates the variant it names, so issues point into that variant; a missing or unknown discriminator is one issue at its key. Inside a list or another DTO, where luthor has no discriminated validator, a union is checked against each variant and fails with `invalidUnion` when none matches. See [Union DTOs](/dart-orpc/guides/procedures-and-dtos#union-dtos).
 
 ## Upgrade bridge calls to Luthor 1.1
 

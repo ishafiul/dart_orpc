@@ -57,6 +57,76 @@ Luthor 1.1 strips undeclared JSON keys by default. The strict annotation above r
 
 The generator extracts DTO fields and supported constraints such as `@HasMin` into OpenAPI schema metadata at build time. Strict DTO schemas include `additionalProperties: false`. Plain DTOs can serialize with less schema detail.
 
+## Union DTOs
+
+A procedure can take or return one of several shapes: declare a freezed union. Its JSON names the variant in a discriminator key, `@Freezed(unionKey:)` or freezed's default `runtimeType`.
+
+```dart
+@Freezed(unionKey: 'kind')
+sealed class Shape with _$Shape {
+  const factory Shape.circle({@HasMin(0) required double radius}) = Circle;
+
+  const factory Shape.rectangle({
+    @HasMin(0) required double width,
+    @HasMin(0) required double height,
+  }) = Rectangle;
+
+  factory Shape.fromJson(Map<String, dynamic> json) => _$ShapeFromJson(json);
+}
+
+@RpcMethod(path: RestMapping.post('/shapes/area'))
+double area(@RpcInput() Shape shape) => switch (shape) {
+  Circle(:final radius) => math.pi * radius * radius,
+  Rectangle(:final width, :final height) => width * height,
+};
+```
+
+Don't add `@luthor` to the union: luthor_generator cannot generate validators for unions. The generator describes each variant instead, and the framework validates from that description:
+
+- Each variant is its own schema, named after the class its factory redirects to (`Circle`), or the union and constructor name (`ShapeCircle`) when that class is private. Its fields are the discriminator, as an enum of its one value, and the factory's parameters, with their luthor constraints.
+- The value is `@FreezedUnionValue`, or the constructor name after `@Freezed(unionValueCase:)`. Set both on the annotation, not in `build.yaml`, which the generator does not read.
+- Input is checked against the variant its discriminator names, so issues point into that variant: `kind must be one of: circle, rectangle`, or `radius must be greater than or equal to 0`. Output is checked the same way before it is sent.
+- OpenAPI describes the union as a `oneOf` of its variants with a `discriminator` mapping each value to its schema.
+- A REST route takes a union input as its whole JSON body, so it needs a POST, PUT or PATCH route without path parameters or `@RpcInput(binding:)`.
+
+`@Freezed(fallbackUnion:)` fails the build: it decodes values the schema does not describe. A union nested in another DTO's field is validated too, but luthor_generator cannot generate a `@luthor` DTO with a union field yet, so use unions as procedure inputs and outputs, or inside generic DTOs.
+
+## Generic DTOs and pagination
+
+A procedure can return a generic DTO instance, such as a page of items. Give the generic class JSON helpers that take a converter per type parameter, as json_serializable's `genericArgumentFactories` writes them: `fromJson(json, fromJsonT)` and `toJson(toJsonT)`.
+
+The framework ships one for cursor pagination, `CursorPage<T>`, with `items` and `nextCursor`:
+
+```dart
+@RpcMethod(path: RestMapping.get('/todos/page'))
+Future<CursorPage<TodoResponseDto>> page(@RpcInput() TodoPageQueryDto input) {
+  return todoService.page(cursor: input.cursor, limit: input.limit);
+}
+
+// In the service: fetch one row more than the page holds.
+final rows = await (db.select(db.todos)
+      ..where((t) => t.id.isBiggerThanValue(afterId))
+      ..orderBy([(t) => OrderingTerm.asc(t.id)])
+      ..limit(limit + 1))
+    .get();
+return CursorPage.fromOverfetch(
+  [for (final row in rows) _toDto(row)],
+  limit: limit,
+  cursorOf: (todo) => '${todo.id}',
+);
+```
+
+`fromOverfetch` keeps the first `limit` rows and, when there was one more, makes the last item's cursor the `nextCursor`, so the client knows whether another page exists without a count query. `hasMore` reads it, and `map` converts the items of a page.
+
+Each instance is its own schema, named after the class and its type arguments: `CursorPage<TodoResponseDto>` is `CursorPageTodoResponseDto`, with the type argument in place of `T`. The output is validated from that schema, and the generated client decodes it with the item type's `fromJson`:
+
+```dart
+final page = await client.todo.page(const TodoPageQueryDto(limit: 20));
+final next = await client.todo.page(TodoPageQueryDto(cursor: page.nextCursor));
+```
+
+Type arguments can be JSON scalars, DTOs, unions or other generic instances, and must not be nullable; make the field that holds them nullable instead. Generic DTOs describe outputs and stream events only: an input must be a concrete DTO.
+
 ## REST input defaults
 
 For a REST-enabled `@RpcInput` DTO:
