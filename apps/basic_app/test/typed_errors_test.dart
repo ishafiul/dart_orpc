@@ -29,39 +29,53 @@ void main() {
       );
     });
 
-    test('When an item is sold out Then the client decodes OutOfStock', () async {
-      final error = await _rpcError(
-        client.order.place(const PlaceOrderDto(sku: soldOutSku, card: 'ok')),
-      );
+    test(
+      'When an item is sold out Then the client decodes OutOfStock',
+      () async {
+        final error = await _rpcError(
+          client.order.place(const PlaceOrderDto(sku: soldOutSku, card: 'ok')),
+        );
 
-      expect(error.code.wireName, 'OUT_OF_STOCK');
-      expect(error.statusCode, 409);
-      expect(error.message, 'The item is out of stock.');
-      expect(error.outOfStock, const OutOfStock(sku: soldOutSku, available: 0));
-      expect(error.paymentDeclined, isNull);
-    });
+        expect(error.code.wireName, 'OUT_OF_STOCK');
+        expect(error.statusCode, 409);
+        expect(error.message, 'The item is out of stock.');
+        expect(
+          error.outOfStock,
+          const OutOfStock(sku: soldOutSku, available: 0),
+        );
+        expect(error.paymentDeclined, isNull);
+      },
+    );
 
-    test('When the payment is declined Then the client decodes PaymentDeclined', () async {
-      final error = await _rpcError(
-        client.order.place(const PlaceOrderDto(sku: 'a1', card: declinedCard)),
-      );
+    test(
+      'When the payment is declined Then the client decodes PaymentDeclined',
+      () async {
+        final error = await _rpcError(
+          client.order.place(
+            const PlaceOrderDto(sku: 'a1', card: declinedCard),
+          ),
+        );
 
-      expect(error.code.wireName, 'PAYMENT_DECLINED');
-      expect(error.statusCode, 402);
-      expect(error.paymentDeclined?.reason, 'insufficient_funds');
-      expect(error.paymentDeclined?.retryable, isFalse);
-      expect(error.outOfStock, isNull);
-    });
+        expect(error.code.wireName, 'PAYMENT_DECLINED');
+        expect(error.statusCode, 402);
+        expect(error.paymentDeclined?.reason, 'insufficient_funds');
+        expect(error.paymentDeclined?.retryable, isFalse);
+        expect(error.outOfStock, isNull);
+      },
+    );
 
-    test('When the cart is locked Then the client gets the application code', () async {
-      final error = await _rpcError(
-        client.order.place(const PlaceOrderDto(sku: lockedSku, card: 'ok')),
-      );
+    test(
+      'When the cart is locked Then the client gets the application code',
+      () async {
+        final error = await _rpcError(
+          client.order.place(const PlaceOrderDto(sku: lockedSku, card: 'ok')),
+        );
 
-      expect(error.code, cartLocked);
-      expect(error.statusCode, 423);
-      expect(error.details, isNull);
-    });
+        expect(error.code, cartLocked);
+        expect(error.statusCode, 423);
+        expect(error.details, isNull);
+      },
+    );
 
     test('When the order is placed over REST Then the status and envelope match RPC', () async {
       final request = await httpClient.postUrl(baseUri.resolve('/orders'));
@@ -82,20 +96,23 @@ void main() {
   });
 
   group('Given the order module on an in-memory transport', () {
-    test('When an item is sold out Then the typed details survive the round trip', () async {
-      final app = await const OrderModule().buildRpcApp();
-      addTearDown(app.close);
-      final client = const OrderModule().createClient(
-        transports: RpcClientTransports.duplex(InMemoryRpcTransport(app)),
-      );
+    test(
+      'When an item is sold out Then the typed details survive the round trip',
+      () async {
+        final app = await const OrderModule().buildRpcApp();
+        addTearDown(app.close);
+        final client = const OrderModule().createClient(
+          transports: RpcClientTransports.duplex(InMemoryRpcTransport(app)),
+        );
 
-      final error = await _rpcError(
-        client.order.place(const PlaceOrderDto(sku: soldOutSku, card: 'ok')),
-      );
+        final error = await _rpcError(
+          client.order.place(const PlaceOrderDto(sku: soldOutSku, card: 'ok')),
+        );
 
-      expect(error.statusCode, 409);
-      expect(error.outOfStock?.available, 0);
-    });
+        expect(error.statusCode, 409);
+        expect(error.outOfStock?.available, 0);
+      },
+    );
   });
 
   group('Given the order module OpenAPI document', () {

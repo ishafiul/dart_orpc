@@ -141,7 +141,7 @@ UseGuards([AuthenticationGuard, PermissionGuard]) composes checks in intentional
 
 Authentication identifies the caller; authorization decides whether that identity may perform this operation on this resource. A valid shared token is not per-user ownership. An authorization guard can inspect decoded input and procedure metadata, use injected repositories/policy services, and deny with forbidden.
 
-For declarative permissions, RpcMetadata can attach application annotation values to procedure metadata; a guard must actually enforce them. See [Auth and Metadata](/dart-orpc/guides/auth-and-guards).
+For declarative permissions, use `@RequirePermissions` with a `PermissionGuard<P>` from `dart_orpc_auth`; see [Permissions](/dart-orpc/guides/auth-and-guards#permissions). `RpcMetadata` attaches your own annotations to procedure metadata, which a guard of yours must enforce.
 
 ## Pass the caller to the handler
 

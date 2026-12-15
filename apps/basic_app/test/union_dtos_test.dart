@@ -40,19 +40,25 @@ void main() {
       );
     }
 
-    test('When the client sends a union variant Then the server dispatches on it', () async {
-      final area = await client.shape.area(const Shape.circle(radius: 2));
+    test(
+      'When the client sends a union variant Then the server dispatches on it',
+      () async {
+        final area = await client.shape.area(const Shape.circle(radius: 2));
 
-      expect(area, closeTo(math.pi * 4, 1e-9));
-    });
+        expect(area, closeTo(math.pi * 4, 1e-9));
+      },
+    );
 
-    test('When the server returns a union Then the client decodes the variant', () async {
-      final scaled = await client.shape.scale(
-        const Shape.rectangle(width: 2, height: 3),
-      );
+    test(
+      'When the server returns a union Then the client decodes the variant',
+      () async {
+        final scaled = await client.shape.scale(
+          const Shape.rectangle(width: 2, height: 3),
+        );
 
-      expect(scaled, const Shape.rectangle(width: 4, height: 6));
-    });
+        expect(scaled, const Shape.rectangle(width: 4, height: 6));
+      },
+    );
 
     test('When the server returns a page of unions Then the client decodes each item', () async {
       final page = await client.shape.catalog();
@@ -90,16 +96,27 @@ void main() {
       ]);
     });
 
-    test('When the server returns an invalid union Then it is an internal error', () {
-      expect(
-        client.shape.broken(),
-        throwsA(
-          isA<RpcException>()
-              .having((error) => error.code, 'code', RpcErrorCode.internalError)
-              .having((error) => error.message, 'message', 'Internal server error.'),
-        ),
-      );
-    });
+    test(
+      'When the server returns an invalid union Then it is an internal error',
+      () {
+        expect(
+          client.shape.broken(),
+          throwsA(
+            isA<RpcException>()
+                .having(
+                  (error) => error.code,
+                  'code',
+                  RpcErrorCode.internalError,
+                )
+                .having(
+                  (error) => error.message,
+                  'message',
+                  'Internal server error.',
+                ),
+          ),
+        );
+      },
+    );
   });
 
   group('Given the shape module OpenAPI document', () {
@@ -107,7 +124,8 @@ void main() {
 
     setUpAll(() {
       final document = const ShapeModule().openApiDocument();
-      schemas = (document['components']! as Map)['schemas']! as Map<String, Object?>;
+      schemas =
+          (document['components']! as Map)['schemas']! as Map<String, Object?>;
     });
 
     test('When the union is described Then it is a discriminated oneOf', () {
@@ -126,19 +144,22 @@ void main() {
       });
     });
 
-    test('When a variant is described Then it requires its discriminator value', () {
-      expect(schemas['Circle'], {
-        'type': 'object',
-        'properties': {
-          'kind': {
-            'type': 'string',
-            'enum': ['circle'],
+    test(
+      'When a variant is described Then it requires its discriminator value',
+      () {
+        expect(schemas['Circle'], {
+          'type': 'object',
+          'properties': {
+            'kind': {
+              'type': 'string',
+              'enum': ['circle'],
+            },
+            'radius': {'type': 'number', 'minimum': 0},
           },
-          'radius': {'type': 'number', 'minimum': 0},
-        },
-        'required': ['kind', 'radius'],
-      });
-    });
+          'required': ['kind', 'radius'],
+        });
+      },
+    );
 
     test('When the page is described Then its items reference the union', () {
       expect((schemas['CursorPageShape']! as Map)['properties'], {
@@ -153,7 +174,8 @@ void main() {
 }
 
 List<Object?> _issues(Object? body) {
-  final error = (body! as Map<String, Object?>)['error']! as Map<String, Object?>;
+  final error =
+      (body! as Map<String, Object?>)['error']! as Map<String, Object?>;
   final details = error['details']! as Map<String, Object?>;
   return details['issues']! as List<Object?>;
 }

@@ -38,6 +38,11 @@ final class _JwtGuard extends JwtAuthGuard<_User> {
       jwt.subject == 'deleted' ? null : _User(jwt.subject!);
 }
 
+final class _StrictJwtGuard extends _JwtGuard {
+  @override
+  bool get acceptsBoundPrincipal => false;
+}
+
 final class _ApiKeyGuard extends ApiKeyAuthGuard<_User> {
   final _keys = ApiKeySet({'key-1': const _User('partner-1')});
 
@@ -59,6 +64,19 @@ Future<RpcContext> _run(RpcGuard guard, Map<String, String> headers) =>
     runRpcGuards(
       [guard],
       rpcContext: RpcContext(headers: headers),
+      procedure: _procedure,
+    );
+
+Future<RpcContext> _runBound(RpcGuard guard, Map<String, String> headers) =>
+    runRpcGuards(
+      [guard],
+      rpcContext: RpcContext(
+        headers: headers,
+        bindings: const RpcContextBindings.empty().withValue(
+          _userKey,
+          const _User('bound-1'),
+        ),
+      ),
       procedure: _procedure,
     );
 
@@ -204,6 +222,39 @@ void main() {
           const [1, 2]: 'partner',
         }),
         throwsArgumentError,
+      );
+    });
+  });
+
+  group('Given a principal that is already bound', () {
+    test('When the JwtAuthGuard runs without a token Then it keeps the bound '
+        'principal', () async {
+      final context = await _runBound(_JwtGuard(), const {});
+
+      expect(context.requireBinding(_userKey).id, 'bound-1');
+    });
+
+    test('When the JwtAuthGuard sees another bearer token Then the bound '
+        'principal still stands for the caller', () async {
+      final context = await _runBound(_JwtGuard(), const {
+        'authorization': 'Bearer not-a-jwt',
+      });
+
+      expect(context.requireBinding(_userKey).id, 'bound-1');
+    });
+
+    test('When the ApiKeyAuthGuard runs without a key Then it keeps the bound '
+        'principal', () async {
+      final context = await _runBound(_ApiKeyGuard(), const {});
+
+      expect(context.requireBinding(_userKey).id, 'bound-1');
+    });
+
+    test('When the guard does not accept bound principals Then it still needs '
+        'a token', () {
+      expect(
+        _runBound(_StrictJwtGuard(), const {}),
+        _unauthorized('A bearer token is required.'),
       );
     });
   });

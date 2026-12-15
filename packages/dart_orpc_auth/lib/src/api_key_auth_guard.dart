@@ -30,6 +30,9 @@ import 'credential_source.dart';
 /// A missing key, or one with no principal, fails the call with
 /// `UNAUTHORIZED`. Pair it with `@ApiKeyAuth(guard: ...)` to document the
 /// header in OpenAPI.
+///
+/// When a principal is already bound under [principalKey], the guard keeps
+/// it and reads no key, as [JwtAuthGuard] does. See [acceptsBoundPrincipal].
 abstract base class ApiKeyAuthGuard<P extends Object> implements RpcGuard {
   const ApiKeyAuthGuard();
 
@@ -47,8 +50,19 @@ abstract base class ApiKeyAuthGuard<P extends Object> implements RpcGuard {
   /// a leaked store or a timing side channel doesn't reveal them.
   FutureOr<P?> principal(String apiKey, RpcContext context);
 
+  /// Whether a principal already bound under [principalKey] stands for the
+  /// caller, so no key is read; `true` by default.
+  ///
+  /// Only server code binds values: app bindings, HTTP middleware, earlier
+  /// guards and in-process callers. Return `false` to always require a key.
+  bool get acceptsBoundPrincipal => true;
+
   @override
   Future<void> canActivate(RpcGuardContext context) async {
+    if (acceptsBoundPrincipal &&
+        context.rpcContext.binding(principalKey) != null) {
+      return;
+    }
     final apiKey = keySource.read(context.rpcContext);
     if (apiKey == null) {
       throw RpcException.unauthorized('An API key is required.');

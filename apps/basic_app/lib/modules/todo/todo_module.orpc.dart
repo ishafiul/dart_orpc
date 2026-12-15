@@ -785,7 +785,7 @@ final ProcedureMetadataRegistry _$todoModuleProcedureMetadata =
           ProcedureCustomMetadata(
             key: 'permissions',
             value: {
-              'anyOf': ['todo.read', 'todo.admin'],
+              'allOf': ['todo.read'],
             },
           ),
         ],
@@ -809,7 +809,7 @@ final ProcedureMetadataRegistry _$todoModuleProcedureMetadata =
           ProcedureCustomMetadata(
             key: 'permissions',
             value: {
-              'anyOf': ['todo.read', 'todo.admin'],
+              'allOf': ['todo.read'],
             },
           ),
         ],
@@ -851,7 +851,7 @@ final ProcedureMetadataRegistry _$todoModuleProcedureMetadata =
           ProcedureCustomMetadata(
             key: 'permissions',
             value: {
-              'anyOf': ['todo.read', 'todo.admin'],
+              'allOf': ['todo.read'],
             },
           ),
         ],
@@ -884,7 +884,7 @@ final ProcedureMetadataRegistry _$todoModuleProcedureMetadata =
           ProcedureCustomMetadata(
             key: 'permissions',
             value: {
-              'anyOf': ['todo.read', 'todo.admin'],
+              'allOf': ['todo.read'],
             },
           ),
         ],
@@ -909,7 +909,7 @@ final ProcedureMetadataRegistry _$todoModuleProcedureMetadata =
           ProcedureCustomMetadata(
             key: 'permissions',
             value: {
-              'anyOf': ['todo.read', 'todo.admin'],
+              'allOf': ['todo.read'],
             },
           ),
         ],
@@ -947,7 +947,7 @@ final ProcedureMetadataRegistry _$todoModuleProcedureMetadata =
           ProcedureCustomMetadata(
             key: 'permissions',
             value: {
-              'anyOf': ['todo.read', 'todo.admin'],
+              'allOf': ['todo.read'],
             },
           ),
         ],
@@ -1012,7 +1012,7 @@ final ProcedureMetadataRegistry _$todoModuleProcedureMetadata =
           ProcedureCustomMetadata(
             key: 'permissions',
             value: {
-              'anyOf': ['todo.write', 'todo.admin'],
+              'allOf': ['todo.write'],
             },
           ),
         ],
@@ -1082,7 +1082,7 @@ final ProcedureMetadataRegistry _$todoModuleProcedureMetadata =
           ProcedureCustomMetadata(
             key: 'permissions',
             value: {
-              'anyOf': ['todo.read', 'todo.admin'],
+              'allOf': ['todo.read'],
             },
           ),
         ],

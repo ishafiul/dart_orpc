@@ -962,7 +962,7 @@ _$appModuleProcedureMetadata = ProcedureMetadataRegistry([
       ProcedureCustomMetadata(
         key: 'permissions',
         value: {
-          'anyOf': ['todo.read', 'todo.admin'],
+          'allOf': ['todo.read'],
         },
       ),
     ],
@@ -986,7 +986,7 @@ _$appModuleProcedureMetadata = ProcedureMetadataRegistry([
       ProcedureCustomMetadata(
         key: 'permissions',
         value: {
-          'anyOf': ['todo.read', 'todo.admin'],
+          'allOf': ['todo.read'],
         },
       ),
     ],
@@ -1028,7 +1028,7 @@ _$appModuleProcedureMetadata = ProcedureMetadataRegistry([
       ProcedureCustomMetadata(
         key: 'permissions',
         value: {
-          'anyOf': ['todo.read', 'todo.admin'],
+          'allOf': ['todo.read'],
         },
       ),
     ],
@@ -1061,7 +1061,7 @@ _$appModuleProcedureMetadata = ProcedureMetadataRegistry([
       ProcedureCustomMetadata(
         key: 'permissions',
         value: {
-          'anyOf': ['todo.read', 'todo.admin'],
+          'allOf': ['todo.read'],
         },
       ),
     ],
@@ -1086,7 +1086,7 @@ _$appModuleProcedureMetadata = ProcedureMetadataRegistry([
       ProcedureCustomMetadata(
         key: 'permissions',
         value: {
-          'anyOf': ['todo.read', 'todo.admin'],
+          'allOf': ['todo.read'],
         },
       ),
     ],
@@ -1124,7 +1124,7 @@ _$appModuleProcedureMetadata = ProcedureMetadataRegistry([
       ProcedureCustomMetadata(
         key: 'permissions',
         value: {
-          'anyOf': ['todo.read', 'todo.admin'],
+          'allOf': ['todo.read'],
         },
       ),
     ],
@@ -1189,7 +1189,7 @@ _$appModuleProcedureMetadata = ProcedureMetadataRegistry([
       ProcedureCustomMetadata(
         key: 'permissions',
         value: {
-          'anyOf': ['todo.write', 'todo.admin'],
+          'allOf': ['todo.write'],
         },
       ),
     ],
@@ -1259,7 +1259,7 @@ _$appModuleProcedureMetadata = ProcedureMetadataRegistry([
       ProcedureCustomMetadata(
         key: 'permissions',
         value: {
-          'anyOf': ['todo.read', 'todo.admin'],
+          'allOf': ['todo.read'],
         },
       ),
     ],

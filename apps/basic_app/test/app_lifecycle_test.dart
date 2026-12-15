@@ -20,7 +20,9 @@ void main() {
     addTearDown(() => directory.deleteSync(recursive: true));
     database = AppDatabase.atPath('${directory.path}/todos.db');
     addTearDown(database.close);
-    final env = AppEnv.fromMap({'JWT_SECRET': 'lifecycle-secret-of-at-least-32-bytes'});
+    final env = AppEnv.fromMap({
+      'JWT_SECRET': 'lifecycle-secret-of-at-least-32-bytes',
+    });
     final token = JWT(
       {
         'sub': 'test-user',

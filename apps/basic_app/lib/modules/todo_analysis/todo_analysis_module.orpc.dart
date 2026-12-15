@@ -841,7 +841,7 @@ _$todoAnalysisModuleProcedureMetadata = ProcedureMetadataRegistry([
       ProcedureCustomMetadata(
         key: 'permissions',
         value: {
-          'anyOf': ['todo.read', 'todo.admin'],
+          'allOf': ['todo.read'],
         },
       ),
     ],
@@ -865,7 +865,7 @@ _$todoAnalysisModuleProcedureMetadata = ProcedureMetadataRegistry([
       ProcedureCustomMetadata(
         key: 'permissions',
         value: {
-          'anyOf': ['todo.read', 'todo.admin'],
+          'allOf': ['todo.read'],
         },
       ),
     ],
@@ -907,7 +907,7 @@ _$todoAnalysisModuleProcedureMetadata = ProcedureMetadataRegistry([
       ProcedureCustomMetadata(
         key: 'permissions',
         value: {
-          'anyOf': ['todo.read', 'todo.admin'],
+          'allOf': ['todo.read'],
         },
       ),
     ],
@@ -940,7 +940,7 @@ _$todoAnalysisModuleProcedureMetadata = ProcedureMetadataRegistry([
       ProcedureCustomMetadata(
         key: 'permissions',
         value: {
-          'anyOf': ['todo.read', 'todo.admin'],
+          'allOf': ['todo.read'],
         },
       ),
     ],
@@ -965,7 +965,7 @@ _$todoAnalysisModuleProcedureMetadata = ProcedureMetadataRegistry([
       ProcedureCustomMetadata(
         key: 'permissions',
         value: {
-          'anyOf': ['todo.read', 'todo.admin'],
+          'allOf': ['todo.read'],
         },
       ),
     ],
@@ -1003,7 +1003,7 @@ _$todoAnalysisModuleProcedureMetadata = ProcedureMetadataRegistry([
       ProcedureCustomMetadata(
         key: 'permissions',
         value: {
-          'anyOf': ['todo.read', 'todo.admin'],
+          'allOf': ['todo.read'],
         },
       ),
     ],
@@ -1068,7 +1068,7 @@ _$todoAnalysisModuleProcedureMetadata = ProcedureMetadataRegistry([
       ProcedureCustomMetadata(
         key: 'permissions',
         value: {
-          'anyOf': ['todo.write', 'todo.admin'],
+          'allOf': ['todo.write'],
         },
       ),
     ],
@@ -1138,7 +1138,7 @@ _$todoAnalysisModuleProcedureMetadata = ProcedureMetadataRegistry([
       ProcedureCustomMetadata(
         key: 'permissions',
         value: {
-          'anyOf': ['todo.read', 'todo.admin'],
+          'allOf': ['todo.read'],
         },
       ),
     ],

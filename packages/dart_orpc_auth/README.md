@@ -1,7 +1,9 @@
 # dart_orpc_auth
 
-JWT and API-key authentication guards for dart_orpc servers. They verify a
-credential and bind a typed principal for later guards and handlers. Most
+JWT and API-key authentication guards and declarative permission checks for
+dart_orpc servers. The guards verify a credential and bind a typed principal
+for later guards and handlers; `PermissionGuard` enforces
+`@RequirePermissions` against it. Most
 applications get them through the [`dart_orpc`](../dart_orpc) facade.
 
 ```dart
@@ -35,5 +37,14 @@ final class AppJwtGuard extends JwtAuthGuard<AuthUser> {
 - `exp`, `nbf`, `iss` and `aud` checks with clock-skew leeway.
 - Key rotation by `kid`, from fixed keys or a cached remote JWKS.
 - `ApiKeyAuthGuard` with constant-time, hash-only key lookup.
+- A principal that is already bound, as by `app.invoke(bindings: ...)`, is
+  kept, so procedures can be called in-process as a known caller.
+- `@RequirePermissions(anyOf: ..., allOf: ...)` on controllers and procedures,
+  enforced by a `PermissionGuard<P>` that fails closed. The matching rule is
+  the app's: override `hasPermission` for wildcards or implied permissions,
+  or `allows` to decide a whole declaration.
+- `MetadataPolicyGuard<P, R>` for your own declarative policy annotation
+  (scopes, tenant roles, ...), with the same metadata reading and
+  fail-closed behaviour.
 
 See the [authentication guide](https://shafi.dev/dart-orpc/guides/auth-and-guards#built-in-jwt-and-api-key-guards).
