@@ -193,22 +193,6 @@ AppClient client([String? token]) => const AppModule().createClient(
 );
 ```
 
-## What ShopChat added to dart_orpc
-
-ShopChat is the framework's real-world test bed. Each gap it hit was fixed in dart_orpc, not worked around in the app:
-
-| Change | What it added |
-| --- | --- |
-| [#164](https://github.com/ishafiul/dart_orpc/pull/164) | `PermissionGuard` and `@RequirePermissions`, and calls with a bound caller, so the agent can call guarded procedures as the user |
-| [#165](https://github.com/ishafiul/dart_orpc/pull/165) | Guards exported by global modules, and DTOs shared between sibling modules |
-| [#166](https://github.com/ishafiul/dart_orpc/pull/166) | `context.appMetadata`: the app's procedures and DTO schemas in every call, which the agent turns into tools |
-| [#167](https://github.com/ishafiul/dart_orpc/pull/167) | The generated root client no longer clashes with types the module provides |
-| [#168](https://github.com/ishafiul/dart_orpc/pull/168) | DTO schemas of RPC-only procedures in the registry, so tools have their parameters |
-| [#169](https://github.com/ishafiul/dart_orpc/pull/169) | `RestMapping.ssePost`: server-sent events from a POST with a JSON body |
-| [#170](https://github.com/ishafiul/dart_orpc/pull/170) | Server streams over HTTP in `HttpRpcTransport`, so browsers stream with a bearer token |
-
-Still open: a literal path segment loses to a parameter route with the same method ([#171](https://github.com/ishafiul/dart_orpc/issues/171)). ShopChat serves low stock at `/admin/stock/low` until it's fixed.
-
 ## The layout
 
 ```text
