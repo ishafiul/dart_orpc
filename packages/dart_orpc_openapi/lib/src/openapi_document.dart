@@ -308,9 +308,12 @@ JsonObject _buildRpcOperation(
   final inputTypeCode = procedure.inputTypeCode;
   if (inputTypeCode != null) {
     final inputName = _nonNullableTypeCode(inputTypeCode);
+    final inputSchema = schemas.schemas[inputName];
     // Header-bound fields come from headers, which override the body.
     final schema =
-        schemas.schemas[inputName] != null && headerParameters.isNotEmpty
+        inputSchema != null &&
+            inputSchema.union == null &&
+            headerParameters.isNotEmpty
         ? _withoutObjectProperties(schemas.dto(inputName), [
             for (final parameter in headerParameters) parameter.parameterName,
           ])
@@ -564,6 +567,7 @@ JsonObject _requestBodySchema(
   final schema = schemas.schemas[_nonNullableTypeCode(bodyParameter.typeCode)];
 
   if (schema == null ||
+      schema.union != null ||
       procedure.inputTypeCode == null ||
       _nonNullableTypeCode(bodyParameter.typeCode) !=
           _nonNullableTypeCode(procedure.inputTypeCode!) ||

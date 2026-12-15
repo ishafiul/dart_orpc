@@ -53,7 +53,8 @@ final class JsonSchemaGenerator {
   final DtoSchemaRegistry schemas;
   final JsonSchemaStyle style;
 
-  /// The schema of the DTO named [name], always an object schema.
+  /// The schema of the DTO named [name]: an object schema, or a `oneOf` of
+  /// its variants for a union DTO.
   ///
   /// Throws an [ArgumentError] when [schemas] has no such DTO, or when
   /// [style] is [JsonSchemaStyle.inline] and the DTO is recursive.
@@ -67,8 +68,9 @@ final class JsonSchemaGenerator {
   }
 
   /// The schema of [typeCode], a type as procedure metadata spells it: a
-  /// DTO name, `String`, `int`, `double`, `num`, `bool`, `JsonObject`,
-  /// `List<T>`, `Map<String, T>` or `Object`, with `?` for nullable.
+  /// DTO name or generic DTO instance such as `CursorPage<TodoDto>`,
+  /// `String`, `int`, `double`, `num`, `bool`, `JsonObject`, `List<T>`,
+  /// `Map<String, T>` or `Object`, with `?` for nullable.
   ///
   /// Outside [JsonSchemaStyle.openApiComponent], a DTO at the root is written
   /// in place rather than referenced. A type code that is none of these is
@@ -159,6 +161,7 @@ final class _SchemaWriter {
     }
     _expanding.add(schema.name);
     try {
+      if (schema.union case final union?) return _union(union);
       final fields = schema.fields.toList(growable: false)
         ..sort((left, right) => left.wireName.compareTo(right.wireName));
       final required = [
@@ -181,6 +184,24 @@ final class _SchemaWriter {
     }
   }
 
+  /// A `oneOf` of [union]'s variants. OpenAPI also gets a `discriminator`
+  /// mapping each value to its variant; JSON Schema has no such keyword,
+  /// and each variant already requires its own discriminator value.
+  JsonObject _union(DtoUnionMetadata union) => {
+    'oneOf': [
+      for (final variant in union.variants)
+        _fieldType(DtoObjectType(variant.component)),
+    ],
+    if (_style == JsonSchemaStyle.openApiComponent)
+      'discriminator': {
+        'propertyName': union.discriminator,
+        'mapping': {
+          for (final variant in union.variants)
+            variant.value: '#/components/schemas/${variant.component}',
+        },
+      },
+  };
+
   JsonObject typeCode(String typeCode, {bool root = false}) {
     final code = typeCode.trim();
     if (code.endsWith('?')) {
@@ -188,7 +209,7 @@ final class _SchemaWriter {
         this.typeCode(code.substring(0, code.length - 1), root: root),
       );
     }
-    if (_generator.schemas[code] case final schema?) {
+    if (_generator.schemas.forTypeCode(code) case final schema?) {
       return root && _style != JsonSchemaStyle.openApiComponent
           ? object(schema)
           : _dtoReference(schema);
