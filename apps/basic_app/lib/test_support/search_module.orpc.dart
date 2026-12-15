@@ -346,6 +346,10 @@ Future<RpcHttpApp> _$buildSearchModuleRpcApp({
         ),
     docsPath: effectiveDocs.docsPath,
     docsBasicAuth: effectiveDocs.basicAuth,
+    appMetadata: RpcAppMetadata(
+      procedures: _$createSearchModuleProcedureMetadataRegistry(),
+      dtoSchemas: _$createSearchModuleDtoSchemaRegistry(),
+    ),
     staticAssets: staticAssets,
     health: health,
     metrics: metrics,

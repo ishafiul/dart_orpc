@@ -222,6 +222,10 @@ Future<RpcHttpApp> _$buildStripModuleRpcApp({
         ),
     docsPath: effectiveDocs.docsPath,
     docsBasicAuth: effectiveDocs.basicAuth,
+    appMetadata: RpcAppMetadata(
+      procedures: _$createStripModuleProcedureMetadataRegistry(),
+      dtoSchemas: _$createStripModuleDtoSchemaRegistry(),
+    ),
     staticAssets: staticAssets,
     health: health,
     metrics: metrics,

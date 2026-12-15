@@ -184,6 +184,10 @@ Future<RpcHttpApp> _$buildDatabaseModuleRpcApp({
         ),
     docsPath: effectiveDocs.docsPath,
     docsBasicAuth: effectiveDocs.basicAuth,
+    appMetadata: RpcAppMetadata(
+      procedures: _$createDatabaseModuleProcedureMetadataRegistry(),
+      dtoSchemas: _$createDatabaseModuleDtoSchemaRegistry(),
+    ),
     staticAssets: staticAssets,
     health: health,
     metrics: metrics,

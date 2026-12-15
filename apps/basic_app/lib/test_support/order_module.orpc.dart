@@ -225,6 +225,10 @@ Future<RpcHttpApp> _$buildOrderModuleRpcApp({
         ),
     docsPath: effectiveDocs.docsPath,
     docsBasicAuth: effectiveDocs.basicAuth,
+    appMetadata: RpcAppMetadata(
+      procedures: _$createOrderModuleProcedureMetadataRegistry(),
+      dtoSchemas: _$createOrderModuleDtoSchemaRegistry(),
+    ),
     staticAssets: staticAssets,
     health: health,
     metrics: metrics,
