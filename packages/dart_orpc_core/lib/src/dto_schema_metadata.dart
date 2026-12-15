@@ -154,6 +154,39 @@ final class DtoBooleanType extends DtoFieldType {
   const DtoBooleanType();
 }
 
+/// An uploaded file, an `RpcFile`, sent as a multipart part.
+///
+/// [maxBytes] caps its size and a non-empty [contentTypes] lists the media
+/// types it may declare; `image/*` accepts any subtype.
+final class DtoFileType extends DtoFieldType {
+  const DtoFileType({this.maxBytes, List<String> contentTypes = const []})
+    : _contentTypes = contentTypes;
+
+  final int? maxBytes;
+  final List<String> _contentTypes;
+
+  static final _snapshots = Expando<List<String>>();
+
+  /// The accepted media types, as an immutable snapshot.
+  List<String> get contentTypes =>
+      _snapshots[this] ??= List.unmodifiable(_contentTypes);
+
+  /// Whether [contentType], a media type with optional parameters, is one of
+  /// [contentTypes]. Every type is accepted when [contentTypes] is empty.
+  bool accepts(String contentType) {
+    if (contentTypes.isEmpty) return true;
+    final type = contentType.split(';').first.trim().toLowerCase();
+    return contentTypes.any(
+      (accepted) => accepted.endsWith('/*')
+          ? type.startsWith(accepted.substring(0, accepted.length - 1))
+          : type == accepted,
+    );
+  }
+
+  @override
+  void _prepare() => contentTypes;
+}
+
 /// Any JSON value.
 final class DtoAnyType extends DtoFieldType {
   const DtoAnyType();
