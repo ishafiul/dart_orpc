@@ -164,7 +164,7 @@ JsonObject _buildOperation(
             parameter.source == ProcedureParameterSourceKind.header,
       )
       .map((parameter) => _buildParameter(parameter, procedure, schemas))
-      .toList(growable: false);
+      .toList();
 
   final successStatus =
       procedure.path?.statusCode ??
@@ -222,7 +222,19 @@ JsonObject _buildOperation(
         'complete': 'dart-orpc-complete',
         'error': 'dart-orpc-error',
       },
+      'resumeCursor': ?procedure.resumeCursorKey,
     };
+    if (procedure.resumeCursorKey case final cursorKey?) {
+      parameters.add({
+        'name': 'Last-Event-ID',
+        'in': 'header',
+        'required': false,
+        'description':
+            'The `$cursorKey` of the last event received. The stream '
+            'resumes after it; every event carries its cursor as the SSE id.',
+        'schema': {'type': 'string'},
+      });
+    }
   }
 
   _describeOperation(operation, procedure);

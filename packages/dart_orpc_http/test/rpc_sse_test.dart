@@ -222,6 +222,48 @@ void main() {
     );
   });
 
+  group('Given a resumable SSE stream', () {
+    test('When events carry cursors then each gets an id line', () async {
+      final body = encodeSseResponseBody(
+        Stream.fromIterable([
+          {'seq': 7},
+          {'seq': 'b-8'},
+        ]),
+        cursorKey: 'seq',
+        heartbeatInterval: Duration.zero,
+      );
+
+      expect(
+        await utf8.decodeStream(body),
+        'id: 7\ndata: {"seq":7}\n\n'
+        'id: b-8\ndata: {"seq":"b-8"}\n\n'
+        'event: dart-orpc-complete\ndata: {}\n\n',
+      );
+    });
+
+    test('When an event has no cursor then the stream fails', () async {
+      final body = encodeSseResponseBody(
+        Stream.value({'other': 1}),
+        cursorKey: 'seq',
+        heartbeatInterval: Duration.zero,
+      );
+
+      expect(
+        await utf8.decodeStream(body),
+        startsWith('event: dart-orpc-error\n'),
+      );
+    });
+
+    test(
+      'When the client reconnects with Last-Event-ID then the context exposes it',
+      () {
+        final context = RpcContext(headers: const {'Last-Event-ID': '7'});
+
+        expect(context.resumeCursor, '7');
+      },
+    );
+  });
+
   group('Given an SSE stream that fails after starting', () {
     test('When it fails then it emits one RPC error terminal event', () async {
       final controller = StreamController<Object?>();
