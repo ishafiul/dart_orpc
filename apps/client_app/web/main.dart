@@ -9,13 +9,9 @@ Future<void> main() async {
     baseUrl: baseUrl,
     interceptors: const [RpcRetryInterceptor()],
   );
-  // Browsers cannot send WebSocket upgrade headers; pass none.
-  final webSocket = await WebSocketRpcTransport.connect(
-    Uri.parse('ws://127.0.0.1:3000/rpc/ws'),
-  );
-  final client = AppClient(
-    transports: RpcClientTransports.split(unary: http, streaming: webSocket),
-  );
+  // Browsers can't send WebSocket upgrade headers, so streams that need a
+  // bearer token go over HTTP too: one transport for every call.
+  final client = AppClient(transports: RpcClientTransports.duplex(http));
   final cancellation = RpcCancellationSource();
   try {
     final session = await client.auth.login(
@@ -35,6 +31,5 @@ Future<void> main() async {
     print('${error.code.wireName}: ${error.validationIssues.length}');
   } finally {
     http.close();
-    await webSocket.close();
   }
 }

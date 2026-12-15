@@ -187,7 +187,38 @@ Future<void> main() async {
 }
 ```
 
-Use `RpcClientTransports.duplex(webSocket)` to send both unary calls and streams over one socket. A generated method throws `RpcClientConfigurationException` when its required capability was not configured. The full split-transport flow lives in `apps/client_app/bin/client.dart`.
+Use `RpcClientTransports.duplex(webSocket)` to send both unary calls and streams over one socket.
+
+### Server streams over HTTP
+
+`HttpRpcTransport` also subscribes to server streams: it posts the call to the
+RPC endpoint with `accept: text/event-stream`, and the server answers with
+server-sent events (`data:` per event, then `event: dart-orpc-complete` or
+`event: dart-orpc-error`). One transport then serves every unary and
+server-stream procedure, with the same headers and bearer token:
+
+```dart
+final http = HttpRpcTransport(
+  baseUrl: 'https://api.example.com',
+  bearerTokenProvider: () => session.accessToken,
+);
+final client = AppClient(transports: RpcClientTransports.duplex(http));
+await for (final todo in client.todo.watch()) {
+  print(todo);
+}
+```
+
+Use it in browsers, which can't send headers on a WebSocket upgrade, and
+behind proxies that block WebSockets. Cancelling the subscription aborts the
+request; the server notices on its next write, so keep
+`sseHeartbeatInterval` on. Client-stream and bidirectional procedures still
+need `WebSocketRpcTransport`, and HTTP interceptors see unary calls only.
+Any HTTP client can call a stream the same way:
+
+```bash
+curl -N -X POST http://127.0.0.1:3000/rpc/todo.watch \
+  -H 'accept: text/event-stream' -H 'content-type: application/json' -d '{}'
+``` A generated method throws `RpcClientConfigurationException` when its required capability was not configured. The full split-transport flow lives in `apps/client_app/bin/client.dart`.
 
 ### RPC HTTP interceptors
 

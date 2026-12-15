@@ -19,6 +19,10 @@ final class RpcProcedureRegistry {
   ProcedureMetadata? metadataOf(String method) =>
       _procedures[method]?.procedure.metadata;
 
+  /// The kind of the procedure registered as [method], if there is one.
+  RpcProcedureKind? kindOf(String method) =>
+      _procedures[method]?.procedure.kind;
+
   Future<Object?> dispatchUnary(RpcContext context, RpcRequest request) async {
     final compiled = _procedures[request.method];
     if (compiled == null) {
