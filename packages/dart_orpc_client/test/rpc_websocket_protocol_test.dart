@@ -25,6 +25,20 @@ void main() {
       ),
       const RpcWebSocketNextFrame(id: '3', data: {'seq': 42}, cursor: '42'),
       const RpcWebSocketCompleteFrame('1'),
+      const RpcWebSocketCallFrame(
+        id: '4',
+        kind: RpcWebSocketCallKind.clientStream,
+        method: 'math.sum',
+      ),
+      const RpcWebSocketCallFrame(
+        id: '5',
+        kind: RpcWebSocketCallKind.bidiStream,
+        method: 'chat.talk',
+      ),
+      const RpcWebSocketPullFrame(id: '4', count: 16),
+      const RpcWebSocketSendFrame(id: '4', data: {'n': 1}),
+      const RpcWebSocketSendFrame(id: '4'),
+      const RpcWebSocketEndFrame('4'),
       const RpcWebSocketErrorFrame(
         id: '1',
         error: RpcErrorBody(code: 'NOT_FOUND', message: 'missing'),
@@ -159,6 +173,10 @@ void main() {
         '{"type":"call","id":"1","kind":"duplex","method":"x"}',
       ),
       ('non-object error', '{"type":"error","id":"1","error":"bad"}'),
+      ('pull without count', '{"type":"pull","id":"1"}'),
+      ('pull with zero count', '{"type":"pull","id":"1","count":0}'),
+      ('pull with fractional count', '{"type":"pull","id":"1","count":1.5}'),
+      ('end without id', '{"type":"end"}'),
       (
         'invalid error code',
         '{"type":"error","id":"1","error":{"code":"","message":"bad"}}',

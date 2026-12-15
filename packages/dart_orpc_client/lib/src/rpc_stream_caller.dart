@@ -45,6 +45,73 @@ final class RpcStreamCaller {
   }
 }
 
+/// Calls client-stream and bidirectional procedures.
+final class RpcInputStreamCaller {
+  const RpcInputStreamCaller(this._transport);
+
+  final RpcInputStreamTransport _transport;
+
+  /// Streams [inputs] to the client-stream procedure [method] and decodes
+  /// its result with [decode].
+  ///
+  /// Only [RpcCallOptions.cancellation] applies: cancelling ends the call
+  /// with `CANCELLED` and stops reading [inputs].
+  Future<T> clientStream<T>({
+    required String method,
+    required Stream<Object?> inputs,
+    RpcCallOptions? options,
+    required RpcResultDecoder<T> decode,
+  }) {
+    return _open(
+      method,
+      options,
+      decode,
+      () => _transport.clientStream(method, inputs),
+    ).single;
+  }
+
+  /// Streams [inputs] to the bidirectional procedure [method] and decodes
+  /// each output with [decode].
+  ///
+  /// The stream ends after the first error. Cancelling the subscription, or
+  /// [RpcCallOptions.cancellation], cancels the call and stops reading
+  /// [inputs].
+  Stream<T> bidiStream<T>({
+    required String method,
+    required Stream<Object?> inputs,
+    RpcCallOptions? options,
+    required RpcResultDecoder<T> decode,
+  }) {
+    return _open(
+      method,
+      options,
+      decode,
+      () => _transport.bidiStream(method, inputs),
+    );
+  }
+
+  Stream<T> _open<T>(
+    String method,
+    RpcCallOptions? options,
+    RpcResultDecoder<T> decode,
+    Stream<Object?> Function() start,
+  ) {
+    final events = (options?.needsTransportSupport ?? false)
+        ? Stream<Object>.error(
+            RpcClientConfigurationException(
+              'Streamed-input calls do not support per-call headers or '
+              'bearer tokens; set them on the transport.',
+            ),
+          )
+        : start();
+    return _decoded(
+      _untilCancelled(events, options?.cancellation),
+      decode,
+      method: method,
+    );
+  }
+}
+
 /// [events] decoded with [decode], ending after the first error.
 ///
 /// This is a controller rather than an `async*` loop on purpose: cancelling

@@ -52,7 +52,8 @@ enum WebSocketConnectionState {
   closed,
 }
 
-final class WebSocketRpcTransport implements RpcDuplexTransport {
+final class WebSocketRpcTransport
+    implements RpcDuplexTransport, RpcInputStreamTransport {
   WebSocketRpcTransport._({
     required Uri uri,
     required Map<String, Object?> headers,
@@ -142,6 +143,125 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
     return controller.stream;
   }
 
+  @override
+  Stream<Object?> clientStream(String method, Stream<Object?> inputs) =>
+      _openInputStream(method, inputs, RpcWebSocketCallKind.clientStream);
+
+  @override
+  Stream<Object?> bidiStream(String method, Stream<Object?> inputs) =>
+      _openInputStream(method, inputs, RpcWebSocketCallKind.bidiStream);
+
+  /// Starts a call that streams [inputs]. They are read only once the server
+  /// grants them with `pull` frames, and never past the granted count.
+  Stream<Object?> _openInputStream(
+    String method,
+    Stream<Object?> inputs,
+    RpcWebSocketCallKind kind,
+  ) {
+    late StreamController<Object?> controller;
+    String? callId;
+    controller = StreamController<Object?>(
+      onListen: () {
+        if (_closed) {
+          controller.addError(_closedTransport);
+          unawaited(controller.close());
+          return;
+        }
+        final id = callId = _allocateId();
+        _start(
+          id,
+          _PendingInputStreamCall(
+            RpcRequest(method: method),
+            controller,
+            inputs: inputs,
+            kind: kind,
+          ),
+        );
+      },
+      onCancel: () {
+        final id = callId;
+        final call = id == null ? null : _pending.remove(id);
+        if (call is! _PendingInputStreamCall) return null;
+        if (call.sent && _socket != null) {
+          _trySend(RpcWebSocketCancelFrame(id!));
+        }
+        return call.stopInputs();
+      },
+    );
+    return controller.stream;
+  }
+
+  /// Adds [count] credits to call [id] and sends inputs while it has some.
+  void _grant(String id, int count) {
+    final call = _pending[id];
+    if (call == null) return;
+    if (call is! _PendingInputStreamCall) {
+      _protocolFailure('Unexpected pull frame for call "$id".');
+      return;
+    }
+    call.credits += count;
+    final subscription = call.inputSubscription;
+    if (subscription != null) {
+      if (subscription.isPaused) subscription.resume();
+      return;
+    }
+    if (call.inputsDone) return;
+    call.inputSubscription = call.inputs.listen(
+      (input) {
+        if (_pending[id] != call) return;
+        if (!_sendInput(id, call, RpcWebSocketSendFrame(id: id, data: input))) {
+          return;
+        }
+        if (--call.credits == 0) call.inputSubscription?.pause();
+      },
+      onError: (Object error, StackTrace stackTrace) =>
+          _abortInputStream(id, call, error),
+      onDone: () {
+        call
+          ..inputsDone = true
+          ..inputSubscription = null;
+        if (_pending[id] == call) {
+          _sendInput(id, call, RpcWebSocketEndFrame(id));
+        }
+      },
+      cancelOnError: true,
+    );
+  }
+
+  /// Sends one input-stream frame. When it cannot be encoded or sent, the
+  /// call fails and the server is told to cancel it.
+  bool _sendInput(
+    String id,
+    _PendingInputStreamCall call,
+    RpcWebSocketFrame frame,
+  ) {
+    final socket = _socket;
+    if (socket == null) return false;
+    try {
+      socket.sendText(_codec.encode(frame));
+      return true;
+    } on Object catch (error) {
+      _abortInputStream(
+        id,
+        call,
+        _encodingFailure(call.request.method, error),
+      );
+      return false;
+    }
+  }
+
+  /// Fails [call] with [error] on the client and cancels it on the server.
+  void _abortInputStream(
+    String id,
+    _PendingInputStreamCall call,
+    Object error,
+  ) {
+    if (_pending[id] != call) return;
+    _pending.remove(id);
+    _trySend(RpcWebSocketCancelFrame(id));
+    call.fail(error);
+  }
+
   /// Registers [call] and sends it now, or once the transport reconnects.
   void _start(String id, _PendingClientCall call) {
     _pending[id] = call;
@@ -158,12 +278,13 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
             kind: switch (call) {
               _PendingUnaryCall() => RpcWebSocketCallKind.unary,
               _PendingStreamCall() => RpcWebSocketCallKind.stream,
+              _PendingInputStreamCall(:final kind) => kind,
             },
             method: request.method,
             input: request.input,
             resumeAfter: switch (call) {
               _PendingStreamCall(:final lastCursor) => lastCursor,
-              _PendingUnaryCall() => null,
+              _PendingUnaryCall() || _PendingInputStreamCall() => null,
             },
           ),
         ),
@@ -171,19 +292,19 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
       call.sent = true;
     } on Object catch (error) {
       _pending.remove(id);
-      call.fail(
-        error is JsonUnsupportedObjectError &&
-                error.unsupportedObject is RpcFile
-            ? RpcClientException(
-                'RPC method "${request.method}" sends files, which need '
-                'HttpRpcTransport: WebSocket frames carry only JSON.',
-                kind: RpcClientErrorKind.encoding,
-                cause: error,
-              )
-            : _asClientException(error, RpcClientErrorKind.encoding),
-      );
+      call.fail(_encodingFailure(request.method, error));
     }
   }
+
+  static RpcClientException _encodingFailure(String method, Object error) =>
+      error is JsonUnsupportedObjectError && error.unsupportedObject is RpcFile
+      ? RpcClientException(
+          'RPC method "$method" sends files, which need '
+          'HttpRpcTransport: WebSocket frames carry only JSON.',
+          kind: RpcClientErrorKind.encoding,
+          cause: error,
+        )
+      : _asClientException(error, RpcClientErrorKind.encoding);
 
   void _attach(RpcWebSocketChannel socket) {
     _socket = socket;
@@ -221,6 +342,9 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
         _PendingUnaryCall(:final sent) => !sent,
         _PendingStreamCall(:final lastCursor, :final delivered) =>
           lastCursor != null || !delivered,
+        // The server's half of a streamed-input call dies with the
+        // connection, and the inputs already sent cannot be replayed.
+        _PendingInputStreamCall(:final sent) => !sent,
       };
       if (!survives) {
         _pending.remove(id);
@@ -294,6 +418,10 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
         if (call is _PendingUnaryCall && !call.completer.isCompleted) {
           _pending.remove(id);
           call.completer.complete(data);
+        } else if (call is _PendingInputStreamCall &&
+            call.kind == RpcWebSocketCallKind.clientStream) {
+          _pending.remove(id);
+          call.finish(data);
         } else {
           _protocolFailure('Unexpected result frame for call "$id".');
         }
@@ -304,6 +432,9 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
             ..delivered = true
             ..lastCursor = cursor;
           call.controller.add(data);
+        } else if (call is _PendingInputStreamCall &&
+            call.kind == RpcWebSocketCallKind.bidiStream) {
+          call.controller.add(data);
         } else {
           _protocolFailure('Unexpected next frame for call "$id".');
         }
@@ -312,6 +443,10 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
         if (call is _PendingStreamCall) {
           _pending.remove(id);
           unawaited(call.controller.close());
+        } else if (call is _PendingInputStreamCall &&
+            call.kind == RpcWebSocketCallKind.bidiStream) {
+          _pending.remove(id);
+          call.finish();
         } else {
           _protocolFailure('Unexpected complete frame for call "$id".');
         }
@@ -334,6 +469,8 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
                   details: error.details,
                 ),
         );
+      case RpcWebSocketPullFrame(:final id, :final count):
+        _grant(id, count);
       default:
         _protocolFailure('Server sent a client-only frame.');
     }
@@ -479,6 +616,54 @@ final class _PendingStreamCall extends _PendingClientCall {
 
   @override
   void fail(Object error) {
+    if (!controller.isClosed) {
+      controller.addError(error);
+      unawaited(controller.close());
+    }
+  }
+}
+
+/// A client-stream or bidirectional call: its outputs, and the inputs it
+/// sends as the server grants credits.
+final class _PendingInputStreamCall extends _PendingClientCall {
+  _PendingInputStreamCall(
+    super.request,
+    this.controller, {
+    required this.inputs,
+    required this.kind,
+  });
+
+  final StreamController<Object?> controller;
+  final Stream<Object?> inputs;
+  final RpcWebSocketCallKind kind;
+
+  /// Inputs the server still accepts before its next `pull`.
+  var credits = 0;
+  StreamSubscription<Object?>? inputSubscription;
+
+  /// Whether [inputs] ended and the `end` frame went out.
+  var inputsDone = false;
+
+  /// Stops reading [inputs]. The server has what it needs, or the call is
+  /// over.
+  Future<void> stopInputs() async {
+    final subscription = inputSubscription;
+    inputSubscription = null;
+    inputsDone = true;
+    await subscription?.cancel();
+  }
+
+  /// Ends the call, after emitting [result] for a client stream.
+  void finish([Object? result]) {
+    unawaited(stopInputs());
+    if (controller.isClosed) return;
+    if (kind == RpcWebSocketCallKind.clientStream) controller.add(result);
+    unawaited(controller.close());
+  }
+
+  @override
+  void fail(Object error) {
+    unawaited(stopInputs());
     if (!controller.isClosed) {
       controller.addError(error);
       unawaited(controller.close());

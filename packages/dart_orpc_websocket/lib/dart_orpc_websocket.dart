@@ -9,12 +9,15 @@ export 'package:dart_orpc_client/dart_orpc_client.dart'
         RpcWebSocketCallKind,
         RpcWebSocketCancelFrame,
         RpcWebSocketCompleteFrame,
+        RpcWebSocketEndFrame,
         RpcWebSocketErrorFrame,
         RpcWebSocketFrame,
         RpcWebSocketFrameCodec,
         RpcWebSocketNextFrame,
         RpcWebSocketProtocolException,
+        RpcWebSocketPullFrame,
         RpcWebSocketResultFrame,
+        RpcWebSocketSendFrame,
         WebSocketRpcTransport,
         rpcWebSocketSubprotocol;
 

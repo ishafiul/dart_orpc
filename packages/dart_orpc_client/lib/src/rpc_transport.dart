@@ -30,6 +30,22 @@ abstract interface class RpcStreamTransportWithOptions
 abstract interface class RpcDuplexTransport
     implements RpcUnaryTransport, RpcStreamTransport {}
 
+/// A transport that streams inputs to the server, for client-stream and
+/// bidirectional procedures.
+///
+/// Both methods start the call when the returned stream is listened to and
+/// read [inputs] only as fast as the server asks for them. Cancelling the
+/// subscription cancels the call and the subscription to [inputs].
+abstract interface class RpcInputStreamTransport {
+  /// Streams [inputs] to the client-stream procedure [method]. The returned
+  /// stream emits the procedure's one result, then ends.
+  Stream<Object?> clientStream(String method, Stream<Object?> inputs);
+
+  /// Streams [inputs] to the bidirectional procedure [method] while the
+  /// returned stream emits its outputs.
+  Stream<Object?> bidiStream(String method, Stream<Object?> inputs);
+}
+
 final class RpcClientTransports {
   const RpcClientTransports.unary(RpcUnaryTransport transport)
     : unary = transport,
@@ -59,6 +75,14 @@ final class RpcClientTransports {
   RpcStreamTransport requireStreaming(String method) {
     return streaming ??
         (throw RpcClientConfigurationException.missingStreaming(method));
+  }
+
+  /// The [streaming] transport, when it can also stream inputs.
+  RpcInputStreamTransport requireInputStreaming(String method) {
+    return switch (streaming) {
+      final RpcInputStreamTransport transport => transport,
+      _ => throw RpcClientConfigurationException.missingInputStreaming(method),
+    };
   }
 }
 

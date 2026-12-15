@@ -22,8 +22,10 @@ final class RpcWebSocketServerOptions {
     this.maxBufferedBytesPerConnection = 8 * 1024 * 1024,
     this.maxConnections = 10000,
     this.pingInterval = const Duration(seconds: 30),
+    this.inputWindow = 16,
     this.authorize,
   }) : assert(maxFrameBytes > 0),
+       assert(inputWindow > 0),
        assert(maxActiveCallsPerConnection > 0),
        assert(maxBufferedFramesPerCall > 0),
        assert(maxBufferedBytesPerCall > 0),
@@ -40,6 +42,13 @@ final class RpcWebSocketServerOptions {
   final int maxBufferedBytesPerConnection;
   final int maxConnections;
   final Duration pingInterval;
+
+  /// How many inputs a client may send ahead of the handler on a
+  /// client-stream or bidirectional call. The server grants this many with a
+  /// `pull` frame, and grants more as the handler reads them, so a slow
+  /// handler slows the client instead of filling server memory.
+  final int inputWindow;
+
   final RpcWebSocketConnectionAuthorizer? authorize;
 }
 
@@ -267,6 +276,10 @@ final class _RpcWebSocketConnection {
         _start(frame);
       case RpcWebSocketCancelFrame(:final id):
         unawaited(_cancel(id));
+      case RpcWebSocketSendFrame(:final id, :final data):
+        _receiveInput(id, data);
+      case RpcWebSocketEndFrame(:final id):
+        _endInputs(id);
       default:
         unawaited(
           close(
@@ -317,9 +330,26 @@ final class _RpcWebSocketConnection {
       return;
     }
 
+    if (frame.kind.hasInputStream && metadata != null) {
+      final expected = frame.kind == RpcWebSocketCallKind.clientStream
+          ? RpcProcedureKind.clientStream
+          : RpcProcedureKind.bidiStream;
+      if (metadata.kind != expected) {
+        _sendError(
+          frame.id,
+          RpcException.badRequest(
+            'RPC method "${frame.method}" is a ${metadata.kind.name} '
+            'procedure, not a ${expected.name} one.',
+          ),
+          rpcMethod: frame.method,
+        );
+        return;
+      }
+    }
+
     final call = _ActiveServerCall(
       observation: _observe(frame),
-      streaming: frame.kind == RpcWebSocketCallKind.stream,
+      streaming: frame.kind != RpcWebSocketCallKind.unary,
     );
     _calls[frame.id] = call;
     final context = baseContext.copyWith(
@@ -342,6 +372,9 @@ final class _RpcWebSocketConnection {
             request,
             cursorKey: metadata?.resumeCursorKey,
           );
+        case RpcWebSocketCallKind.clientStream:
+        case RpcWebSocketCallKind.bidiStream:
+          _runInputStream(frame, call, context);
       }
     }
 
@@ -377,7 +410,117 @@ final class _RpcWebSocketConnection {
   _ActiveServerCall? _removeCall(String id, {bool disconnected = false}) {
     final call = _calls.remove(id);
     call?.end(disconnected: disconnected);
+    unawaited(call?.inputs?.controller.close());
     return call;
+  }
+
+  /// Starts a client-stream or bidirectional call: grants inputs as the
+  /// handler reads them and sends outputs as `result` (client stream) or `next` frames.
+  void _runInputStream(
+    RpcWebSocketCallFrame frame,
+    _ActiveServerCall call,
+    RpcContext context,
+  ) {
+    final id = frame.id;
+    final window = options.inputWindow;
+    // The first window goes out when the handler starts reading, which is
+    // after the guards pass, so a rejected call never asks for inputs.
+    final inputs = call.inputs = _CallInputs(
+      window,
+      onListen: () {
+        if (_calls.containsKey(id)) {
+          _send(id, RpcWebSocketPullFrame(id: id, count: window));
+        }
+      },
+    );
+    final consumed = inputs.controller.stream.map((input) {
+      // Grant in batches of half a window, so pull frames stay rare.
+      if (++inputs.consumedSinceGrant >= (window / 2).ceil() &&
+          _calls.containsKey(id)) {
+        inputs.granted += inputs.consumedSinceGrant;
+        _send(id, RpcWebSocketPullFrame(id: id, count: inputs.consumedSinceGrant));
+        inputs.consumedSinceGrant = 0;
+      }
+      return input;
+    });
+    final outputs = procedures.dispatchInputStream(
+      context,
+      frame.method,
+      consumed,
+    );
+    // A client stream emits its single result just before it ends.
+    if (frame.kind == RpcWebSocketCallKind.clientStream) {
+      _pump(
+        id,
+        call,
+        frame.method,
+        outputs.map((output) => RpcWebSocketResultFrame(id: id, data: output)),
+      );
+    } else {
+      _pump(
+        id,
+        call,
+        frame.method,
+        outputs.map((output) => RpcWebSocketNextFrame(id: id, data: output)),
+        completion: RpcWebSocketCompleteFrame(id),
+      );
+    }
+  }
+
+  /// Delivers the client's next input on call [id].
+  ///
+  /// A frame for a call that already ended is a normal race and is dropped.
+  /// Sending to a call without an input stream, after `end`, or beyond the
+  /// granted inputs fails the call.
+  void _receiveInput(String id, Object? data) {
+    final call = _calls[id];
+    if (call == null) return;
+    final inputs = call.inputs;
+    if (inputs == null || inputs.ended) {
+      _failInputs(
+        id,
+        RpcException.badRequest(
+          inputs == null
+              ? 'RPC call "$id" does not take streamed inputs.'
+              : 'RPC call "$id" got an input after its end.',
+        ),
+      );
+      return;
+    }
+    if (inputs.received >= inputs.granted) {
+      _failInputs(
+        id,
+        RpcException.resourceExhausted(
+          'RPC call "$id" sent more inputs than the server granted.',
+        ),
+      );
+      return;
+    }
+    inputs.received++;
+    inputs.controller.add(data);
+  }
+
+  void _endInputs(String id) {
+    final call = _calls[id];
+    if (call == null) return;
+    final inputs = call.inputs;
+    if (inputs == null || inputs.ended) {
+      _failInputs(
+        id,
+        RpcException.badRequest('RPC call "$id" cannot end its inputs here.'),
+      );
+      return;
+    }
+    inputs.ended = true;
+    unawaited(inputs.controller.close());
+  }
+
+  void _failInputs(String id, RpcException error) {
+    final call = _calls[id];
+    if (call == null) return;
+    call.cancellation.cancel();
+    _sendError(id, error);
+    unawaited(_finish(id));
   }
 
   void _rejectDuplicate(String id) {
@@ -431,59 +574,72 @@ final class _RpcWebSocketConnection {
   }) {
     // A cursor failure is the procedure's bug; mapping it here routes the
     // StateError through onError like any other stream failure.
-    call.subscription = procedures
-        .dispatchStream(context, request)
-        .map(
-          (event) => RpcWebSocketNextFrame(
-            id: id,
-            data: event,
-            cursor: cursorKey == null
-                ? null
-                : rpcStreamCursorOf(event, cursorKey),
+    _pump(
+      id,
+      call,
+      request.method,
+      procedures
+          .dispatchStream(context, request)
+          .map(
+            (event) => RpcWebSocketNextFrame(
+              id: id,
+              data: event,
+              cursor: cursorKey == null
+                  ? null
+                  : rpcStreamCursorOf(event, cursorKey),
+            ),
           ),
-        )
-        .listen(
-          (frame) {
-            if (!_send(id, frame)) {
-              unawaited(_overflow(id));
-              return;
-            }
-            if (_writer.isConnectionAtCapacity) {
-              final drained = _writer.whenConnectionDrained;
-              for (final activeCall in _calls.values) {
-                activeCall.subscription?.pause(drained);
-              }
-            } else if (_writer.isCallAtCapacity(id)) {
-              call.subscription?.pause(_writer.whenCallDrained(id));
-            }
-          },
-          onError: (Object error, StackTrace stackTrace) {
-            if (_calls.containsKey(id)) {
-              _reportCallFailure(error, stackTrace, id, request.method);
-              _sendError(
-                id,
-                _asRpcException(error, stackTrace),
-                rpcMethod: request.method,
-              );
-              unawaited(_finish(id));
-            }
-          },
-          onDone: () {
-            if (_calls.containsKey(id)) {
-              if (!_send(id, RpcWebSocketCompleteFrame(id))) {
-                _sendError(
-                  id,
-                  RpcException.resourceExhausted(
-                    'RPC completion exceeded the configured WebSocket buffer limit.',
-                  ),
-                  rpcMethod: request.method,
-                );
-              }
-              unawaited(_finish(id));
-            }
-          },
-          cancelOnError: false,
-        );
+      completion: RpcWebSocketCompleteFrame(id),
+    );
+  }
+
+  /// Sends [frames] for call [id], pausing them while the writer is at
+  /// capacity, then sends [completion] if given and finishes the call.
+  void _pump(
+    String id,
+    _ActiveServerCall call,
+    String method,
+    Stream<RpcWebSocketFrame> frames, {
+    RpcWebSocketFrame? completion,
+  }) {
+    call.subscription = frames.listen(
+      (frame) {
+        if (!_send(id, frame)) {
+          unawaited(_overflow(id));
+          return;
+        }
+        if (_writer.isConnectionAtCapacity) {
+          final drained = _writer.whenConnectionDrained;
+          for (final activeCall in _calls.values) {
+            activeCall.subscription?.pause(drained);
+          }
+        } else if (_writer.isCallAtCapacity(id)) {
+          call.subscription?.pause(_writer.whenCallDrained(id));
+        }
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        if (_calls.containsKey(id)) {
+          _reportCallFailure(error, stackTrace, id, method);
+          _sendError(id, _asRpcException(error, stackTrace), rpcMethod: method);
+          unawaited(_finish(id));
+        }
+      },
+      onDone: () {
+        if (_calls.containsKey(id)) {
+          if (completion != null && !_send(id, completion)) {
+            _sendError(
+              id,
+              RpcException.resourceExhausted(
+                'RPC completion exceeded the configured WebSocket buffer limit.',
+              ),
+              rpcMethod: method,
+            );
+          }
+          unawaited(_finish(id));
+        }
+      },
+      cancelOnError: false,
+    );
   }
 
   bool _send(String id, RpcWebSocketFrame frame) {
@@ -712,6 +868,9 @@ final class _ActiveServerCall {
   final bool streaming;
   final Stopwatch? _watch;
   StreamSubscription<Object?>? subscription;
+
+  /// The client's inputs, on a client-stream or bidirectional call.
+  _CallInputs? inputs;
   bool failed = false;
   bool _ended = false;
 
@@ -900,4 +1059,18 @@ String _normalizePath(String path) {
     return normalized.substring(0, normalized.length - 1);
   }
   return normalized;
+}
+
+/// The streamed inputs of one call and the credit the client holds.
+final class _CallInputs {
+  _CallInputs(this.granted, {required void Function() onListen})
+    : controller = StreamController<Object?>(onListen: onListen);
+
+  final StreamController<Object?> controller;
+
+  /// Inputs granted so far, including the first window.
+  int granted;
+  int received = 0;
+  int consumedSinceGrant = 0;
+  bool ended = false;
 }
