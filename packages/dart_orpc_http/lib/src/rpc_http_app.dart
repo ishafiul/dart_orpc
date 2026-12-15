@@ -266,6 +266,11 @@ final class RpcHttpApp {
 
   /// [bindings] plus [invoker] and [appMetadata]: what every call's context
   /// starts from.
+  ///
+  /// Transports that build contexts outside this app, such as an in-memory
+  /// test transport, start from these so handlers see the same values as
+  /// over HTTP or WebSocket.
+  RpcContextBindings get callBindings => _callBindings;
   late final RpcContextBindings _callBindings;
   late final RpcHttpDispatch _dispatch;
   late final RpcHttpRateLimiter? _rateLimiter;

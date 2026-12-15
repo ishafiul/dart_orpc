@@ -68,7 +68,8 @@ No blocked items.
   LLM chose, but offering the tools needed their metadata and JSON schemas,
   which only the root module's generated functions had, so a feature module
   (ShopChat's chat module, an MCP endpoint) couldn't reach them without
-  importing the app it is mounted in.
+  importing the app it is mounted in. `InMemoryRpcTransport` streams start
+  from the app's `callBindings`, so they see it too.
 
 - [x] **GEN-005 · P1 · Bug:** A guard that a global module provides and
   exports can be used with `@UseGuards` in other modules. Generation used to
