@@ -119,9 +119,8 @@ List<_ResolvedOpenApiSchemaComponent> _collectOpenApiSchemaComponents(
       for (final parameter in procedure.restInvocationParameters) {
         addMetadataDto(parameter.metadataDto);
       }
-      if (procedure.path == null) {
-        continue;
-      }
+      // Every procedure's DTOs are described, REST or not: the registry is
+      // what tool hosts (LLM tools, MCP) build input schemas from.
       if (procedure.outputUsesLuthor) {
         if (procedure.outputTypeElement != null) {
           collectRecursive(
@@ -135,6 +134,9 @@ List<_ResolvedOpenApiSchemaComponent> _collectOpenApiSchemaComponents(
             (procedure.inputTypeElement as InterfaceElement).thisType,
           );
         }
+      }
+      if (procedure.path == null) {
+        continue;
       }
       for (final parameter in procedure.restInvocationParameters) {
         if (parameter.source == _InvocationParameterSourceKind.body &&

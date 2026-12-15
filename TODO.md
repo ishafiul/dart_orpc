@@ -12,6 +12,10 @@ on dart_orpc. Ordered by dependency: each item builds on the ones above it.
 
 ## Backlog
 
+- [ ] **OAPI-006 · P2 · DX:** `JsonSchemaGenerator` turns a type code it
+  doesn't know (a DTO missing from the registry) into `{"type": "object"}`
+  without a word. That hid GEN-008. Fail, or at least offer a strict mode,
+  for DTO-like type codes that aren't in the registry.
 - [ ] **GEN-007 · P2 · DX:** Generated `.orpc.dart` libraries import a
   provider type from the library that declares it, even when that is under
   another package's `lib/src/` (ShopChat's `LlmClient` comes in as
@@ -65,6 +69,13 @@ No items in progress.
 No blocked items.
 
 ## Done
+
+- [x] **GEN-008 · P1 · Bug:** The DTO schema registry (and so
+  `context.appMetadata.dtoSchemas`) now holds the `@luthor` input and output
+  DTOs of every procedure, not only REST-mapped ones. For an RPC-only
+  procedure `JsonSchemaGenerator.procedureInput` used to return a bare
+  `{"type": "object"}`, so ShopChat's LLM agents got tools without
+  parameters and called `cart_add` with no `productId`.
 
 - [x] **GEN-006 · P1 · Bug:** A module's generated root client no longer
   takes the name of a type the module works with. `LlmModule` providing
