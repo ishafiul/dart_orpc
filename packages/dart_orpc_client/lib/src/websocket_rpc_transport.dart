@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:dart_orpc_core/dart_orpc_core.dart';
 
@@ -7,108 +8,112 @@ import 'rpc_transport.dart';
 import 'rpc_websocket_protocol.dart';
 import 'websocket/rpc_websocket_channel.dart';
 
+/// How a [WebSocketRpcTransport] reconnects after it loses its connection.
+///
+/// Before reconnect attempt `n` the transport waits `retry.backoff(n)`, and
+/// it gives up after `retry.maxAttempts` failed attempts. While it
+/// reconnects, new calls wait for the new connection. On loss:
+///
+/// * Unary calls already sent fail with a connection error, since the server
+///   may have run them; replaying them is the caller's decision.
+/// * A stream whose events carry cursors (`@ResumableStream`) resumes after
+///   the last event it delivered. A stream that has delivered nothing yet
+///   subscribes again. Any other stream fails with a connection error,
+///   because resubscribing would deliver its events twice.
+final class WebSocketReconnectPolicy {
+  const WebSocketReconnectPolicy({
+    this.retry = const RetryPolicy(
+      maxAttempts: 8,
+      initialDelay: Duration(milliseconds: 250),
+      maxDelay: Duration(seconds: 30),
+    ),
+    this.delay = const SystemDelay(),
+    this.random,
+  });
+
+  final RetryPolicy retry;
+
+  /// Waits out each backoff; tests pass a `RecordingDelay`.
+  final Delay delay;
+
+  /// The jitter source; `null` uses a shared [Random].
+  final Random? random;
+}
+
+/// The connection state of a [WebSocketRpcTransport].
+enum WebSocketConnectionState {
+  connected,
+
+  /// The connection was lost and the transport is opening a new one.
+  reconnecting,
+
+  /// The transport was closed, or gave up reconnecting.
+  closed,
+}
+
 final class WebSocketRpcTransport implements RpcDuplexTransport {
   WebSocketRpcTransport._({
+    required Uri uri,
+    required Map<String, Object?> headers,
     required RpcWebSocketChannel socket,
     required RpcWebSocketFrameCodec codec,
-  }) : _socket = socket,
-       _codec = codec {
-    _incoming = _socket.messages.listen(
-      _onMessage,
-      onError: (Object error, StackTrace stackTrace) {
-        _closed = true;
-        _failAll(
-          RpcClientException(
-            'WebSocket connection failed: $error',
-            kind: RpcClientErrorKind.connection,
-            cause: error,
-          ),
-        );
-      },
-      onDone: () {
-        _closed = true;
-        _failAll(
-          const RpcClientException(
-            'WebSocket connection closed.',
-            kind: RpcClientErrorKind.connection,
-          ),
-        );
-      },
-      cancelOnError: true,
-    );
+    required WebSocketReconnectPolicy? reconnect,
+  }) : _uri = uri,
+       _headers = headers,
+       _codec = codec,
+       _reconnect = reconnect {
+    _attach(socket);
   }
 
+  /// Connects to [uri]. With a [reconnect] policy the transport survives
+  /// connection loss as [WebSocketReconnectPolicy] describes; without one,
+  /// a lost connection fails every call and closes the transport.
   static Future<WebSocketRpcTransport> connect(
     Uri uri, {
     int maxFrameBytes = 1024 * 1024,
     Map<String, Object?> headers = const {},
+    WebSocketReconnectPolicy? reconnect,
   }) async {
-    final RpcWebSocketChannel socket;
-    try {
-      socket = await connectRpcWebSocketChannel(
-        uri,
-        protocols: const [rpcWebSocketSubprotocol],
-        headers: headers,
-      );
-    } on ArgumentError {
-      rethrow;
-    } on Object catch (error) {
-      throw RpcClientException(
-        'Failed to connect WebSocket RPC transport to $uri: $error',
-        kind: RpcClientErrorKind.connection,
-        cause: error,
-      );
-    }
-    if (socket.protocol != rpcWebSocketSubprotocol) {
-      await socket.close(
-        rpcWebSocketProtocolError,
-        'Unsupported WebSocket subprotocol.',
-      );
-      throw RpcClientException(
-        'WebSocket server did not negotiate $rpcWebSocketSubprotocol.',
-        kind: RpcClientErrorKind.invalidResponse,
-      );
-    }
+    final socket = await _open(uri, headers);
     return WebSocketRpcTransport._(
+      uri: uri,
+      headers: headers,
       socket: socket,
       codec: RpcWebSocketFrameCodec(maxFrameBytes: maxFrameBytes),
+      reconnect: reconnect,
     );
   }
 
-  final RpcWebSocketChannel _socket;
+  final Uri _uri;
+  final Map<String, Object?> _headers;
   final RpcWebSocketFrameCodec _codec;
+  final WebSocketReconnectPolicy? _reconnect;
   final Map<String, _PendingClientCall> _pending = {};
-  late final StreamSubscription<Object?> _incoming;
+  final _states = StreamController<WebSocketConnectionState>.broadcast();
+  final _closeSource = RpcCancellationSource();
+  RpcWebSocketChannel? _socket;
+  StreamSubscription<Object?>? _incoming;
+  var _state = WebSocketConnectionState.connected;
   var _nextId = 0;
-  var _closed = false;
   Future<void>? _closing;
 
   int get pendingCalls => _pending.length;
+
+  WebSocketConnectionState get state => _state;
+
+  /// Every change of [state], as it happens.
+  Stream<WebSocketConnectionState> get stateChanges => _states.stream;
+
+  bool get _closed => _state == WebSocketConnectionState.closed;
 
   @override
   Future<Object?> send(RpcRequest request) {
     if (_closed) {
       return Future<Object?>.error(_closedTransport);
     }
-    final id = _allocateId();
-    final completer = Completer<Object?>();
-    _pending[id] = _PendingUnaryCall(completer);
-    try {
-      _sendFrame(
-        RpcWebSocketCallFrame(
-          id: id,
-          kind: RpcWebSocketCallKind.unary,
-          method: request.method,
-          input: request.input,
-        ),
-      );
-    } on Object catch (error) {
-      _pending.remove(id);
-      completer.completeError(
-        _asClientException(error, RpcClientErrorKind.encoding),
-      );
-    }
-    return completer.future;
+    final call = _PendingUnaryCall(request);
+    _start(_allocateId(), call);
+    return call.completer.future;
   }
 
   @override
@@ -122,34 +127,142 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
           unawaited(controller.close());
           return;
         }
-        final id = _allocateId();
-        callId = id;
-        _pending[id] = _PendingStreamCall(controller);
-        try {
-          _sendFrame(
-            RpcWebSocketCallFrame(
-              id: id,
-              kind: RpcWebSocketCallKind.stream,
-              method: request.method,
-              input: request.input,
-            ),
-          );
-        } on Object catch (error) {
-          _pending.remove(id);
-          controller.addError(
-            _asClientException(error, RpcClientErrorKind.encoding),
-          );
-          unawaited(controller.close());
-        }
+        final id = callId = _allocateId();
+        _start(id, _PendingStreamCall(request, controller));
       },
       onCancel: () {
         final id = callId;
-        if (id != null && _pending.remove(id) != null && !_closed) {
-          _sendFrame(RpcWebSocketCancelFrame(id));
+        final call = id == null ? null : _pending.remove(id);
+        if (call != null && call.sent && _socket != null) {
+          _trySend(RpcWebSocketCancelFrame(id!));
         }
       },
     );
     return controller.stream;
+  }
+
+  /// Registers [call] and sends it now, or once the transport reconnects.
+  void _start(String id, _PendingClientCall call) {
+    _pending[id] = call;
+    if (_socket != null) _sendCall(id, call);
+  }
+
+  void _sendCall(String id, _PendingClientCall call) {
+    final request = call.request;
+    try {
+      _socket!.sendText(
+        _codec.encode(
+          RpcWebSocketCallFrame(
+            id: id,
+            kind: switch (call) {
+              _PendingUnaryCall() => RpcWebSocketCallKind.unary,
+              _PendingStreamCall() => RpcWebSocketCallKind.stream,
+            },
+            method: request.method,
+            input: request.input,
+            resumeAfter: switch (call) {
+              _PendingStreamCall(:final lastCursor) => lastCursor,
+              _PendingUnaryCall() => null,
+            },
+          ),
+        ),
+      );
+      call.sent = true;
+    } on Object catch (error) {
+      _pending.remove(id);
+      call.fail(_asClientException(error, RpcClientErrorKind.encoding));
+    }
+  }
+
+  void _attach(RpcWebSocketChannel socket) {
+    _socket = socket;
+    _incoming = socket.messages.listen(
+      _onMessage,
+      onError: (Object error, StackTrace stackTrace) => _onConnectionLost(
+        RpcClientException(
+          'WebSocket connection failed: $error',
+          kind: RpcClientErrorKind.connection,
+          cause: error,
+        ),
+      ),
+      onDone: () => _onConnectionLost(
+        const RpcClientException(
+          'WebSocket connection closed.',
+          kind: RpcClientErrorKind.connection,
+        ),
+      ),
+      cancelOnError: true,
+    );
+  }
+
+  void _onConnectionLost(RpcClientException error) {
+    if (_closed || _socket == null) return;
+    _socket = null;
+    _incoming = null;
+    if (_reconnect == null) {
+      _setState(WebSocketConnectionState.closed);
+      _failAll(error);
+      return;
+    }
+
+    for (final MapEntry(key: id, value: call) in _pending.entries.toList()) {
+      final survives = switch (call) {
+        _PendingUnaryCall(:final sent) => !sent,
+        _PendingStreamCall(:final lastCursor, :final delivered) =>
+          lastCursor != null || !delivered,
+      };
+      if (!survives) {
+        _pending.remove(id);
+        call.fail(error);
+      }
+      call.sent = false;
+    }
+    _setState(WebSocketConnectionState.reconnecting);
+    unawaited(_reconnectLoop(_reconnect, error));
+  }
+
+  Future<void> _reconnectLoop(
+    WebSocketReconnectPolicy policy,
+    RpcClientException lost,
+  ) async {
+    Object failure = lost;
+    final cancellation = _closeSource.signal;
+    for (var attempt = 1; attempt <= policy.retry.maxAttempts; attempt++) {
+      try {
+        await policy.delay.wait(
+          policy.retry.backoff(attempt, random: policy.random),
+          cancellation: cancellation,
+        );
+        final socket = await _open(_uri, _headers);
+        if (_closed) {
+          await socket.close(rpcWebSocketNormalClosure, 'Client closed.');
+          return;
+        }
+        _attach(socket);
+        _setState(WebSocketConnectionState.connected);
+        for (final MapEntry(key: id, value: call)
+            in _pending.entries.toList()) {
+          if (_socket != socket) return;
+          _sendCall(id, call);
+        }
+        return;
+      } on Object catch (error) {
+        if (_closed) return;
+        failure = error;
+        final retryable =
+            error is RpcClientException &&
+            error.kind == RpcClientErrorKind.connection;
+        if (!retryable) break;
+      }
+    }
+    _setState(WebSocketConnectionState.closed);
+    _failAll(
+      RpcClientException(
+        'WebSocket RPC transport could not reconnect to $_uri: $failure',
+        kind: RpcClientErrorKind.connection,
+        cause: failure,
+      ),
+    );
   }
 
   void _onMessage(Object? message) {
@@ -173,9 +286,12 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
         } else {
           _protocolFailure('Unexpected result frame for call "$id".');
         }
-      case RpcWebSocketNextFrame(:final id, :final data):
+      case RpcWebSocketNextFrame(:final id, :final data, :final cursor):
         final call = _pending[id];
         if (call is _PendingStreamCall && !call.controller.isClosed) {
+          call
+            ..delivered = true
+            ..lastCursor = cursor;
           call.controller.add(data);
         } else {
           _protocolFailure('Unexpected next frame for call "$id".');
@@ -195,25 +311,18 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
           return;
         }
         final rpcCode = RpcErrorCode.tryFromWire(error.code);
-        final failure = rpcCode == null
-            ? RpcClientException(
-                'WebSocket RPC returned malformed error code "${error.code}".',
-                kind: RpcClientErrorKind.invalidResponse,
-              )
-            : RpcException(
-                code: rpcCode,
-                message: error.message,
-                details: error.details,
-              );
-        switch (call) {
-          case _PendingUnaryCall(:final completer):
-            if (!completer.isCompleted) {
-              completer.completeError(failure);
-            }
-          case _PendingStreamCall(:final controller):
-            controller.addError(failure);
-            unawaited(controller.close());
-        }
+        call.fail(
+          rpcCode == null
+              ? RpcClientException(
+                  'WebSocket RPC returned malformed error code "${error.code}".',
+                  kind: RpcClientErrorKind.invalidResponse,
+                )
+              : RpcException(
+                  code: rpcCode,
+                  message: error.message,
+                  details: error.details,
+                ),
+        );
       default:
         _protocolFailure('Server sent a client-only frame.');
     }
@@ -230,11 +339,13 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
     );
   }
 
-  void _sendFrame(RpcWebSocketFrame frame) {
-    if (_closed) {
-      throw _closedTransport;
+  /// Sends a frame that may be lost without harm, such as a cancel.
+  void _trySend(RpcWebSocketFrame frame) {
+    try {
+      _socket?.sendText(_codec.encode(frame));
+    } on Object {
+      // The connection is going away; the server drops the call with it.
     }
-    _socket.sendText(_codec.encode(frame));
   }
 
   String _allocateId() {
@@ -250,31 +361,63 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
   }
 
   Future<void> _close(int code, String reason) async {
-    if (_closed) {
-      return;
-    }
-    _closed = true;
+    final socket = _socket;
+    final incoming = _incoming;
+    _socket = null;
+    _incoming = null;
+    _setState(WebSocketConnectionState.closed);
+    _closeSource.cancel();
     _failAll(_closedTransport);
-    await _incoming.cancel();
-    await _socket.close(code, reason);
+    await incoming?.cancel();
+    await socket?.close(code, reason);
+  }
+
+  void _setState(WebSocketConnectionState state) {
+    if (_state == state) return;
+    _state = state;
+    _states.add(state);
+    if (state == WebSocketConnectionState.closed) unawaited(_states.close());
   }
 
   void _failAll(Object error) {
     final calls = _pending.values.toList(growable: false);
     _pending.clear();
     for (final call in calls) {
-      switch (call) {
-        case _PendingUnaryCall(:final completer):
-          if (!completer.isCompleted) {
-            completer.completeError(error);
-          }
-        case _PendingStreamCall(:final controller):
-          if (!controller.isClosed) {
-            controller.addError(error);
-            unawaited(controller.close());
-          }
-      }
+      call.fail(error);
     }
+  }
+
+  static Future<RpcWebSocketChannel> _open(
+    Uri uri,
+    Map<String, Object?> headers,
+  ) async {
+    final RpcWebSocketChannel socket;
+    try {
+      socket = await connectRpcWebSocketChannel(
+        uri,
+        protocols: const [rpcWebSocketSubprotocol],
+        headers: headers,
+      );
+    } on ArgumentError {
+      rethrow;
+    } on Object catch (error) {
+      throw RpcClientException(
+        'Failed to connect WebSocket RPC transport to $uri: $error',
+        kind: RpcClientErrorKind.connection,
+        cause: error,
+      );
+    }
+    if (socket.protocol != rpcWebSocketSubprotocol) {
+      await socket.close(
+        rpcWebSocketProtocolError,
+        'Unsupported WebSocket subprotocol.',
+      );
+      throw const RpcClientException(
+        'WebSocket server did not negotiate $rpcWebSocketSubprotocol.',
+        kind: RpcClientErrorKind.invalidResponse,
+      );
+    }
+    return socket;
   }
 
   static RpcClientException _asClientException(
@@ -291,17 +434,43 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
 }
 
 sealed class _PendingClientCall {
-  const _PendingClientCall();
+  _PendingClientCall(this.request);
+
+  final RpcRequest request;
+
+  /// Whether the call frame went out on the current connection.
+  var sent = false;
+
+  void fail(Object error);
 }
 
 final class _PendingUnaryCall extends _PendingClientCall {
-  const _PendingUnaryCall(this.completer);
+  _PendingUnaryCall(super.request);
 
-  final Completer<Object?> completer;
+  final completer = Completer<Object?>();
+
+  @override
+  void fail(Object error) {
+    if (!completer.isCompleted) completer.completeError(error);
+  }
 }
 
 final class _PendingStreamCall extends _PendingClientCall {
-  const _PendingStreamCall(this.controller);
+  _PendingStreamCall(super.request, this.controller);
 
   final StreamController<Object?> controller;
+
+  /// Whether any event reached the subscriber.
+  var delivered = false;
+
+  /// The cursor of the last delivered event, when the stream is resumable.
+  String? lastCursor;
+
+  @override
+  void fail(Object error) {
+    if (!controller.isClosed) {
+      controller.addError(error);
+      unawaited(controller.close());
+    }
+  }
 }
