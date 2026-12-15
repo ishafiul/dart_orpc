@@ -16,6 +16,15 @@ abstract class CreateTodoDto with _$CreateTodoDto {
 
 @Luthor(unknownKeys: .strict)
 @freezed
+abstract class SearchTodosDto with _$SearchTodosDto {
+  const factory SearchTodosDto({required String text}) = _SearchTodosDto;
+
+  factory SearchTodosDto.fromJson(Map<String, dynamic> json) =>
+      _$SearchTodosDtoFromJson(json);
+}
+
+@Luthor(unknownKeys: .strict)
+@freezed
 abstract class TodoPageQueryDto with _$TodoPageQueryDto {
   const factory TodoPageQueryDto({
     String? cursor,

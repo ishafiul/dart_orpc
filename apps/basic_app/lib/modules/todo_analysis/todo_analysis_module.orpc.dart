@@ -291,6 +291,54 @@ RpcProcedureRegistry _$createTodoAnalysisModuleProcedureRegistryFromContainer(
       handler: (context, input) =>
           container.todoController.update(context, input),
     ),
+    RpcClientStreamProcedure<CreateTodoDto, TodoListResponseDto>(
+      method: 'todo.importMany',
+      decodeInput: (rawInput) => decodeRpcInputWithLuthor<CreateTodoDto>(
+        rawInput: rawInput,
+        method: 'todo.importMany',
+        validate: $CreateTodoDtoValidate,
+      ),
+      encodeOutput: (output) =>
+          encodeRpcOutputJsonWithLuthor<TodoListResponseDto>(
+            output: output,
+            method: 'todo.importMany',
+            toJson: (output) => output.toJson(),
+            validateJson: $TodoListResponseDtoSchema.validate,
+          ),
+      metadata: metadataRegistry['todo.importMany']!,
+      guards: [
+        container.basicAppJwtAuthGuard,
+        container.todoRouteLoggerGuard,
+        container.todoPermissionGuard,
+      ],
+
+      handler: (context, input) =>
+          container.todoController.importMany(context, input),
+    ),
+    RpcBidiStreamProcedure<SearchTodosDto, TodoListResponseDto>(
+      method: 'todo.search',
+      decodeInput: (rawInput) => decodeRpcInputWithLuthor<SearchTodosDto>(
+        rawInput: rawInput,
+        method: 'todo.search',
+        validate: $SearchTodosDtoValidate,
+      ),
+      encodeOutput: (output) =>
+          encodeRpcOutputJsonWithLuthor<TodoListResponseDto>(
+            output: output,
+            method: 'todo.search',
+            toJson: (output) => output.toJson(),
+            validateJson: $TodoListResponseDtoSchema.validate,
+          ),
+      metadata: metadataRegistry['todo.search']!,
+      guards: [
+        container.basicAppJwtAuthGuard,
+        container.todoRouteLoggerGuard,
+        container.todoPermissionGuard,
+      ],
+
+      handler: (context, input) =>
+          container.todoController.search(context, input),
+    ),
     RpcUnaryProcedure<AttachTodoFileDto, TodoAttachmentResponseDto>(
       method: 'todo.attach',
       decodeInput: (rawInput) => decodeRpcInputWithLuthor<AttachTodoFileDto>(
@@ -1036,6 +1084,70 @@ _$todoAnalysisModuleProcedureMetadata = ProcedureMetadataRegistry([
         wireName: 'input',
         source: ProcedureParameterSourceKind.body,
         typeCode: 'UpdateTodoDto',
+      ),
+    ],
+  ),
+  const ProcedureMetadata(
+    rpcMethod: 'todo.importMany',
+    controllerNamespace: 'todo',
+    methodName: 'importMany',
+    kind: RpcProcedureKind.clientStream,
+    inputTypeCode: 'CreateTodoDto',
+    outputTypeCode: 'TodoListResponseDto',
+    description: 'Create a todo for each title the client streams over WebSocket, and answer with all of them once the stream ends.',
+    tags: ['todo'],
+    guardTypes: [
+      'BasicAppJwtAuthGuard',
+      'TodoRouteLoggerGuard',
+      'TodoPermissionGuard',
+    ],
+    securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+    customMetadata: [
+      ProcedureCustomMetadata(
+        key: 'permissions',
+        value: {
+          'allOf': ['tenant.active'],
+        },
+      ),
+    ],
+    parameters: [
+      ProcedureParameterMetadata(
+        parameterName: 'todos',
+        wireName: 'todos',
+        source: ProcedureParameterSourceKind.rpcInput,
+        typeCode: 'Stream<CreateTodoDto>',
+      ),
+    ],
+  ),
+  const ProcedureMetadata(
+    rpcMethod: 'todo.search',
+    controllerNamespace: 'todo',
+    methodName: 'search',
+    kind: RpcProcedureKind.bidiStream,
+    inputTypeCode: 'SearchTodosDto',
+    outputTypeCode: 'TodoListResponseDto',
+    description: 'Answer each search text the client streams over WebSocket with the todos whose title contains it, in order.',
+    tags: ['todo'],
+    guardTypes: [
+      'BasicAppJwtAuthGuard',
+      'TodoRouteLoggerGuard',
+      'TodoPermissionGuard',
+    ],
+    securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+    customMetadata: [
+      ProcedureCustomMetadata(
+        key: 'permissions',
+        value: {
+          'anyOf': ['todo.read', 'todo.admin'],
+        },
+      ),
+    ],
+    parameters: [
+      ProcedureParameterMetadata(
+        parameterName: 'queries',
+        wireName: 'queries',
+        source: ProcedureParameterSourceKind.rpcInput,
+        typeCode: 'Stream<SearchTodosDto>',
       ),
     ],
   ),

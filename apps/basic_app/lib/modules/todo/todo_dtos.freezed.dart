@@ -284,6 +284,276 @@ as String,
 
 
 /// @nodoc
+mixin _$SearchTodosDto {
+
+ String get text;
+/// Create a copy of SearchTodosDto
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$SearchTodosDtoCopyWith<SearchTodosDto> get copyWith => _$SearchTodosDtoCopyWithImpl<SearchTodosDto>(this as SearchTodosDto, _$identity);
+
+  /// Serializes this SearchTodosDto to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as SearchTodosDto;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is SearchTodosDto&&(identical(other.text, _this.text) || other.text == _this.text));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as SearchTodosDto;
+  return Object.hash(runtimeType,_this.text);
+}
+
+@override
+String toString() {
+  final _this = this as SearchTodosDto;
+  return 'SearchTodosDto(text: ${_this.text})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $SearchTodosDtoCopyWith<$Res>  {
+  factory $SearchTodosDtoCopyWith(SearchTodosDto value, $Res Function(SearchTodosDto) _then) = _$SearchTodosDtoCopyWithImpl;
+@useResult
+$Res call({
+ String text
+});
+
+
+
+
+}
+/// @nodoc
+class _$SearchTodosDtoCopyWithImpl<$Res>
+    implements $SearchTodosDtoCopyWith<$Res> {
+  _$SearchTodosDtoCopyWithImpl(this._self, this._then);
+
+  final SearchTodosDto _self;
+  final $Res Function(SearchTodosDto) _then;
+
+/// Create a copy of SearchTodosDto
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? text = null,}) {
+  return _then(SearchTodosDto(
+text: null == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [SearchTodosDto].
+extension SearchTodosDtoPatterns on SearchTodosDto {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _SearchTodosDto value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _SearchTodosDto() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _SearchTodosDto value)  $default,){
+final _that = this;
+switch (_that) {
+case _SearchTodosDto():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _SearchTodosDto value)?  $default,){
+final _that = this;
+switch (_that) {
+case _SearchTodosDto() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String text)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _SearchTodosDto() when $default != null:
+return $default(_that.text);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String text)  $default,) {final _that = this;
+switch (_that) {
+case _SearchTodosDto():
+return $default(_that.text);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String text)?  $default,) {final _that = this;
+switch (_that) {
+case _SearchTodosDto() when $default != null:
+return $default(_that.text);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _SearchTodosDto implements SearchTodosDto {
+  const _SearchTodosDto({required this.text});
+  factory _SearchTodosDto.fromJson(Map<String, dynamic> json) => _$SearchTodosDtoFromJson(json);
+
+@override final  String text;
+
+/// Create a copy of SearchTodosDto
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$SearchTodosDtoCopyWith<_SearchTodosDto> get copyWith => __$SearchTodosDtoCopyWithImpl<_SearchTodosDto>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$SearchTodosDtoToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _SearchTodosDto&&(identical(other.text, text) || other.text == text));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,text);
+}
+
+@override
+String toString() {
+    return 'SearchTodosDto(text: $text)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$SearchTodosDtoCopyWith<$Res> implements $SearchTodosDtoCopyWith<$Res> {
+  factory _$SearchTodosDtoCopyWith(_SearchTodosDto value, $Res Function(_SearchTodosDto) _then) = __$SearchTodosDtoCopyWithImpl;
+@override @useResult
+$Res call({
+ String text
+});
+
+
+
+
+}
+/// @nodoc
+class __$SearchTodosDtoCopyWithImpl<$Res>
+    implements _$SearchTodosDtoCopyWith<$Res> {
+  __$SearchTodosDtoCopyWithImpl(this._self, this._then);
+
+  final _SearchTodosDto _self;
+  final $Res Function(_SearchTodosDto) _then;
+
+/// Create a copy of SearchTodosDto
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? text = null,}) {
+  return _then(_SearchTodosDto(
+text: null == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
 mixin _$TodoPageQueryDto {
 
  String? get cursor;@HasMin(1)@HasMax(100) int get limit;

@@ -127,6 +127,36 @@ final class TodoController {
 
   @RequirePermissions(allOf: ['tenant.active'])
   @RpcMethod(
+    name: 'importMany',
+    description:
+        'Create a todo for each title the client streams over WebSocket, '
+        'and answer with all of them once the stream ends.',
+    tags: ['todo'],
+  )
+  Future<TodoListResponseDto> importMany(
+    RpcContext _,
+    @RpcInput() Stream<CreateTodoDto> todos,
+  ) {
+    return todoService.importMany(todos.map((todo) => todo.title));
+  }
+
+  @RequirePermissions(anyOf: ['todo.read', 'todo.admin'])
+  @RpcMethod(
+    name: 'search',
+    description:
+        'Answer each search text the client streams over WebSocket with the '
+        'todos whose title contains it, in order.',
+    tags: ['todo'],
+  )
+  Stream<TodoListResponseDto> search(
+    RpcContext _,
+    @RpcInput() Stream<SearchTodosDto> queries,
+  ) {
+    return queries.asyncMap((query) => todoService.search(query.text));
+  }
+
+  @RequirePermissions(allOf: ['tenant.active'])
+  @RpcMethod(
     name: 'attach',
     path: RestMapping.post('/todos/:id/attachments'),
     description: 'Attach an image, PDF or text file of up to 512 KiB to a todo.',

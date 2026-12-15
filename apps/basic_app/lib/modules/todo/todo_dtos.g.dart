@@ -10,6 +10,10 @@ abstract final class CreateTodoDtoFields {
   static const title = RpcInputField<CreateTodoDto>('title');
 }
 
+abstract final class SearchTodosDtoFields {
+  static const text = RpcInputField<SearchTodosDto>('text');
+}
+
 abstract final class TodoPageQueryDtoFields {
   static const cursor = RpcInputField<TodoPageQueryDto>('cursor');
   static const limit = RpcInputField<TodoPageQueryDto>('limit');
@@ -70,6 +74,12 @@ _CreateTodoDto _$CreateTodoDtoFromJson(Map<String, dynamic> json) =>
 
 Map<String, dynamic> _$CreateTodoDtoToJson(_CreateTodoDto instance) =>
     <String, dynamic>{'title': instance.title};
+
+_SearchTodosDto _$SearchTodosDtoFromJson(Map<String, dynamic> json) =>
+    _SearchTodosDto(text: json['text'] as String);
+
+Map<String, dynamic> _$SearchTodosDtoToJson(_SearchTodosDto instance) =>
+    <String, dynamic>{'text': instance.text};
 
 _TodoPageQueryDto _$TodoPageQueryDtoFromJson(Map<String, dynamic> json) =>
     _TodoPageQueryDto(
@@ -219,6 +229,28 @@ extension CreateTodoDtoValidationExtension on CreateTodoDto {
 
 // ignore: constant_identifier_names
 const CreateTodoDtoErrorKeys = (title: "title");
+
+// ignore: constant_identifier_names
+const SearchTodosDtoSchemaKeys = (text: "text");
+
+final SchemaValidator $SearchTodosDtoSchema = l
+    .schema({SearchTodosDtoSchemaKeys.text: l.string().required()})
+    .strict()
+    .withName("SearchTodosDto");
+
+ValidationResult<SearchTodosDto> $SearchTodosDtoValidate(Object? json) =>
+    $SearchTodosDtoSchema.validateSchema(
+      json,
+      fromJson: SearchTodosDto.fromJson,
+    );
+
+extension SearchTodosDtoValidationExtension on SearchTodosDto {
+  ValidationResult<SearchTodosDto> validateSelf() =>
+      $SearchTodosDtoValidate(_$luthorJsonMap(toJson()));
+}
+
+// ignore: constant_identifier_names
+const SearchTodosDtoErrorKeys = (text: "text");
 
 // ignore: constant_identifier_names
 const TodoPageQueryDtoSchemaKeys = (cursor: "cursor", limit: "limit");
