@@ -14,9 +14,6 @@ on dart_orpc. Ordered by dependency: each item builds on the ones above it.
 
 - [ ] **HTTP-006 · P2 · Feature:** Finish HTTP/2: stream request bodies to Dart,
   gzip on the helper thread, and WebSockets over HTTP/2 (RFC 8441).
-- [ ] **OBS-001 · P1 · Feature:** Add structured logging and trace propagation
-  (OpenTelemetry). Route metrics already exist via `RpcHttpMetricsOptions` and
-  `onComplete`.
 - [ ] **CLIENT-003 · P1 · Feature:** Add RPC batching.
 - [ ] **OAPI-005 · P2 · Bug:** Query and header parameters bound from DTO
   fields are documented as required from their Dart type alone, so a field
@@ -24,17 +21,11 @@ on dart_orpc. Ordered by dependency: each item builds on the ones above it.
   Carry whether the field is required into `ProcedureParameterMetadata`.
 - [ ] **HTTP-003 · P1 · Security:** Harden the custom HTTP implementation and expand
   security and edge-case coverage.
-- [ ] **TRANSPORT-005 · P2 · Feature:** Add a browser WebSocket client adapter.
 - [ ] **CLIENTGEN-001 · P1 · Feature:** Add non-Dart client generation.
-- [ ] **CLIENTGEN-002 · P1 · Architecture:** Generate the Dart client and its DTO
-  contracts into a server-free output so client apps no longer depend on the
-  server package (today `AppClient` lives in the server's `app.orpc.dart`).
-- [ ] **PKG-001 · P1 · Architecture:** Add a client-only facade without `dart:io`
-  (for example `package:dart_orpc/client.dart`) so Flutter web can import it; the
-  current facade re-exports `dart_orpc_http` and `dart_orpc_websocket`.
-- [ ] **TRANSPORT-007 · P1 · Feature:** Add an SSE or HTTP-stream client transport
-  that works on web; server streams are only consumable through the `dart:io`
-  WebSocket transport.
+- [ ] **TRANSPORT-007 · P1 · Feature:** Add an SSE or HTTP-stream client transport,
+  so server streams work where WebSocket is blocked or unwanted (proxies,
+  plain HTTP infrastructure); today they are only consumable through
+  `WebSocketRpcTransport`.
 - [ ] **OAPI-003 · P2 · Feature:** Add operation summaries, deprecation, examples,
   and schema mappings for the remaining Luthor annotations to OpenAPI output:
   `@IsUrl`, `@IsIp`, `@IsCuid`, `@IsCuid2`, `@IsEmoji`, `@StartsWith`,
@@ -51,6 +42,23 @@ No items in progress.
 No blocked items.
 
 ## Done
+
+- [x] **CLIENTGEN-002 · P1 · Architecture:** `dart_orpc_generator` writes a
+  contract package next to the server (basic_app's is `apps/basic_app/contract`)
+  holding the DTOs, the typed client and its transports. Client apps depend on
+  it instead of the server; `apps/client_app` uses only `basic_app_contract`.
+- [x] **PKG-001 · P1 · Architecture:** `dart_orpc_contract` is the client-only
+  facade: annotations, core, Luthor and the client transports, without
+  `dart:io` or `dart:ffi`, so DTOs and contract packages compile for Flutter
+  web. `dart_orpc` re-exports it.
+- [x] **TRANSPORT-005 · P2 · Feature:** `WebSocketRpcTransport` runs in
+  browsers: `RpcWebSocketChannel` picks a `dart:io` or a `package:web_socket`
+  browser implementation by conditional import. Browsers cannot send
+  handshake headers, so passing `headers` there fails with an explanation.
+- [x] **OBS-001 · P1 · Feature:** `dart_orpc_logger` adds structured request
+  logging and telemetry: it reads W3C `traceparent` (`RpcTraceContext`),
+  starts child spans, and exports through a console exporter or OTLP over
+  HTTP (`OtlpHttpExporter`) on a background worker.
 
 - [x] **TRANSPORT-006 · P2 · Feature:** Client-streaming and bidirectional
   RPC over WebSocket. An `@RpcInput() Stream<T>` parameter makes a procedure
