@@ -157,8 +157,8 @@ void _writeProcedureMetadata(
     ..writeln("      rpcMethod: '${procedure.rpcMethod}',")
     ..writeln("      controllerNamespace: '${procedure.controllerNamespace}',")
     ..writeln("      methodName: '${procedure.methodName}',");
-  if (procedure.isStream) {
-    buffer.writeln('      kind: RpcProcedureKind.serverStream,');
+  if (procedure.kindName != 'unary') {
+    buffer.writeln('      kind: RpcProcedureKind.${procedure.kindName},');
   }
   if (procedure.resumeCursorKey case final cursorKey?) {
     buffer.writeln("      resumeCursorKey: '$cursorKey',");

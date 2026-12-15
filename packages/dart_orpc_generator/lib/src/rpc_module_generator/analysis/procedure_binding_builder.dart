@@ -103,8 +103,43 @@ _ResolvedProcedure _buildMethodBinding(
     );
   }
 
-  for (final parameter in [?inputParameter, ...bodyParameters]) {
-    _validateMetadataDtoInput(parameter, methodName: methodName);
+  final declaredInputType = inputParameter?.type;
+  final inputEventType = declaredInputType == null
+      ? null
+      : _streamEventType(declaredInputType);
+  final takesInputStream = inputEventType != null;
+  if (declaredInputType != null && _isRawOrNullableStream(declaredInputType)) {
+    throw InvalidGenerationSourceError(
+      'RPC method "$methodName" must take a non-nullable Stream<T> with one '
+      'input type.',
+      element: inputParameter,
+    );
+  }
+  if (inputEventType != null) {
+    _validateInputStream(
+      method,
+      inputParameter!,
+      eventType: inputEventType,
+      methodName: methodName,
+      path: path,
+    );
+  }
+  // A streamed-input procedure decodes, validates and documents each input.
+  final inputType = inputEventType ?? declaredInputType;
+
+  if (inputParameter != null) {
+    _validateMetadataDtoInput(
+      inputType!,
+      element: inputParameter,
+      methodName: methodName,
+    );
+  }
+  for (final parameter in bodyParameters) {
+    _validateMetadataDtoInput(
+      parameter.type,
+      element: parameter,
+      methodName: methodName,
+    );
   }
 
   final restRpcInput =
@@ -146,6 +181,13 @@ _ResolvedProcedure _buildMethodBinding(
   if (isStream && _streamEventType(streamType) != null) {
     throw InvalidGenerationSourceError(
       'RPC method "$methodName" may not return a nested Stream<Stream<T>>.',
+      element: method,
+    );
+  }
+  if (takesInputStream && !invocationDetails.supportsRpcGeneration) {
+    throw InvalidGenerationSourceError(
+      'RPC method "$methodName" streams its inputs, so it only supports an '
+      'optional RpcContext and the @RpcInput Stream<T> parameter.',
       element: method,
     );
   }
@@ -218,15 +260,13 @@ _ResolvedProcedure _buildMethodBinding(
     restInvocationParameters: invocationDetails.restInvocationParameters,
     restRpcInput: restRpcInput,
     hasInput: inputParameter != null,
-    inputTypeCode: inputParameter?.type.getDisplayString(),
-    inputTypeName: inputParameter?.type.element?.displayName,
-    inputTypeElement: inputParameter?.type.element,
+    inputTypeCode: inputType?.getDisplayString(),
+    inputTypeName: inputType?.element?.displayName,
+    inputTypeElement: inputType?.element,
     inputParameterName: inputParameter?.displayName,
-    inputUsesLuthor:
-        inputParameter != null && _usesLuthorValidation(inputParameter.type),
-    inputMetadataDto: inputParameter == null
-        ? null
-        : _metadataDtoType(inputParameter.type),
+    inputUsesLuthor: inputType != null && _usesLuthorValidation(inputType),
+    inputMetadataDto: inputType == null ? null : _metadataDtoType(inputType),
+    takesInputStream: takesInputStream,
     outputType: outputType,
     outputMetadataDto: _metadataDtoType(outputType),
     outputTypeCode: generatedOutputType,
@@ -661,21 +701,67 @@ bool _containsRpcFile(DartType type, Set<InterfaceElement> visited) {
   ).any((candidate) => _containsRpcFile(candidate.type, visited));
 }
 
+/// Fails for a `Stream<T>` input that cannot be served: streamed inputs only
+/// travel over WebSocket RPC, as DTOs that carry no files.
+void _validateInputStream(
+  MethodElement method,
+  FormalParameterElement parameter, {
+  required DartType eventType,
+  required String methodName,
+  required _ResolvedPathMapping? path,
+}) {
+  Never fail(String reason) => throw InvalidGenerationSourceError(
+    'RPC method "$methodName" streams its inputs, $reason',
+    element: parameter,
+  );
+
+  if (path != null) {
+    fail(
+      'which only WebSocket RPC carries. Remove RpcMethod(path: ...): REST '
+      'and SSE cannot stream request bodies.',
+    );
+  }
+  if (_resumableStreamChecker.hasAnnotationOfExact(method)) {
+    fail(
+      'so it cannot be a @ResumableStream: inputs already sent are not '
+      'replayed after a reconnect.',
+    );
+  }
+  if (_streamEventType(eventType) != null || _isRawOrNullableStream(eventType)) {
+    fail('and may not take a nested Stream<Stream<T>>.');
+  }
+  if (_containsRpcFile(eventType, {})) {
+    fail(
+      'which WebSocket frames carry as JSON only, so they cannot hold files. '
+      'Upload files with a unary procedure over HttpRpcTransport.',
+    );
+  }
+  if (eventType.nullabilitySuffix != NullabilitySuffix.none ||
+      _isJsonValueType(eventType) ||
+      (_metadataDtoType(eventType) == null &&
+          !_supportsGeneratedOutputCodec(eventType))) {
+    fail(
+      'but "${eventType.getDisplayString()}" is not a non-nullable DTO with a '
+      'fromJson constructor or static method and an instance toJson method.',
+    );
+  }
+}
+
 /// Fails for input types that generated code cannot validate from their
 /// schema metadata: generic DTO instances, which only describe outputs, and
 /// nullable unions.
 void _validateMetadataDtoInput(
-  FormalParameterElement parameter, {
+  DartType type, {
+  required Element element,
   required String methodName,
 }) {
-  final type = parameter.type;
   if (type is! InterfaceType || !isMetadataDtoType(type)) return;
   if (type.typeArguments.isNotEmpty) {
     throw InvalidGenerationSourceError(
       'RPC method "$methodName" takes the generic DTO '
       '"${type.getDisplayString()}" as input. Generic DTOs describe outputs '
       'only; declare a concrete input DTO.',
-      element: parameter,
+      element: element,
     );
   }
   if (type.nullabilitySuffix != NullabilitySuffix.none) {
@@ -683,7 +769,7 @@ void _validateMetadataDtoInput(
       'RPC method "$methodName" takes the nullable union DTO '
       '"${type.getDisplayString()}" as input. Union inputs must be '
       'non-nullable.',
-      element: parameter,
+      element: element,
     );
   }
 }

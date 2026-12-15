@@ -104,6 +104,10 @@ void _writeClientRequestOptions(
 }
 
 void _writeClientProcedure(StringBuffer buffer, _ResolvedProcedure procedure) {
+  if (procedure.takesInputStream) {
+    _writeInputStreamClientProcedure(buffer, procedure);
+    return;
+  }
   final decodeLine = '      decode: ${_clientDecodeExpression(procedure)},';
   final returnType = procedure.isStream ? 'Stream' : 'Future';
   final callerType = procedure.isStream ? 'RpcStreamCaller' : 'RpcCaller';
@@ -165,6 +169,39 @@ void _writeClientProcedure(StringBuffer buffer, _ResolvedProcedure procedure) {
     ..writeln("      method: '${procedure.rpcMethod}',")
     ..writeln('      options: $optionsExpression,')
     ..writeln(decodeLine)
+    ..writeln('    );')
+    ..writeln('  }');
+}
+
+/// A client-stream or bidirectional method: it takes the inputs as a
+/// stream and sends each with `toJson`. Only the cancellation of its
+/// options applies, since WebSocket calls carry no per-call headers.
+void _writeInputStreamClientProcedure(
+  StringBuffer buffer,
+  _ResolvedProcedure procedure,
+) {
+  final inputs = procedure.inputParameterName!;
+  final returnType = procedure.isStream
+      ? 'Stream<${procedure.outputTypeCode}>'
+      : procedure.isVoid
+      ? 'Future<void>'
+      : 'Future<${procedure.outputTypeCode}>';
+  final callerMethod = procedure.isStream ? 'bidiStream' : 'clientStream';
+  final decode = procedure.isVoid
+      ? '(_) => null'
+      : _clientDecodeExpression(procedure);
+  buffer
+    ..writeln()
+    ..writeln(
+      '  $returnType ${procedure.methodName}(Stream<${procedure.inputTypeCode!}> $inputs, {RpcCallOptions? options}) {',
+    )
+    ..writeln(
+      "    return RpcInputStreamCaller(_transports.requireInputStreaming('${procedure.rpcMethod}')).$callerMethod<${procedure.outputTypeCode}>(",
+    )
+    ..writeln("      method: '${procedure.rpcMethod}',")
+    ..writeln('      inputs: $inputs.map((input) => input.toJson()),')
+    ..writeln('      options: options,')
+    ..writeln('      decode: $decode,')
     ..writeln('    );')
     ..writeln('  }');
 }

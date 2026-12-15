@@ -193,4 +193,34 @@ void main() {
 
     expect(paths.keys, ['/orders', '/rpc/a.call', '/rpc/b.call']);
   });
+
+  test('Given client-stream and bidirectional procedures When documented '
+      'then neither appears, since only WebSocket RPC carries them', () {
+    final paths = _paths(const [
+      ProcedureMetadata(
+        rpcMethod: 'sensor.sum',
+        controllerNamespace: 'sensor',
+        methodName: 'sum',
+        kind: RpcProcedureKind.clientStream,
+        inputTypeCode: 'ReadingDto',
+        outputTypeCode: 'TotalDto',
+      ),
+      ProcedureMetadata(
+        rpcMethod: 'sensor.running',
+        controllerNamespace: 'sensor',
+        methodName: 'running',
+        kind: RpcProcedureKind.bidiStream,
+        inputTypeCode: 'ReadingDto',
+        outputTypeCode: 'TotalDto',
+      ),
+      ProcedureMetadata(
+        rpcMethod: 'sensor.get',
+        controllerNamespace: 'sensor',
+        methodName: 'get',
+        outputTypeCode: 'TotalDto',
+      ),
+    ]);
+
+    expect(paths.keys, ['/rpc/sensor.get']);
+  });
 }
