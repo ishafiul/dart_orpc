@@ -19,6 +19,7 @@ Most app code imports the facade. This lower-level package supplies shared runti
 | Metadata | `ProcedureMetadata`, parameter/custom/security/REST metadata and kind enums |
 | DTO schemas | `DtoSchemaMetadata` (objects, and unions through `DtoSchemaMetadata.union` with `DtoUnionMetadata`), `DtoSchemaRegistry` with `forTypeCode` for generic instances |
 | Pagination | `CursorPage<T>`, `CursorPage.fromOverfetch` |
+| Resumable streams | `RpcContext.resumeCursor`, `rpcResumeCursorKey`, `rpcStreamCursorOf`, `ProcedureMetadata.resumeCursorKey` |
 | Lifecycle | `RpcDisposable`, `disposeRpcProviders` |
 | Advanced output | `RpcJsonBytes`, `RpcJsonWriter` |
 | Waiting and retries | `Delay`, `SystemDelay`, `RecordingDelay`, `RetryPolicy` |

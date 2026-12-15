@@ -81,7 +81,18 @@ events.addEventListener('dart-orpc-error', (event) => {
 });
 ```
 
-Native `EventSource` cannot set an arbitrary Authorization header. Use an appropriate cookie policy or a fetch-based SSE client for bearer-protected routes. Do not place bearer secrets in URLs. EventSource can reconnect automatically, but the framework provides no replay/cursor guarantee; close it on terminal events when reconnection is unwanted.
+Native `EventSource` cannot set an arbitrary Authorization header. Use an appropriate cookie policy or a fetch-based SSE client for bearer-protected routes. Do not place bearer secrets in URLs. Close it on terminal events when reconnection is unwanted.
+
+## Resume after a reconnect
+
+A stream marked `@ResumableStream(cursor: 'sequence')` writes each event's cursor as its SSE id:
+
+```text
+id: 42
+data: {"sequence":42,"type":"created","todo":{...}}
+```
+
+`EventSource` remembers the last id and sends it as the `Last-Event-ID` header when it reconnects. The procedure reads that value from `context.resumeCursor` and continues after it. OpenAPI documents the header and adds `resumeCursor` to the operation's `x-dart-orpc-stream` extension. See [Reconnect and resume](/dart-orpc/guides/websocket-streaming#reconnect-and-resume) for the full contract.
 
 ## Runtime policies
 
