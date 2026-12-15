@@ -48,8 +48,9 @@ final class HttpRpcTransport implements RpcUnaryTransportWithOptions {
       final httpRequest = HttpRpcRequest(
         method: 'POST',
         uri: endpointUri,
-        headers: await _buildHeaders(options),
-        body: body,
+        headers: await _buildHeaders(options, contentType: body.contentType),
+        body: body.text,
+        bodyBytes: body.bytes,
         rpcRequest: request,
         cancellation: limits?.signal ?? RpcCancellationSignal.none,
       );
@@ -79,9 +80,12 @@ final class HttpRpcTransport implements RpcUnaryTransportWithOptions {
     }
   }
 
-  Future<Map<String, String>> _buildHeaders(RpcCallOptions? options) async {
+  Future<Map<String, String>> _buildHeaders(
+    RpcCallOptions? options, {
+    required String contentType,
+  }) async {
     final headers = <String, String>{
-      'content-type': 'application/json; charset=utf-8',
+      'content-type': contentType,
       'accept': 'application/json',
       ..._headers,
       if (bearerTokenProvider != null)
@@ -91,6 +95,13 @@ final class HttpRpcTransport implements RpcUnaryTransportWithOptions {
     final bearerToken = options?.bearerToken;
     if (bearerToken != null) {
       headers['authorization'] = _formatBearerToken(bearerToken);
+    }
+    // The multipart boundary is part of the content type, so no configured
+    // header may replace it.
+    if (RpcMultipart.matches(contentType)) {
+      headers
+        ..removeWhere((name, _) => name.toLowerCase() == 'content-type')
+        ..['content-type'] = contentType;
     }
     return _normalizeHeaderNames(headers);
   }
@@ -136,8 +147,12 @@ final class HttpRpcTransport implements RpcUnaryTransportWithOptions {
               request.uri,
               abortTrigger: limits?.stopped,
             )
-            ..headers.addAll(request.headers)
-            ..body = request.body;
+            ..headers.addAll(request.headers);
+      if (request.bodyBytes case final bytes?) {
+        rawRequest.bodyBytes = bytes;
+      } else {
+        rawRequest.body = request.body;
+      }
       final streamedResponse = await _client.send(rawRequest);
       response = await http.Response.fromStream(streamedResponse);
     } on http.RequestAbortedException {
@@ -164,9 +179,18 @@ final class HttpRpcTransport implements RpcUnaryTransportWithOptions {
     }
   }
 
-  String _encodeRequest(RpcRequest request) {
+  /// The JSON body of [request], or its multipart encoding when the input
+  /// holds `RpcFile`s.
+  ({String contentType, String text, List<int>? bytes}) _encodeRequest(
+    RpcRequest request,
+  ) {
     try {
-      return jsonEncode(request.toJson());
+      final (:json, :files) = extractRpcFiles(request.toJson());
+      if (files == null) {
+        return (contentType: _jsonContentType, text: jsonEncode(json), bytes: null);
+      }
+      final multipart = RpcMultipart.encode(json, files);
+      return (contentType: multipart.contentType, text: '', bytes: multipart.body);
     } on Object catch (error) {
       throw RpcClientException(
         'Failed to encode RPC request for "${request.method}": $error',
@@ -336,3 +360,5 @@ final class _HttpRpcPipelineHandler implements HttpRpcHandler {
     );
   }
 }
+
+const _jsonContentType = 'application/json; charset=utf-8';
