@@ -10,6 +10,11 @@ abstract final class CreateTodoDtoFields {
   static const title = RpcInputField<CreateTodoDto>('title');
 }
 
+abstract final class TodoPageQueryDtoFields {
+  static const cursor = RpcInputField<TodoPageQueryDto>('cursor');
+  static const limit = RpcInputField<TodoPageQueryDto>('limit');
+}
+
 abstract final class GetTodoDtoFields {
   static const id = RpcInputField<GetTodoDto>('id');
 }
@@ -55,6 +60,15 @@ _CreateTodoDto _$CreateTodoDtoFromJson(Map<String, dynamic> json) =>
 
 Map<String, dynamic> _$CreateTodoDtoToJson(_CreateTodoDto instance) =>
     <String, dynamic>{'title': instance.title};
+
+_TodoPageQueryDto _$TodoPageQueryDtoFromJson(Map<String, dynamic> json) =>
+    _TodoPageQueryDto(
+      cursor: json['cursor'] as String?,
+      limit: (json['limit'] as num?)?.toInt() ?? 20,
+    );
+
+Map<String, dynamic> _$TodoPageQueryDtoToJson(_TodoPageQueryDto instance) =>
+    <String, dynamic>{'cursor': instance.cursor, 'limit': instance.limit};
 
 _GetTodoDto _$GetTodoDtoFromJson(Map<String, dynamic> json) =>
     _GetTodoDto(id: (json['id'] as num).toInt());
@@ -166,6 +180,31 @@ extension CreateTodoDtoValidationExtension on CreateTodoDto {
 
 // ignore: constant_identifier_names
 const CreateTodoDtoErrorKeys = (title: "title");
+
+// ignore: constant_identifier_names
+const TodoPageQueryDtoSchemaKeys = (cursor: "cursor", limit: "limit");
+
+final SchemaValidator $TodoPageQueryDtoSchema = l
+    .schema({
+      TodoPageQueryDtoSchemaKeys.cursor: l.string(),
+      TodoPageQueryDtoSchemaKeys.limit: l.int().min(1).max(100),
+    })
+    .strict()
+    .withName("TodoPageQueryDto");
+
+ValidationResult<TodoPageQueryDto> $TodoPageQueryDtoValidate(Object? json) =>
+    $TodoPageQueryDtoSchema.validateSchema(
+      json,
+      fromJson: TodoPageQueryDto.fromJson,
+    );
+
+extension TodoPageQueryDtoValidationExtension on TodoPageQueryDto {
+  ValidationResult<TodoPageQueryDto> validateSelf() =>
+      $TodoPageQueryDtoValidate(_$luthorJsonMap(toJson()));
+}
+
+// ignore: constant_identifier_names
+const TodoPageQueryDtoErrorKeys = (cursor: "cursor", limit: "limit");
 
 // ignore: constant_identifier_names
 const GetTodoDtoSchemaKeys = (id: "id");

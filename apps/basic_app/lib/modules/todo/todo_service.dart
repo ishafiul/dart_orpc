@@ -7,6 +7,7 @@ import 'package:drift/drift.dart';
 
 const _todoIdDetail = 'todoId';
 const _emptyTitle = 'title must not be empty.';
+const _invalidCursor = 'cursor is not a cursor from a previous page.';
 
 String _todoNotFound(int id) => 'Todo $id was not found.';
 
@@ -36,6 +37,27 @@ final class TodoService {
   Future<TodoListResponseDto> list() async {
     final rows = await db.select(db.todos).get();
     return TodoListResponseDto(items: [for (final row in rows) _toDto(row)]);
+  }
+
+  Future<CursorPage<TodoResponseDto>> page({
+    required int limit,
+    String? cursor,
+  }) async {
+    final afterId = cursor == null ? 0 : int.tryParse(cursor);
+    if (afterId == null || afterId < 0) {
+      throw RpcException.badRequest(_invalidCursor);
+    }
+    final rows =
+        await (db.select(db.todos)
+              ..where((t) => t.id.isBiggerThanValue(afterId))
+              ..orderBy([(t) => OrderingTerm.asc(t.id)])
+              ..limit(limit + 1))
+            .get();
+    return CursorPage.fromOverfetch(
+      [for (final row in rows) _toDto(row)],
+      limit: limit,
+      cursorOf: (todo) => '${todo.id}',
+    );
   }
 
   Future<TodoResponseDto> getById(int id) async {

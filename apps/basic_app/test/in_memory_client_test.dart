@@ -71,4 +71,33 @@ void main() {
 
     expect(first.title, 'Streamed');
   });
+
+  test('Given more todos than one page When the client pages through them Then each page continues after the last', () async {
+    for (final title in ['one', 'two', 'three']) {
+      await client.todo.create(CreateTodoDto(title: title));
+    }
+
+    final first = await client.todo.page(const TodoPageQueryDto(limit: 2));
+    final second = await client.todo.page(
+      TodoPageQueryDto(cursor: first.nextCursor, limit: 2),
+    );
+
+    expect(first.items.map((todo) => todo.title), ['one', 'two']);
+    expect(first.hasMore, isTrue);
+    expect(second.items.map((todo) => todo.title), ['three']);
+    expect(second.nextCursor, isNull);
+  });
+
+  test('Given a cursor that no page returned When the client pages Then it gets BAD_REQUEST', () {
+    expect(
+      client.todo.page(const TodoPageQueryDto(cursor: 'not-a-cursor')),
+      throwsA(
+        isA<RpcException>().having(
+          (error) => error.code,
+          'code',
+          RpcErrorCode.badRequest,
+        ),
+      ),
+    );
+  });
 }

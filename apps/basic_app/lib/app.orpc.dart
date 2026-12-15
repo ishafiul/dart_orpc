@@ -22,6 +22,7 @@ import 'package:basic_app/modules/auth/auth_controller.dart';
 import 'package:basic_app/modules/auth/auth_module.orpc.dart';
 import 'package:basic_app/modules/auth/auth_service.dart';
 import 'package:basic_app/modules/todo/todo_controller.dart';
+import 'package:basic_app/modules/todo/todo_dtos.dart';
 import 'package:basic_app/modules/todo/todo_module.orpc.dart';
 import 'package:basic_app/modules/todo/todo_service.dart';
 import 'package:basic_app/modules/todo_analysis/todo_analysis_controller.dart';
@@ -194,6 +195,33 @@ RpcProcedureRegistry _$createAppModuleProcedureRegistryFromContainer(
       ],
 
       handler: (context, input) => container.todoController.list(context),
+    ),
+    RpcUnaryProcedure<TodoPageQueryDto, CursorPage<TodoResponseDto>>(
+      method: 'todo.page',
+      decodeInput: (rawInput) => decodeRpcInputWithLuthor<TodoPageQueryDto>(
+        rawInput: rawInput,
+        method: 'todo.page',
+        validate: $TodoPageQueryDtoValidate,
+      ),
+      encodeOutput: (output) =>
+          encodeRpcOutputJsonWithLuthor<CursorPage<TodoResponseDto>>(
+            output: output,
+            method: 'todo.page',
+            toJson: (output) => output.toJson((item) => item.toJson()),
+            validateJson: (json) => _$appModuleDtoValidators.validateJson(
+              'CursorPageTodoResponseDto',
+              json,
+            ),
+          ),
+      metadata: metadataRegistry['todo.page']!,
+      guards: [
+        container.basicAppJwtAuthGuard,
+        container.todoRouteLoggerGuard,
+        container.todoPermissionGuard,
+      ],
+
+      handler: (context, input) =>
+          container.todoController.page(context, input),
     ),
     RpcStreamProcedure<Null, TodoResponseDto>(
       method: 'todo.watch',
@@ -478,6 +506,48 @@ RestRouteRegistry _$createAppModuleRestRouteRegistryFromContainer(
         );
       },
       metadata: metadataRegistry['todo.list']!,
+      guards: [
+        container.basicAppJwtAuthGuard,
+        container.todoRouteLoggerGuard,
+        container.todoPermissionGuard,
+      ],
+    ),
+    RestUnaryRoute(
+      method: 'GET',
+      path: '/todos/page',
+      handler: (context, request, pathParameters) async {
+        final rawInput = <String, Object?>{};
+        rawInput['cursor'] = decodeOptionalRestValue(
+          rawValue: request.queryParameters['cursor'],
+          codec: RestValueCodec.string,
+          source: 'query parameter',
+          name: 'cursor',
+          route: 'GET /todos/page',
+        );
+        rawInput['limit'] = decodeRestValue(
+          rawValue: request.queryParameters['limit'],
+          codec: RestValueCodec.integer,
+          source: 'query parameter',
+          name: 'limit',
+          route: 'GET /todos/page',
+        );
+        final input = ((rawInput) => decodeRpcInputWithLuthor<TodoPageQueryDto>(
+          rawInput: rawInput,
+          method: 'todo.page',
+          validate: $TodoPageQueryDtoValidate,
+        ))(rawInput);
+        final output = await container.todoController.page(context, input);
+        return encodeRpcOutputJsonWithLuthor<CursorPage<TodoResponseDto>>(
+          output: output,
+          method: 'todo.page',
+          toJson: (output) => output.toJson((item) => item.toJson()),
+          validateJson: (json) => _$appModuleDtoValidators.validateJson(
+            'CursorPageTodoResponseDto',
+            json,
+          ),
+        );
+      },
+      metadata: metadataRegistry['todo.page']!,
       guards: [
         container.basicAppJwtAuthGuard,
         container.todoRouteLoggerGuard,
@@ -773,6 +843,44 @@ final ProcedureMetadataRegistry _$appModuleProcedureMetadata =
             value: {
               'anyOf': ['todo.read', 'todo.admin'],
             },
+          ),
+        ],
+      ),
+      const ProcedureMetadata(
+        rpcMethod: 'todo.page',
+        controllerNamespace: 'todo',
+        methodName: 'page',
+        path: RestProcedureMetadata(method: 'GET', path: '/todos/page'),
+        inputTypeCode: 'TodoPageQueryDto',
+        outputTypeCode: 'CursorPage<TodoResponseDto>',
+        description: 'List todos a page at a time, oldest first.',
+        tags: ['todo'],
+        guardTypes: [
+          'BasicAppJwtAuthGuard',
+          'TodoRouteLoggerGuard',
+          'TodoPermissionGuard',
+        ],
+        securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+        customMetadata: [
+          ProcedureCustomMetadata(
+            key: 'permissions',
+            value: {
+              'anyOf': ['todo.read', 'todo.admin'],
+            },
+          ),
+        ],
+        parameters: [
+          ProcedureParameterMetadata(
+            parameterName: 'cursor',
+            wireName: 'cursor',
+            source: ProcedureParameterSourceKind.query,
+            typeCode: 'String?',
+          ),
+          ProcedureParameterMetadata(
+            parameterName: 'limit',
+            wireName: 'limit',
+            source: ProcedureParameterSourceKind.query,
+            typeCode: 'int',
           ),
         ],
       ),
@@ -1171,6 +1279,11 @@ DtoSchemaRegistry _$createAppModuleDtoSchemaRegistry() {
 
 DtoSchemaRegistry dartOrpcCreateAppModuleDtoSchemaRegistry() =>
     _$createAppModuleDtoSchemaRegistry();
+
+final LuthorDtoValidators _$appModuleDtoValidators = LuthorDtoValidators(
+  _$createAppModuleDtoSchemaRegistry(),
+  schemas: {'TodoResponseDto': $TodoResponseDtoSchema},
+);
 
 class AppClient {
   AppClient({required RpcClientTransports transports})
