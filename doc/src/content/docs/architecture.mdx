@@ -49,12 +49,15 @@ REST returns the encoded result directly on success and the same error envelope 
 
 Explicitly enable `webSocket: const RpcWebSocketServerOptions()`. The default path is `/rpc/ws`, and clients must request `Sec-WebSocket-Protocol: dart-orpc.v1`. The bundled client negotiates it automatically.
 
-Frames are UTF-8 JSON **text** messages. Each call has a string ID. Unary calls and server streams may be multiplexed over one connection.
+Frames are UTF-8 JSON **text** messages. Each call has a string ID. Calls of every kind may be multiplexed over one connection.
 
 | Direction | Frame | Meaning |
 | --- | --- | --- |
-| Client → server | `call` | Invoke with `kind: unary` or `kind: stream` |
+| Client → server | `call` | Invoke with `kind` `unary`, `stream`, `clientStream` or `bidiStream` |
+| Client → server | `send` | One streamed input in `data`, within the granted count |
+| Client → server | `end` | No more inputs |
 | Client → server | `cancel` | Cancel the invocation with the matching ID |
+| Server → client | `pull` | Grants `count` more inputs |
 | Server → client | `result` | Unary result in `data` |
 | Server → client | `next` | One stream item in `data` |
 | Server → client | `complete` | Stream ended normally |
@@ -80,7 +83,19 @@ Frames are UTF-8 JSON **text** messages. Each call has a string ID. Unary calls 
 {"type":"error","id":"1","error":{"code":"CANCELLED","message":"RPC call was cancelled."}}
 ```
 
-Limits bound frame sizes, active calls, connections, and outbound queues. Reconnection, event replay, browser adapters, client streaming, and bidirectional RPC streams are not provided.
+A client-stream or bidirectional call sends no `input`. When the procedure starts reading, after its guards pass, the server grants `inputWindow` inputs with a `pull` frame, and grants more as the procedure reads them. The client sends at most the granted number of `send` frames, then `end`. A client stream answers with one `result`; a bidirectional call answers with `next` frames and `complete`.
+
+```json
+{"type":"call","id":"2","kind":"clientStream","method":"todo.importMany"}
+{"type":"pull","id":"2","count":16}
+{"type":"send","id":"2","data":{"title":"milk"}}
+{"type":"end","id":"2"}
+{"type":"result","id":"2","data":{"items":[{"id":1,"title":"milk","completed":false}]}}
+```
+
+Sending more inputs than granted fails the call with `RESOURCE_EXHAUSTED`. A `send` after `end`, a second `end`, inputs for a call that takes none, or a `kind` that does not match the procedure fail it with `BAD_REQUEST`. Inputs for a call that already ended are ignored.
+
+Limits bound frame sizes, active calls, connections, outbound queues, and unread inputs. Reconnection and resumable streams are opt-in; see [Reconnect and resume](/dart-orpc/guides/websocket-streaming#reconnect-and-resume). Browser adapters are not provided.
 
 ## SSE protocol
 

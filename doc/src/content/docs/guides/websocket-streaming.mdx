@@ -1,6 +1,6 @@
 ---
 title: WebSocket Streaming
-description: Enable typed server streams, configure transport capabilities, and manage connection lifetime.
+description: Enable typed server, client and bidirectional streams, configure transport capabilities, and manage connection lifetime.
 ---
 
 ## Enable WebSocket explicitly
@@ -28,6 +28,44 @@ To let clients survive a dropped connection, see [Reconnect and resume](#reconne
 
 The optional SSE mapping adds an HTTP view. Dispose service-owned stream controllers through `RpcDisposable`, and propagate cancellation for expensive producers.
 
+## Stream inputs from the client
+
+A procedure whose `@RpcInput` parameter is a `Stream<T>` reads its inputs as the client sends them. Return a `Future<O>` for a client stream, which answers once, or a `Stream<O>` for a bidirectional call, which answers as it goes:
+
+```dart
+@RpcMethod(name: 'importMany')
+Future<TodoListResponseDto> importMany(
+  RpcContext _,
+  @RpcInput() Stream<CreateTodoDto> todos,
+) {
+  return todoService.importMany(todos.map((todo) => todo.title));
+}
+
+@RpcMethod(name: 'search')
+Stream<TodoListResponseDto> search(
+  RpcContext _,
+  @RpcInput() Stream<SearchTodosDto> queries,
+) {
+  return queries.asyncMap((query) => todoService.search(query.text));
+}
+```
+
+The generated client takes the inputs as a stream:
+
+```dart
+final imported = await client.todo.importMany(
+  Stream.fromIterable([CreateTodoDto(title: 'milk'), CreateTodoDto(title: 'bread')]),
+);
+
+final queries = StreamController<SearchTodosDto>();
+client.todo.search(queries.stream).listen((results) => show(results.items));
+queries.add(const SearchTodosDto(text: 'milk'));
+```
+
+Each input is decoded and validated like a unary input; the first one that fails ends the call with `BAD_REQUEST`. Guards run once, before the procedure reads any input. The client only reads your stream as fast as the procedure consumes it: the server grants inputs in windows of `RpcWebSocketServerOptions.inputWindow` (16 by default), and a slow procedure pauses your stream instead of filling server memory. Cancelling the call, or the procedure finishing early, cancels your input stream.
+
+These procedures only travel over WebSocket. Generation rejects a REST mapping, `@ResumableStream`, other parameters, and inputs that are not DTOs or that hold `RpcFile`s. They are left out of OpenAPI, and `POST /rpc` rejects them. If the connection drops mid-call, the call fails with a `connection` error, even with a reconnect policy, because the inputs already sent cannot be replayed. `InMemoryRpcTransport` runs them too, for tests.
+
 ## Configure clients by capability
 
 ```dart
@@ -49,7 +87,7 @@ try {
 }
 ```
 
-The example shows ownership/cleanup; keep the subscription active for your actual application lifetime before cancelling it. `duplex` allows unary calls and server streams on one socket. Use `split(unary: http, streaming: socket)` to keep ordinary calls on HTTP. See [Client API](/dart-orpc/packages/client).
+The example shows ownership/cleanup; keep the subscription active for your actual application lifetime before cancelling it. `duplex` allows unary calls and all kinds of streams on one socket. Use `split(unary: http, streaming: socket)` to keep ordinary calls on HTTP. See [Client API](/dart-orpc/packages/client).
 
 Subscription cancellation sends a `cancel` frame for its invocation ID, at once, even while the stream is quiet. Without a reconnect policy, a broken socket fails pending calls and streams and closes the transport. The transport exposes `pendingCalls`, `state`, `stateChanges` and asynchronous `close()` for lifecycle management.
 
@@ -117,4 +155,4 @@ Connection `authorize` runs before upgrade. Procedure guards run for each invoca
 
 ## Scope and guarantees
 
-Supported: unary and server-to-client streams, multiplexing, cancellation, ping/pong, bounded output, graceful close, opt-in reconnection, and resumable streams. Not implemented: client-to-server application streams and bidirectional RPC streams. Delivery after a reconnect is only as complete as the procedure's replay: a resumable stream that keeps its history in memory loses it on a server restart.
+Supported: unary calls, server streams, client streams and bidirectional streams, multiplexing, cancellation, ping/pong, bounded output, flow-controlled inputs, graceful close, opt-in reconnection, and resumable server streams. Delivery after a reconnect is only as complete as the procedure's replay: a resumable stream that keeps its history in memory loses it on a server restart.
