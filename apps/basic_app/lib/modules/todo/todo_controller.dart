@@ -27,6 +27,20 @@ final class TodoController {
 
   @RequirePermissions(anyOf: ['todo.read', 'todo.admin'])
   @RpcMethod(
+    name: 'page',
+    path: RestMapping.get('/todos/page'),
+    description: 'List todos a page at a time, oldest first.',
+    tags: ['todo'],
+  )
+  Future<CursorPage<TodoResponseDto>> page(
+    RpcContext _,
+    @RpcInput() TodoPageQueryDto input,
+  ) {
+    return todoService.page(cursor: input.cursor, limit: input.limit);
+  }
+
+  @RequirePermissions(anyOf: ['todo.read', 'todo.admin'])
+  @RpcMethod(
     name: 'watch',
     path: RestMapping.sse('/todos/events'),
     description: 'Stream the current todo snapshot as validated events.',

@@ -16,6 +16,18 @@ abstract class CreateTodoDto with _$CreateTodoDto {
 
 @Luthor(unknownKeys: .strict)
 @freezed
+abstract class TodoPageQueryDto with _$TodoPageQueryDto {
+  const factory TodoPageQueryDto({
+    String? cursor,
+    @HasMin(1) @HasMax(100) @Default(20) int limit,
+  }) = _TodoPageQueryDto;
+
+  factory TodoPageQueryDto.fromJson(Map<String, dynamic> json) =>
+      _$TodoPageQueryDtoFromJson(json);
+}
+
+@Luthor(unknownKeys: .strict)
+@freezed
 abstract class GetTodoDto with _$GetTodoDto {
   const factory GetTodoDto({@FromPath() required int id}) = _GetTodoDto;
 

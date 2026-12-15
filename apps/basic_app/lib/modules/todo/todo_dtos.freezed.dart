@@ -284,6 +284,279 @@ as String,
 
 
 /// @nodoc
+mixin _$TodoPageQueryDto {
+
+ String? get cursor;@HasMin(1)@HasMax(100) int get limit;
+/// Create a copy of TodoPageQueryDto
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$TodoPageQueryDtoCopyWith<TodoPageQueryDto> get copyWith => _$TodoPageQueryDtoCopyWithImpl<TodoPageQueryDto>(this as TodoPageQueryDto, _$identity);
+
+  /// Serializes this TodoPageQueryDto to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as TodoPageQueryDto;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TodoPageQueryDto&&(identical(other.cursor, _this.cursor) || other.cursor == _this.cursor)&&(identical(other.limit, _this.limit) || other.limit == _this.limit));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as TodoPageQueryDto;
+  return Object.hash(runtimeType,_this.cursor,_this.limit);
+}
+
+@override
+String toString() {
+  final _this = this as TodoPageQueryDto;
+  return 'TodoPageQueryDto(cursor: ${_this.cursor}, limit: ${_this.limit})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $TodoPageQueryDtoCopyWith<$Res>  {
+  factory $TodoPageQueryDtoCopyWith(TodoPageQueryDto value, $Res Function(TodoPageQueryDto) _then) = _$TodoPageQueryDtoCopyWithImpl;
+@useResult
+$Res call({
+ String? cursor,@HasMin(1)@HasMax(100) int limit
+});
+
+
+
+
+}
+/// @nodoc
+class _$TodoPageQueryDtoCopyWithImpl<$Res>
+    implements $TodoPageQueryDtoCopyWith<$Res> {
+  _$TodoPageQueryDtoCopyWithImpl(this._self, this._then);
+
+  final TodoPageQueryDto _self;
+  final $Res Function(TodoPageQueryDto) _then;
+
+/// Create a copy of TodoPageQueryDto
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? cursor = freezed,Object? limit = null,}) {
+  return _then(TodoPageQueryDto(
+cursor: freezed == cursor ? _self.cursor : cursor // ignore: cast_nullable_to_non_nullable
+as String?,limit: null == limit ? _self.limit : limit // ignore: cast_nullable_to_non_nullable
+as int,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [TodoPageQueryDto].
+extension TodoPageQueryDtoPatterns on TodoPageQueryDto {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _TodoPageQueryDto value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _TodoPageQueryDto() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _TodoPageQueryDto value)  $default,){
+final _that = this;
+switch (_that) {
+case _TodoPageQueryDto():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _TodoPageQueryDto value)?  $default,){
+final _that = this;
+switch (_that) {
+case _TodoPageQueryDto() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String? cursor, @HasMin(1)@HasMax(100)  int limit)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _TodoPageQueryDto() when $default != null:
+return $default(_that.cursor,_that.limit);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String? cursor, @HasMin(1)@HasMax(100)  int limit)  $default,) {final _that = this;
+switch (_that) {
+case _TodoPageQueryDto():
+return $default(_that.cursor,_that.limit);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String? cursor, @HasMin(1)@HasMax(100)  int limit)?  $default,) {final _that = this;
+switch (_that) {
+case _TodoPageQueryDto() when $default != null:
+return $default(_that.cursor,_that.limit);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _TodoPageQueryDto implements TodoPageQueryDto {
+  const _TodoPageQueryDto({this.cursor, @HasMin(1)@HasMax(100) this.limit = 20});
+  factory _TodoPageQueryDto.fromJson(Map<String, dynamic> json) => _$TodoPageQueryDtoFromJson(json);
+
+@override final  String? cursor;
+@override@JsonKey()@HasMin(1)@HasMax(100) final  int limit;
+
+/// Create a copy of TodoPageQueryDto
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$TodoPageQueryDtoCopyWith<_TodoPageQueryDto> get copyWith => __$TodoPageQueryDtoCopyWithImpl<_TodoPageQueryDto>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$TodoPageQueryDtoToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TodoPageQueryDto&&(identical(other.cursor, cursor) || other.cursor == cursor)&&(identical(other.limit, limit) || other.limit == limit));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,cursor,limit);
+}
+
+@override
+String toString() {
+    return 'TodoPageQueryDto(cursor: $cursor, limit: $limit)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$TodoPageQueryDtoCopyWith<$Res> implements $TodoPageQueryDtoCopyWith<$Res> {
+  factory _$TodoPageQueryDtoCopyWith(_TodoPageQueryDto value, $Res Function(_TodoPageQueryDto) _then) = __$TodoPageQueryDtoCopyWithImpl;
+@override @useResult
+$Res call({
+ String? cursor,@HasMin(1)@HasMax(100) int limit
+});
+
+
+
+
+}
+/// @nodoc
+class __$TodoPageQueryDtoCopyWithImpl<$Res>
+    implements _$TodoPageQueryDtoCopyWith<$Res> {
+  __$TodoPageQueryDtoCopyWithImpl(this._self, this._then);
+
+  final _TodoPageQueryDto _self;
+  final $Res Function(_TodoPageQueryDto) _then;
+
+/// Create a copy of TodoPageQueryDto
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? cursor = freezed,Object? limit = null,}) {
+  return _then(_TodoPageQueryDto(
+cursor: freezed == cursor ? _self.cursor : cursor // ignore: cast_nullable_to_non_nullable
+as String?,limit: null == limit ? _self.limit : limit // ignore: cast_nullable_to_non_nullable
+as int,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
 mixin _$GetTodoDto {
 
 @FromPath() int get id;
