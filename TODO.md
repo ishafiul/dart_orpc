@@ -32,10 +32,11 @@ on dart_orpc. Ordered by dependency: each item builds on the ones above it.
 - [ ] **HTTP-003 · P1 · Security:** Harden the custom HTTP implementation and expand
   security and edge-case coverage.
 - [ ] **CLIENTGEN-001 · P1 · Feature:** Add non-Dart client generation.
-- [ ] **TRANSPORT-007 · P1 · Feature:** Add an SSE or HTTP-stream client transport,
-  so server streams work where WebSocket is blocked or unwanted (proxies,
-  plain HTTP infrastructure); today they are only consumable through
-  `WebSocketRpcTransport`.
+- [ ] **HTTP-009 · P2 · Fix:** On the `dart:io` backend, an SSE response (REST
+  or RPC) notices a client that went away only on its next write, so with
+  `sseHeartbeatInterval: Duration.zero` a quiet stream whose client left is
+  never cancelled. Cancel it when the connection closes, as rust_http does
+  (BUG-008). Found while adding TRANSPORT-007.
 - [ ] **OAPI-003 · P2 · Feature:** Add operation summaries, deprecation, examples,
   and schema mappings for the remaining Luthor annotations to OpenAPI output:
   `@IsUrl`, `@IsIp`, `@IsCuid`, `@IsCuid2`, `@IsEmoji`, `@StartsWith`,
@@ -69,6 +70,12 @@ No items in progress.
 No blocked items.
 
 ## Done
+- [x] **TRANSPORT-007 · P1 · Feature:** `HttpRpcTransport` subscribes to server
+  streams: `POST /rpc` or `/rpc/{method}` with `accept: text/event-stream`
+  streams the procedure as SSE, and the transport reads it, so one HTTP
+  transport serves unary calls and server streams, in browsers too (they
+  can't authenticate a WebSocket upgrade, AUTH-003). ShopChat's Flutter web
+  client needed it to stream chat with a bearer token.
 
 - [x] **HTTP-008 · P1 · Feature:** `RestMapping.ssePost` maps a server stream
   to a `POST` route that takes its input as a JSON body and streams

@@ -918,6 +918,8 @@ RpcHttpDispatch createRpcHttpDispatch({
         contextFactory: contextFactory,
         encodeJson: encodeJson,
         mapError: mapError,
+        sseHeartbeatInterval: sseHeartbeatInterval,
+        sseFlushEachChunk: sseFlushEachChunk,
       );
     }
 
@@ -1070,6 +1072,12 @@ bool _isReservedRpcPath(String path) {
 /// Answers an RPC call: `POST /rpc` with a `{method, input}` envelope, or
 /// `POST /rpc/{method}` with the input itself as the body (none when the
 /// body is empty). Both answer with the same envelope.
+///
+/// A server-stream procedure called with `accept: text/event-stream` streams
+/// its events as server-sent events instead, framed like a
+/// `RestMapping.sse` route: one `data:` line per event, then
+/// `event: dart-orpc-complete` or `event: dart-orpc-error`. This is what
+/// `HttpRpcTransport.subscribe` reads.
 Future<RpcHttpResponse> _handleRpcRequest(
   RpcHttpRequest request, {
   required String path,
@@ -1078,6 +1086,8 @@ Future<RpcHttpResponse> _handleRpcRequest(
   RpcContextFactory? contextFactory,
   required Object Function(Object?) encodeJson,
   RpcErrorMapper? mapError,
+  required Duration sseHeartbeatInterval,
+  required bool sseFlushEachChunk,
 }) async {
   if (request.method != 'POST') {
     return _jsonResponse(
@@ -1137,6 +1147,35 @@ Future<RpcHttpResponse> _handleRpcRequest(
     );
     final context = built is Future<RpcContext> ? await built : built;
 
+    if (_acceptsEventStream(request) &&
+        procedures.kindOf(rpcRequest.method) ==
+            RpcProcedureKind.serverStream) {
+      final response = RpcHttpResponse.streaming(
+        statusCode: HttpStatus.ok,
+        headers: const {
+          'content-type': 'text/event-stream; charset=utf-8',
+          'cache-control': 'no-cache',
+          'connection': 'keep-alive',
+          'x-accel-buffering': 'no',
+        },
+        body: encodeSseResponseBody(
+          procedures.dispatchStream(context, rpcRequest),
+          heartbeatInterval: sseHeartbeatInterval,
+          cancellation: context.cancellation,
+          onError: request.onError,
+          mapError: mapError,
+        ),
+        flushEachChunk: sseFlushEachChunk,
+      );
+      final control = context.binding(rpcHttpResponseKey);
+      return control == null || control._isUnused
+          ? response
+          : response.copyWith(
+              headers: {...response.headers, ...control.headers},
+              cookies: [...response.cookies, ...control.cookies],
+            );
+    }
+
     final data = await procedures.dispatchUnary(context, rpcRequest);
     final response = _jsonResponse(
       HttpStatus.ok,
@@ -1166,6 +1205,16 @@ Future<RpcHttpResponse> _handleRpcRequest(
       request,
     );
   }
+}
+
+/// Whether [request] asks for `text/event-stream`.
+bool _acceptsEventStream(RpcHttpRequest request) {
+  final accept = lookupRestHeader(request.headers, 'accept');
+  if (accept == null) return false;
+  return accept
+      .split(',')
+      .any((type) => type.split(';').first.trim().toLowerCase() ==
+          'text/event-stream');
 }
 
 /// The JSON document of a multipart body, with its files in place.
