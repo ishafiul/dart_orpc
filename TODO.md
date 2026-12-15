@@ -10,10 +10,6 @@ Do not add release, package publication, or pub.dev tasks to this tracker.
 Framework gaps found while designing ShopChat, an AI shopping assistant built
 on dart_orpc. Ordered by dependency: each item builds on the ones above it.
 
-- [ ] **AUTH-001 · P1 · Feature:** JWT (HMAC, RSA and ECDSA signatures;
-  `exp`, `nbf`, `iss` and `aud` checks; key rotation by `kid`) and API-key
-  authentication guards that bind a typed principal, so apps stop
-  hand-writing them.
 - [ ] **GEN-004 · P2 · Feature:** Support sealed-union DTOs discriminated by a
   key, and generic DTO outputs such as `Paginated<T>`, across validation,
   OpenAPI (`oneOf` with `discriminator`) and the generated client, and add
@@ -63,6 +59,13 @@ No blocked items.
 
 ## Done
 
+- [x] **AUTH-001 · P1 · Feature:** New `dart_orpc_auth` package, exported
+  by the facade: `JwtVerifier` (HMAC, RSA and ECDSA, each key bound to one
+  algorithm; `exp`, `nbf`, `iss` and `aud` with leeway; key rotation by
+  `kid` from `JwtKeySet` or a cached `RemoteJwks`), and `JwtAuthGuard<P>`
+  and `ApiKeyAuthGuard<P>` that bind a typed principal. `@ApiKeyAuth`
+  documents API keys as an OpenAPI `apiKey` scheme. `basic_app`'s JWT guard
+  now extends `JwtAuthGuard`.
 - [x] **ERR-003 · P1 · Feature:** `RpcErrorCode` is a class: apps declare
   codes such as `const RpcErrorCode('CART_LOCKED', 423)`, sent through the
   same `RpcException` and envelope on every transport. Clients decode an

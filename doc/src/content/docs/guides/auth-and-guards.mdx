@@ -7,7 +7,7 @@ description: Declare bearer contracts, enforce application-owned auth, and attac
 
 ## Authentication is application-owned
 
-The framework supplies guard execution, bearer contract metadata, context bindings, and client token options. Your app chooses token issuance, verification, sessions, permission storage, and identity models.
+The framework supplies guard execution, bearer and API key contract metadata, context bindings, client token options, and [ready-made JWT and API key guards](#built-in-jwt-and-api-key-guards). Your app chooses token issuance, sessions, permission storage, and identity models.
 
 `@BearerAuth` describes the public bearer requirement. **It does not validate a token on its own.** Its guard must also appear in `@UseGuards`, and that guard must be resolvable through module providers.
 
@@ -45,7 +45,70 @@ The model that covers every transport:
 
 Use middleware or `authorize` in addition, for checks that belong to the HTTP request or the connection, not instead of the guards.
 
-`apps/basic_app` follows this model: `BasicAppJwtAuthGuard` verifies the token and binds an `AuthUser`, and `TodoPermissionGuard` checks its permissions.
+`apps/basic_app` follows this model: `BasicAppJwtAuthGuard`, a `JwtAuthGuard<AuthUser>`, verifies the token and binds an `AuthUser`, and `TodoPermissionGuard` checks its permissions.
+
+## Built-in JWT and API key guards
+
+`JwtAuthGuard<P>` verifies a bearer token and binds your principal type `P`. Extend it with the verifier, the binding key, and how a verified token maps to a principal:
+
+```dart
+final class AppJwtGuard extends JwtAuthGuard<AuthUser> {
+  AppJwtGuard(AppConfig config)
+    : _verifier = JwtVerifier(
+        keys: RemoteJwks(config.jwksUri),
+        issuers: {config.issuer},
+        audiences: {'shop-api'},
+      );
+
+  final JwtVerifier _verifier;
+
+  @override
+  JwtVerifier verifierFor(RpcContext context) => _verifier;
+
+  @override
+  RpcContextKey<AuthUser> get principalKey => authUserKey;
+
+  @override
+  AuthUser? principal(VerifiedJwt jwt, RpcContext context) =>
+      switch (jwt.subject) {
+        final id? => AuthUser(id: id),
+        null => null,
+      };
+}
+```
+
+This assumes an application `AppConfig`, `AuthUser` and `authUserKey`. List the guard in the module's providers and in `@UseGuards`, with `@BearerAuth(guard: AppJwtGuard)`, as above. `verifierFor` receives the call's context, so a verifier can come from a binding, or differ per tenant; return the same instance each time, so `RemoteJwks` keeps its cache.
+
+`JwtVerifier`:
+
+- **Keys.** `JwtKeySet([JwtKey.hmac(...), JwtKey.rsaPem(...), JwtKey.ecPem(...)])` holds fixed keys; `JwtKey.fromJwk` and `JwtKeySet.fromJwks` read JSON Web Keys. `RemoteJwks(uri)` fetches an identity provider's key set, caches it for `cacheFor`, and refetches as soon as a token names an unknown `kid`, at most once per `minRefreshInterval`. If a refetch fails, it keeps using the cached keys. `JwtVerifier.hmac(secret)` is shorthand for one shared secret.
+- **Algorithms.** HMAC (`HS256`/`384`/`512`), RSA (`RS*`, `PS*`) and ECDSA (`ES256`/`384`/`512`). Each key verifies only its own algorithm, so `alg: none` and algorithm-confusion tokens fail. HMAC secrets must be at least as long as the hash (32 bytes for `HS256`), and RSA keys at least 2048 bits.
+- **Claims.** `exp` is required unless `requireExpiration: false`; `exp` and `nbf` allow `leeway` (30 seconds by default) of clock skew. `issuers` and `audiences` restrict `iss` and `aud` when they are not empty.
+
+A missing token, a rejected token, or a `null` principal fails the call with `UNAUTHORIZED` and a generic message. The reason, a `JwtVerificationException` with a `JwtFailure` such as `expired`, is the exception's server-only `diagnostic`, so it reaches `onError` but never the client.
+
+`ApiKeyAuthGuard<P>` does the same for an API key header, `x-api-key` by default. `ApiKeySet` maps a fixed set of keys to principals, keeping only their SHA-256 hashes and comparing in constant time; `ApiKeySet.hashed` takes hashes from configuration (`hashApiKey` computes them):
+
+```dart
+final class PartnerKeyGuard extends ApiKeyAuthGuard<Partner> {
+  PartnerKeyGuard(AppConfig config) : _keys = ApiKeySet(config.partnerKeys);
+
+  final ApiKeySet<Partner> _keys;
+
+  @override
+  RpcContextKey<Partner> get principalKey => partnerKey;
+
+  @override
+  Partner? principal(String apiKey, RpcContext context) => _keys[apiKey];
+}
+
+@ApiKeyAuth(guard: PartnerKeyGuard)
+@UseGuards([PartnerKeyGuard])
+@Controller('partner')
+final class PartnerController { /* ... */ }
+```
+
+`@ApiKeyAuth(header: ..., scheme: ...)` documents the header as an OpenAPI `apiKey` security scheme and gives the generated client methods `RpcCallOptions`, so callers can pass the header per call. Override `keySource` (or `tokenSource` on the JWT guard) to read the credential elsewhere, such as `HeaderCredentialSource('x-session')`.
 
 ## Guard API
 
