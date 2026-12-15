@@ -70,7 +70,7 @@ No blocked items.
 
 ## Done
 
-- [x] **HTTP-007 · P1 · Feature:** `RestMapping.ssePost` maps a server stream
+- [x] **HTTP-008 · P1 · Feature:** `RestMapping.ssePost` maps a server stream
   to a `POST` route that takes its input as a JSON body and streams
   server-sent events. `RestMapping.sse` is `GET` only, so a stream's input
   had to go in the URL, where proxies and access logs keep it. That's wrong
