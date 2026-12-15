@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:dart_orpc_core/dart_orpc_core.dart';
@@ -170,7 +171,17 @@ final class WebSocketRpcTransport implements RpcDuplexTransport {
       call.sent = true;
     } on Object catch (error) {
       _pending.remove(id);
-      call.fail(_asClientException(error, RpcClientErrorKind.encoding));
+      call.fail(
+        error is JsonUnsupportedObjectError &&
+                error.unsupportedObject is RpcFile
+            ? RpcClientException(
+                'RPC method "${request.method}" sends files, which need '
+                'HttpRpcTransport: WebSocket frames carry only JSON.',
+                kind: RpcClientErrorKind.encoding,
+                cause: error,
+              )
+            : _asClientException(error, RpcClientErrorKind.encoding),
+      );
     }
   }
 

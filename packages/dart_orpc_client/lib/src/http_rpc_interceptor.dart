@@ -8,13 +8,21 @@ final class HttpRpcRequest {
     required Map<String, String> headers,
     required this.body,
     required this.rpcRequest,
+    this.bodyBytes,
     this.cancellation = RpcCancellationSignal.none,
   }) : headers = Map.unmodifiable(headers);
 
   final String method;
   final Uri uri;
   final Map<String, String> headers;
+
+  /// The JSON body. Empty when [bodyBytes] carries the request.
   final String body;
+
+  /// A binary body, sent instead of [body]: the `multipart/form-data`
+  /// encoding of an input that holds `RpcFile`s.
+  final List<int>? bodyBytes;
+
   final RpcRequest rpcRequest;
 
   /// Cancelled when the call stops: its `RpcCallOptions.timeout` passed or
@@ -27,12 +35,14 @@ final class HttpRpcRequest {
     Uri? uri,
     Map<String, String>? headers,
     String? body,
+    List<int>? bodyBytes,
   }) {
     return HttpRpcRequest(
       method: method ?? this.method,
       uri: uri ?? this.uri,
       headers: headers ?? this.headers,
       body: body ?? this.body,
+      bodyBytes: bodyBytes ?? this.bodyBytes,
       rpcRequest: rpcRequest,
       cancellation: cancellation,
     );
