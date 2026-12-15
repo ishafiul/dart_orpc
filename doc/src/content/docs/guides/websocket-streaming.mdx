@@ -24,6 +24,8 @@ Stream<TodoChangeResponseDto> watchLive(RpcContext context) {
 }
 ```
 
+To let clients survive a dropped connection, see [Reconnect and resume](#reconnect-and-resume).
+
 The optional SSE mapping adds an HTTP view. Dispose service-owned stream controllers through `RpcDisposable`, and propagate cancellation for expensive producers.
 
 ## Configure clients by capability
@@ -49,7 +51,44 @@ try {
 
 The example shows ownership/cleanup; keep the subscription active for your actual application lifetime before cancelling it. `duplex` allows unary calls and server streams on one socket. Use `split(unary: http, streaming: socket)` to keep ordinary calls on HTTP. See [Client API](/dart-orpc/packages/client).
 
-Subscription cancellation sends a `cancel` frame for its invocation ID. A broken socket fails pending calls/streams. The transport exposes `pendingCalls` and asynchronous `close()` for lifecycle management.
+Subscription cancellation sends a `cancel` frame for its invocation ID, at once, even while the stream is quiet. Without a reconnect policy, a broken socket fails pending calls and streams and closes the transport. The transport exposes `pendingCalls`, `state`, `stateChanges` and asynchronous `close()` for lifecycle management.
+
+## Reconnect and resume
+
+Pass a `WebSocketReconnectPolicy` to make the transport open a new connection when the old one drops:
+
+```dart
+final socket = await WebSocketRpcTransport.connect(
+  Uri.parse('ws://127.0.0.1:3000/rpc/ws'),
+  reconnect: const WebSocketReconnectPolicy(),
+);
+socket.stateChanges.listen((state) => print(state)); // reconnecting, connected
+```
+
+Before attempt `n` it waits `retry.backoff(n)`, exponential with jitter, from a [`RetryPolicy`](/dart-orpc/guides/retries-and-delays). The default makes 8 attempts, starting at 250 ms and capped at 30 seconds. While it reconnects, new calls wait for the new connection. If every attempt fails, all waiting work fails with a `connection` error and the transport closes.
+
+What happens to calls in flight when the connection drops:
+
+| Call | Outcome |
+| --- | --- |
+| Unary call already sent | Fails with a `connection` error. The server may have run it, so replaying it is your decision. |
+| Stream with no events yet | Subscribes again on the new connection. |
+| Resumable stream with events | Resumes after the last event it delivered. |
+| Other stream with events | Fails with a `connection` error, because subscribing again would repeat events. |
+
+A stream becomes resumable when its events carry a cursor. Mark the procedure with `@ResumableStream` and name the event field that orders the events. The field must be a non-null `String` or `int`; generation checks this.
+
+```dart
+@ResumableStream(cursor: 'sequence')
+@RpcMethod(name: 'watchLive', path: RestMapping.sse('/todos/live-events'))
+Stream<TodoChangeResponseDto> watchLive(RpcContext context) {
+  return service.watchChanges(after: context.resumeCursor);
+}
+```
+
+The server tags every event with its cursor: a `cursor` on WebSocket `next` frames and an `id:` line on SSE. A reconnecting client sends the last cursor back, as `resumeAfter` on the WebSocket call frame or as the SSE `Last-Event-ID` header. The procedure reads it from `context.resumeCursor`, which is `null` on a fresh subscription. The procedure owns the replay: it must yield every event after the cursor. basic_app keeps its last 256 changes in memory and fails with `CONFLICT` when a cursor is older than that, so the client knows to reload. A durable feed would read from its event table instead.
+
+If an event lacks its cursor, the stream fails with `INTERNAL_ERROR`. A `resumeAfter` sent to a procedure that is not resumable is rejected with `BAD_REQUEST`.
 
 ## Errors
 
@@ -78,4 +117,4 @@ Connection `authorize` runs before upgrade. Procedure guards run for each invoca
 
 ## Scope and guarantees
 
-Supported: unary and server-to-client streams, multiplexing, cancellation, ping/pong, bounded output, graceful close. Not implemented: client-to-server application streams, bidirectional RPC streams, reconnection, resumable event cursors, replay, or bundled browser WebSocket transport. Persist events and build explicit delivery semantics when missing updates is unacceptable.
+Supported: unary and server-to-client streams, multiplexing, cancellation, ping/pong, bounded output, graceful close, opt-in reconnection, and resumable streams. Not implemented: client-to-server application streams and bidirectional RPC streams. Delivery after a reconnect is only as complete as the procedure's replay: a resumable stream that keeps its history in memory loses it on a server restart.

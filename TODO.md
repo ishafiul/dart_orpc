@@ -10,9 +10,6 @@ Do not add release, package publication, or pub.dev tasks to this tracker.
 Framework gaps found while designing ShopChat, an AI shopping assistant built
 on dart_orpc. Ordered by dependency: each item builds on the ones above it.
 
-- [ ] **TRANSPORT-004 · P2 · Feature:** Opt-in WebSocket reconnection with
-  backoff, and resumable server streams: events carry a cursor, and a
-  reconnecting client resumes after the last one it received.
 - [ ] **TRANSPORT-001 · P1 · Feature:** Add multipart upload support.
 - [ ] **TRANSPORT-006 · P2 · Feature:** Add client-streaming and bidirectional
   RPC after the server-streaming protocol has stabilized.
@@ -59,6 +56,17 @@ No blocked items.
 
 ## Done
 
+- [x] **TRANSPORT-004 · P2 · Feature:** Opt-in WebSocket reconnection
+  (`WebSocketReconnectPolicy`, backoff from `RetryPolicy`, observable
+  `stateChanges`) and resumable server streams. `@ResumableStream(cursor:)`
+  names a checked event field; the server tags events with it (WebSocket
+  `next.cursor`, SSE `id:`), and a reconnecting client's last cursor
+  (`resumeAfter`, `Last-Event-ID`) reaches the procedure as
+  `context.resumeCursor`. Sent unary calls fail on loss; streams resume,
+  resubscribe when nothing was delivered, or fail when they cannot resume
+  without repeats. Also fixes `RpcStreamCaller`: cancelling a quiet stream
+  now cancels the transport call at once instead of waiting for the next
+  event.
 - [x] **GEN-004 · P2 · Feature:** Freezed union DTOs and generic DTO
   instances, such as `CursorPage<TodoDto>`, as procedure inputs (unions
   only), outputs and stream events. Each variant and instance gets its own
