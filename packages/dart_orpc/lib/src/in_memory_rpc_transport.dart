@@ -21,15 +21,17 @@ import 'package:dart_orpc_http/dart_orpc_http.dart';
 /// A unary call goes through the app's handler as `POST /rpc` (middleware,
 /// context factory, guards, validation, error mapping and encoding), so it
 /// answers as a real HTTP call does. A stream call runs the procedure with
-/// the context a WebSocket connection gets. Requests, results and stream
-/// events are encoded to JSON and back, so a value that would not survive
-/// the wire fails here too.
+/// the context a WebSocket connection gets, and so do client-stream and
+/// bidirectional calls. Requests, streamed inputs, results and stream events
+/// are encoded to JSON and back, so a value that would not survive the wire
+/// fails here too.
 ///
 /// What only a socket does is skipped: request IDs, CORS, rate limiting,
 /// compression, body size limits and `onComplete`.
 final class InMemoryRpcTransport
     implements
         RpcDuplexTransport,
+        RpcInputStreamTransport,
         RpcUnaryTransportWithOptions,
         RpcStreamTransportWithOptions {
   InMemoryRpcTransport(
@@ -82,7 +84,55 @@ final class InMemoryRpcTransport
   Stream<Object?> subscribeWithOptions(
     RpcRequest request, {
     RpcCallOptions? options,
-  }) {
+  }) => _open(
+    request.method,
+    options,
+    (context) => app.procedures.dispatchStream(context, _overTheWire(request)),
+  );
+
+  @override
+  Stream<Object?> clientStream(String method, Stream<Object?> inputs) =>
+      _openInputStream(method, inputs, RpcProcedureKind.clientStream);
+
+  @override
+  Stream<Object?> bidiStream(String method, Stream<Object?> inputs) =>
+      _openInputStream(method, inputs, RpcProcedureKind.bidiStream);
+
+  /// Checks the procedure's kind as the WebSocket server does, then streams
+  /// [inputs] to it. The handler pulls them, so a slow one pauses [inputs].
+  Stream<Object?> _openInputStream(
+    String method,
+    Stream<Object?> inputs,
+    RpcProcedureKind kind,
+  ) {
+    final actual = app.procedures.metadataOf(method)?.kind;
+    if (actual != null && actual != kind) {
+      return Stream.error(
+        _roundTripError(
+          RpcException.badRequest(
+            'RPC method "$method" is a ${actual.name} procedure, not a '
+            '${kind.name} one.',
+          ),
+        ),
+      );
+    }
+    return _open(
+      method,
+      null,
+      (context) => app.procedures.dispatchInputStream(
+        context,
+        method,
+        inputs.map(_roundTrip),
+      ),
+    );
+  }
+
+  /// Runs [dispatch] with a WebSocket-like context and relays its events.
+  Stream<Object?> _open(
+    String method,
+    RpcCallOptions? options,
+    Stream<Object?> Function(RpcContext context) dispatch,
+  ) {
     final cancellation = RpcCancellationSource();
     StreamSubscription<Object?>? events;
     late final StreamController<Object?> controller;
@@ -97,16 +147,14 @@ final class InMemoryRpcTransport
         );
         final context = await _streamContext(httpRequest, cancellation);
         if (controller.isClosed) return;
-        events = app.procedures
-            .dispatchStream(context, _overTheWire(request))
-            .listen(
-              (event) => controller.add(_roundTrip(event)),
-              onError: (Object error, StackTrace stackTrace) =>
-                  _fail(controller, error, stackTrace, request.method),
-              onDone: controller.close,
-            );
+        events = dispatch(context).listen(
+          (event) => controller.add(_roundTrip(event)),
+          onError: (Object error, StackTrace stackTrace) =>
+              _fail(controller, error, stackTrace, method),
+          onDone: controller.close,
+        );
       } on Object catch (error, stackTrace) {
-        _fail(controller, error, stackTrace, request.method);
+        _fail(controller, error, stackTrace, method);
         await controller.close();
       }
     }

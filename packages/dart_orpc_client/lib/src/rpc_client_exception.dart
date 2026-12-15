@@ -63,6 +63,16 @@ final class RpcClientConfigurationException extends RpcClientException {
     );
   }
 
+  factory RpcClientConfigurationException.missingInputStreaming(
+    String method,
+  ) {
+    return RpcClientConfigurationException(
+      'RPC method "$method" streams its inputs, which needs a streaming '
+      'transport that implements RpcInputStreamTransport, such as '
+      'WebSocketRpcTransport.',
+    );
+  }
+
   @override
   String toString() => 'RpcClientConfigurationException: $message';
 }

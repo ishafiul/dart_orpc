@@ -4,7 +4,20 @@ import 'package:dart_orpc_core/dart_orpc_core.dart';
 
 const String rpcWebSocketSubprotocol = 'dart-orpc.v1';
 
-enum RpcWebSocketCallKind { unary, stream }
+enum RpcWebSocketCallKind {
+  unary,
+  stream,
+
+  /// The client streams inputs with [RpcWebSocketSendFrame]s and the server
+  /// answers with one [RpcWebSocketResultFrame].
+  clientStream,
+
+  /// Both sides stream: inputs in [RpcWebSocketSendFrame]s, outputs in
+  /// [RpcWebSocketNextFrame]s.
+  bidiStream;
+
+  bool get hasInputStream => this == clientStream || this == bidiStream;
+}
 
 sealed class RpcWebSocketFrame {
   const RpcWebSocketFrame();
@@ -39,6 +52,41 @@ final class RpcWebSocketCallFrame extends RpcWebSocketFrame {
     'input': input,
     'resumeAfter': ?resumeAfter,
   };
+}
+
+/// The client's next input on a client-stream or bidirectional call. It may
+/// only send as many as [RpcWebSocketPullFrame]s have granted.
+final class RpcWebSocketSendFrame extends RpcWebSocketFrame {
+  const RpcWebSocketSendFrame({required this.id, this.data});
+
+  final String id;
+  final Object? data;
+
+  @override
+  JsonObject toJson() => {'type': 'send', 'id': id, 'data': data};
+}
+
+/// The client has sent its last input on the call.
+final class RpcWebSocketEndFrame extends RpcWebSocketFrame {
+  const RpcWebSocketEndFrame(this.id);
+
+  final String id;
+
+  @override
+  JsonObject toJson() => {'type': 'end', 'id': id};
+}
+
+/// The server grants [count] more inputs on the call: the credit that
+/// bounds how far a client may send ahead of the handler.
+final class RpcWebSocketPullFrame extends RpcWebSocketFrame {
+  const RpcWebSocketPullFrame({required this.id, required this.count})
+    : assert(count > 0);
+
+  final String id;
+  final int count;
+
+  @override
+  JsonObject toJson() => {'type': 'pull', 'id': id, 'count': count};
 }
 
 final class RpcWebSocketCancelFrame extends RpcWebSocketFrame {
@@ -155,6 +203,9 @@ final class RpcWebSocketFrameCodec {
         resumeAfter: _optionalNonEmptyString(object, 'resumeAfter'),
       ),
       'cancel' => RpcWebSocketCancelFrame(_id(object)),
+      'send' => RpcWebSocketSendFrame(id: _id(object), data: object['data']),
+      'end' => RpcWebSocketEndFrame(_id(object)),
+      'pull' => RpcWebSocketPullFrame(id: _id(object), count: _count(object)),
       'result' => RpcWebSocketResultFrame(
         id: _id(object),
         data: object['data'],
@@ -180,6 +231,8 @@ final class RpcWebSocketFrameCodec {
     return switch (value) {
       'unary' => RpcWebSocketCallKind.unary,
       'stream' => RpcWebSocketCallKind.stream,
+      'clientStream' => RpcWebSocketCallKind.clientStream,
+      'bidiStream' => RpcWebSocketCallKind.bidiStream,
       _ => throw RpcWebSocketProtocolException(
         'Unsupported RPC call kind "$value".',
       ),
@@ -199,6 +252,13 @@ final class RpcWebSocketFrameCodec {
   }
 
   static String _id(JsonObject object) => _nonEmptyString(object, 'id');
+
+  static int _count(JsonObject object) => switch (object['count']) {
+    final int count when count > 0 => count,
+    _ => throw const RpcWebSocketProtocolException(
+      'WebSocket frame "count" must be a positive integer.',
+    ),
+  };
 
   static String _nonEmptyString(JsonObject object, String field) {
     final value = _string(object, field);
