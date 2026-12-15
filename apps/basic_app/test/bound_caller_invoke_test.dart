@@ -14,6 +14,13 @@ const _reader = AuthUser(
   grantedPermissions: {'todo.read'},
 );
 
+const _admin = AuthUser(
+  id: 'admin-user',
+  email: null,
+  name: null,
+  grantedPermissions: {'todo.admin'},
+);
+
 RpcContextBindings _caller(AuthUser user) =>
     const RpcContextBindings.empty().withValue(authUserKey, user);
 
@@ -60,6 +67,22 @@ void main() {
           bindings: _caller(_reader),
         ),
         _throwsRpc(RpcErrorCode.forbidden),
+      );
+    },
+  );
+
+  test(
+    'Given a caller with only todo.admin When a write is invoked '
+    'Then the implied todo.write passes the guard and the handler reports '
+    'the missing todo',
+    () {
+      expect(
+        app.invoke(
+          'todo.update',
+          input: {'id': 1, 'title': 'x'},
+          bindings: _caller(_admin),
+        ),
+        _throwsRpc(RpcErrorCode.notFound),
       );
     },
   );

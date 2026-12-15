@@ -13,7 +13,7 @@ final class TodoController {
 
   final TodoService todoService;
 
-  @RequirePermissions(anyOf: ['todo.read', 'todo.admin'])
+  @RequirePermissions(allOf: ['todo.read'])
   @RpcMethod(
     name: 'list',
     path: RestMapping.get('/todos'),
@@ -24,7 +24,7 @@ final class TodoController {
     return todoService.list();
   }
 
-  @RequirePermissions(anyOf: ['todo.read', 'todo.admin'])
+  @RequirePermissions(allOf: ['todo.read'])
   @RpcMethod(
     name: 'page',
     path: RestMapping.get('/todos/page'),
@@ -38,7 +38,7 @@ final class TodoController {
     return todoService.page(cursor: input.cursor, limit: input.limit);
   }
 
-  @RequirePermissions(anyOf: ['todo.read', 'todo.admin'])
+  @RequirePermissions(allOf: ['todo.read'])
   @RpcMethod(
     name: 'watch',
     path: RestMapping.sse('/todos/events'),
@@ -49,7 +49,7 @@ final class TodoController {
     return todoService.watchSnapshot(context.cancellation);
   }
 
-  @RequirePermissions(anyOf: ['todo.read', 'todo.admin'])
+  @RequirePermissions(allOf: ['todo.read'])
   @ResumableStream(cursor: 'sequence')
   @RpcMethod(
     name: 'watchLive',
@@ -64,7 +64,7 @@ final class TodoController {
     return todoService.watchChanges(after: context.resumeCursor);
   }
 
-  @RequirePermissions(anyOf: ['todo.read', 'todo.admin'])
+  @RequirePermissions(allOf: ['todo.read'])
   @RpcMethod(
     name: 'getById',
     path: RestMapping.get('/todos/:id'),
@@ -76,7 +76,7 @@ final class TodoController {
     return todoService.getById(input.id);
   }
 
-  @RequirePermissions(anyOf: ['todo.read', 'todo.admin'])
+  @RequirePermissions(allOf: ['todo.read'])
   @RpcMethod(
     name: 'watchById',
     path: RestMapping.sse('/todos/:id/events'),
@@ -105,7 +105,7 @@ final class TodoController {
     return todoService.create(input.title);
   }
 
-  @RequirePermissions(anyOf: ['todo.write', 'todo.admin'])
+  @RequirePermissions(allOf: ['todo.write'])
   @RpcMethod(
     name: 'update',
     path: RestMapping.patch('/todos/:id'),
@@ -139,7 +139,7 @@ final class TodoController {
     return todoService.importMany(todos.map((todo) => todo.title));
   }
 
-  @RequirePermissions(anyOf: ['todo.read', 'todo.admin'])
+  @RequirePermissions(allOf: ['todo.read'])
   @RpcMethod(
     name: 'search',
     description:

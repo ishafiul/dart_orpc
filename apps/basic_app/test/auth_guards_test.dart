@@ -6,7 +6,9 @@ import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'package:dart_orpc/dart_orpc.dart';
 import 'package:test/test.dart';
 
-final _env = AppEnv.fromMap({'JWT_SECRET': 'guard-secret-of-at-least-32-bytes'});
+final _env = AppEnv.fromMap({
+  'JWT_SECRET': 'guard-secret-of-at-least-32-bytes',
+});
 
 const _readTodos = ProcedureMetadata(
   rpcMethod: 'todo.list',

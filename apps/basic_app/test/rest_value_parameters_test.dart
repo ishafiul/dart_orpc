@@ -43,46 +43,58 @@ void main() {
       });
     });
 
-    test('When an optional list and date-time are omitted Then they are absent', () async {
-      final (status, body) = await get('/search?status=open&id=1');
+    test(
+      'When an optional list and date-time are omitted Then they are absent',
+      () async {
+        final (status, body) = await get('/search?status=open&id=1');
 
-      expect(status, HttpStatus.ok, reason: '$body');
-      expect(body, containsPair('tags', isEmpty));
-      expect(body, containsPair('since', isNull));
-    });
+        expect(status, HttpStatus.ok, reason: '$body');
+        expect(body, containsPair('tags', isEmpty));
+        expect(body, containsPair('since', isNull));
+      },
+    );
 
-    test('When an enum value is unknown Then it is BAD_REQUEST naming the choices', () async {
-      final (status, body) = await get('/search?status=closed&id=1');
+    test(
+      'When an enum value is unknown Then it is BAD_REQUEST naming the choices',
+      () async {
+        final (status, body) = await get('/search?status=closed&id=1');
 
-      expect(status, HttpStatus.badRequest);
-      expect(
-        _issues(body),
-        contains(
-          containsPair(
-            'message',
-            'query parameter "status" for "GET /search" must be one of: '
-                'open, on_hold.',
+        expect(status, HttpStatus.badRequest);
+        expect(
+          _issues(body),
+          contains(
+            containsPair(
+              'message',
+              'query parameter "status" for "GET /search" must be one of: '
+                  'open, on_hold.',
+            ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
 
-    test('When one repeated value is invalid Then the issue names its index', () async {
-      final (status, body) = await get('/search?status=open&id=1&id=x');
+    test(
+      'When one repeated value is invalid Then the issue names its index',
+      () async {
+        final (status, body) = await get('/search?status=open&id=1&id=x');
 
-      expect(status, HttpStatus.badRequest);
-      expect(
-        _issues(body),
-        contains(containsPair('path', ['id', 1])),
-      );
-    });
+        expect(status, HttpStatus.badRequest);
+        expect(
+          _issues(body),
+          contains(containsPair('path', ['id', 1])),
+        );
+      },
+    );
 
-    test('When a required list is not sent Then it is a required issue', () async {
-      final (status, body) = await get('/search?status=open');
+    test(
+      'When a required list is not sent Then it is a required issue',
+      () async {
+        final (status, body) = await get('/search?status=open');
 
-      expect(status, HttpStatus.badRequest);
-      expect(_issues(body), contains(containsPair('code', 'required')));
-    });
+        expect(status, HttpStatus.badRequest);
+        expect(_issues(body), contains(containsPair('code', 'required')));
+      },
+    );
   });
 
   group('Given DTO fields bound to query parameters', () {
@@ -101,22 +113,25 @@ void main() {
       });
     });
 
-    test('When a date-time field is invalid Then the issue names the field', () async {
-      final (status, body) = await get(
-        '/search/filter?createdBefore=soon&tags=x',
-      );
+    test(
+      'When a date-time field is invalid Then the issue names the field',
+      () async {
+        final (status, body) = await get(
+          '/search/filter?createdBefore=soon&tags=x',
+        );
 
-      expect(status, HttpStatus.badRequest);
-      expect(
-        _issues(body),
-        contains(
-          allOf(
-            containsPair('path', ['createdBefore']),
-            containsPair('code', 'invalidType'),
+        expect(status, HttpStatus.badRequest);
+        expect(
+          _issues(body),
+          contains(
+            allOf(
+              containsPair('path', ['createdBefore']),
+              containsPair('code', 'invalidType'),
+            ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   });
 
   group('Given the OpenAPI document', () {
@@ -132,16 +147,22 @@ void main() {
       };
     });
 
-    test('When it describes an enum parameter Then it lists the JSON values', () {
-      expect(parameters['status'], {
-        'type': 'string',
-        'enum': ['open', 'on_hold'],
-      });
-    });
+    test(
+      'When it describes an enum parameter Then it lists the JSON values',
+      () {
+        expect(parameters['status'], {
+          'type': 'string',
+          'enum': ['open', 'on_hold'],
+        });
+      },
+    );
 
-    test('When it describes a DateTime parameter Then it is a date-time string', () {
-      expect(parameters['since'], {'type': 'string', 'format': 'date-time'});
-    });
+    test(
+      'When it describes a DateTime parameter Then it is a date-time string',
+      () {
+        expect(parameters['since'], {'type': 'string', 'format': 'date-time'});
+      },
+    );
 
     test('When it describes a repeated parameter Then it is an array', () {
       expect(parameters['id'], {

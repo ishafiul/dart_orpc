@@ -29,7 +29,9 @@ void main() {
     final directory = Directory.systemTemp.createTempSync(
       'basic-app-telemetry',
     );
-    final env = AppEnv.fromMap({'JWT_SECRET': 'telemetry-secret-of-at-least-32-bytes'});
+    final env = AppEnv.fromMap({
+      'JWT_SECRET': 'telemetry-secret-of-at-least-32-bytes',
+    });
     final token = JWT(
       {'sub': 'telemetry-user', permissionsClaim: _permissions},
       issuer: env.jwtIssuer,

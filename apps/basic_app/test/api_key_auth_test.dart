@@ -36,19 +36,24 @@ void main() {
       expect(body, 'acme');
     });
 
-    test('When the key is sent by the generated client Then the call passes', () async {
-      final transport = HttpRpcTransport(baseUrl: baseUri.toString());
-      addTearDown(transport.close);
-      final client = const PartnerModule().createClient(
-        transports: RpcClientTransports.unary(transport),
-      );
+    test(
+      'When the key is sent by the generated client Then the call passes',
+      () async {
+        final transport = HttpRpcTransport(baseUrl: baseUri.toString());
+        addTearDown(transport.close);
+        final client = const PartnerModule().createClient(
+          transports: RpcClientTransports.unary(transport),
+        );
 
-      final name = await client.partner.whoAmI(
-        options: const RpcCallOptions(headers: {partnerHeader: partnerApiKey}),
-      );
+        final name = await client.partner.whoAmI(
+          options: const RpcCallOptions(
+            headers: {partnerHeader: partnerApiKey},
+          ),
+        );
 
-      expect(name, 'acme');
-    });
+        expect(name, 'acme');
+      },
+    );
 
     test('When the key is missing Then the call is UNAUTHORIZED', () async {
       final (status, body) = await get({});
@@ -76,7 +81,11 @@ void main() {
         containsPair(
           'components',
           containsPair('securitySchemes', {
-            'partnerKey': {'type': 'apiKey', 'in': 'header', 'name': partnerHeader},
+            'partnerKey': {
+              'type': 'apiKey',
+              'in': 'header',
+              'name': partnerHeader,
+            },
           }),
         ),
       );
