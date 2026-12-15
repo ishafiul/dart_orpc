@@ -81,7 +81,7 @@ void main() {
   );
 
   test(
-    'method-aware trie agrees with registration-ordered reference matcher',
+    'method-aware trie agrees with a most-specific-first reference matcher',
     () {
       final routes = [
         for (final method in ['GET', 'POST', 'HEAD', 'CUSTOM'])
@@ -101,9 +101,10 @@ void main() {
               final matching = routes
                   .where((route) => _matches(route.path, parts))
                   .toList();
-              final expected = matching
-                  .where((route) => route.method == method)
-                  .firstOrNull;
+              final expected =
+                  (matching.where((route) => route.method == method).toList()
+                        ..sort(_bySpecificity))
+                      .firstOrNull;
               final actual = registry.match(method: method, path: path);
               expect(actual?.route, same(expected), reason: '$method $path');
               if (expected != null) {
@@ -326,6 +327,20 @@ bool _matches(String template, List<String> parts) {
       return false;
   }
   return true;
+}
+
+/// Orders routes that match the same path: the first literal segment, read
+/// left to right, beats a parameter in the same position.
+int _bySpecificity(RestUnaryRoute a, RestUnaryRoute b) {
+  final left = a.path.substring(1).split('/');
+  final right = b.path.substring(1).split('/');
+  for (var index = 0; index < left.length; index++) {
+    final leftIsParameter = left[index].startsWith(':');
+    if (leftIsParameter != right[index].startsWith(':')) {
+      return leftIsParameter ? 1 : -1;
+    }
+  }
+  return 0;
 }
 
 final class _CountedStrings extends ListBase<String> {
