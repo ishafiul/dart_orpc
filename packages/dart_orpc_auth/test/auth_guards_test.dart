@@ -1,0 +1,210 @@
+import 'dart:convert';
+
+import 'package:dart_orpc_auth/dart_orpc_auth.dart';
+import 'package:dart_orpc_core/dart_orpc_core.dart';
+import 'package:test/test.dart';
+
+import 'support/tokens.dart';
+
+final class _User {
+  const _User(this.id);
+
+  final String id;
+}
+
+const _userKey = RpcContextKey<_User>('test.user');
+
+final class _JwtGuard extends JwtAuthGuard<_User> {
+  _JwtGuard({this.source = const BearerTokenSource()});
+
+  final RpcCredentialSource source;
+
+  final JwtVerifier _verifier = JwtVerifier.hmac(
+    utf8.encode(hmacSecret),
+    clock: () => now,
+  );
+
+  @override
+  JwtVerifier verifierFor(RpcContext context) => _verifier;
+
+  @override
+  RpcContextKey<_User> get principalKey => _userKey;
+
+  @override
+  RpcCredentialSource get tokenSource => source;
+
+  @override
+  Future<_User?> principal(VerifiedJwt jwt, RpcContext context) async =>
+      jwt.subject == 'deleted' ? null : _User(jwt.subject!);
+}
+
+final class _ApiKeyGuard extends ApiKeyAuthGuard<_User> {
+  final _keys = ApiKeySet({'key-1': const _User('partner-1')});
+
+  @override
+  RpcContextKey<_User> get principalKey => _userKey;
+
+  @override
+  _User? principal(String apiKey, RpcContext context) => _keys[apiKey];
+}
+
+const _procedure = ProcedureMetadata(
+  rpcMethod: 'test.call',
+  controllerNamespace: 'test',
+  methodName: 'call',
+  outputTypeCode: 'void',
+);
+
+Future<RpcContext> _run(RpcGuard guard, Map<String, String> headers) =>
+    runRpcGuards(
+      [guard],
+      rpcContext: RpcContext(headers: headers),
+      procedure: _procedure,
+    );
+
+Matcher _unauthorized(String message) => throwsA(
+  isA<RpcException>()
+      .having((error) => error.code, 'code', RpcErrorCode.unauthorized)
+      .having((error) => error.message, 'message', message),
+);
+
+void main() {
+  group('Given a JwtAuthGuard', () {
+    test(
+      'When the bearer token is valid Then the principal is bound',
+      () async {
+        final context = await _run(_JwtGuard(), {
+          'authorization': 'Bearer ${signToken(validClaims())}',
+        });
+
+        expect(context.requireBinding(_userKey).id, 'user-1');
+      },
+    );
+
+    test(
+      'When the scheme is lower case Then the token is still read',
+      () async {
+        final context = await _run(_JwtGuard(), {
+          'authorization': 'bearer ${signToken(validClaims())}',
+        });
+
+        expect(context.binding(_userKey)?.id, 'user-1');
+      },
+    );
+
+    for (final (name, headers) in [
+      ('no authorization header', <String, String>{}),
+      ('a Basic authorization header', {'authorization': 'Basic dTpw'}),
+      ('a bearer scheme without a token', {'authorization': 'Bearer'}),
+    ]) {
+      test('When there is $name Then a token is required', () {
+        expect(
+          _run(_JwtGuard(), headers),
+          _unauthorized('A bearer token is required.'),
+        );
+      });
+    }
+
+    test('When the token is expired Then the client gets a generic message and '
+        'the reason stays server-side', () {
+      final token = signToken(validClaims({'exp': seconds(now) - 3600}));
+
+      expect(
+        _run(_JwtGuard(), {'authorization': 'Bearer $token'}),
+        throwsA(
+          isA<RpcException>()
+              .having(
+                (error) => error.message,
+                'message',
+                'The bearer token is invalid or expired.',
+              )
+              .having(
+                (error) => error.diagnostic,
+                'diagnostic',
+                isA<JwtVerificationException>().having(
+                  (error) => error.failure,
+                  'failure',
+                  JwtFailure.expired,
+                ),
+              )
+              .having((error) => error.toResponse().toJson(), 'response', {
+                'error': {
+                  'code': 'UNAUTHORIZED',
+                  'message': 'The bearer token is invalid or expired.',
+                },
+              }),
+        ),
+      );
+    });
+
+    test('When the token has no principal Then the call is refused', () {
+      final token = signToken(validClaims({'sub': 'deleted'}));
+
+      expect(
+        _run(_JwtGuard(), {'authorization': 'Bearer $token'}),
+        _unauthorized('The bearer token is invalid or expired.'),
+      );
+    });
+
+    test(
+      'When the token source is a header Then it reads the token there',
+      () async {
+        final guard = _JwtGuard(
+          source: const HeaderCredentialSource('x-session'),
+        );
+
+        final context = await _run(guard, {
+          'x-session': signToken(validClaims()),
+        });
+
+        expect(context.binding(_userKey)?.id, 'user-1');
+      },
+    );
+  });
+
+  group('Given an ApiKeyAuthGuard', () {
+    test('When the key is known Then its principal is bound', () async {
+      final context = await _run(_ApiKeyGuard(), {'x-api-key': 'key-1'});
+
+      expect(context.binding(_userKey)?.id, 'partner-1');
+    });
+
+    test('When the header is missing or blank Then a key is required', () {
+      expect(
+        _run(_ApiKeyGuard(), {}),
+        _unauthorized('An API key is required.'),
+      );
+      expect(
+        _run(_ApiKeyGuard(), {'x-api-key': '  '}),
+        _unauthorized('An API key is required.'),
+      );
+    });
+
+    test('When the key is unknown Then it is invalid', () {
+      expect(
+        _run(_ApiKeyGuard(), {'x-api-key': 'key-2'}),
+        _unauthorized('The API key is invalid.'),
+      );
+    });
+  });
+
+  group('Given an ApiKeySet', () {
+    test('When built from hashes Then it finds the same principals', () {
+      final keys = ApiKeySet.hashed({hashApiKey('key-1'): 'partner-1'});
+
+      expect(keys['key-1'], 'partner-1');
+      expect(keys['key-10'], isNull);
+      expect(keys[''], isNull);
+    });
+
+    test('When a key is empty or a hash is not SHA-256 Then it is refused', () {
+      expect(() => ApiKeySet({'': 'partner'}), throwsArgumentError);
+      expect(
+        () => ApiKeySet.hashed({
+          const [1, 2]: 'partner',
+        }),
+        throwsArgumentError,
+      );
+    });
+  });
+}

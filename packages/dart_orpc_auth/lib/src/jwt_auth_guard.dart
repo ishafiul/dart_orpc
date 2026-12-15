@@ -1,0 +1,87 @@
+import 'dart:async';
+
+import 'package:dart_orpc_core/dart_orpc_core.dart';
+
+import 'credential_source.dart';
+import 'jwt/jwt_keys.dart';
+import 'jwt/jwt_verifier.dart';
+
+/// A guard that authenticates calls with a JSON Web Token and binds the
+/// caller as a typed principal [P] under [principalKey].
+///
+/// Extend it, give it a [JwtVerifier], and map the verified token to your
+/// principal; the guard is constructed by dependency injection like any
+/// other provider:
+///
+/// ```dart
+/// final class AppJwtGuard extends JwtAuthGuard<AuthUser> {
+///   AppJwtGuard(AppConfig config)
+///     : _verifier = JwtVerifier(keys: RemoteJwks(config.jwksUri));
+///
+///   final JwtVerifier _verifier;
+///
+///   @override
+///   JwtVerifier verifierFor(RpcContext context) => _verifier;
+///
+///   @override
+///   RpcContextKey<AuthUser> get principalKey => authUserKey;
+///
+///   @override
+///   AuthUser? principal(VerifiedJwt jwt, RpcContext context) =>
+///       switch (jwt.subject) {
+///         final id? => AuthUser(id: id),
+///         null => null,
+///       };
+/// }
+/// ```
+///
+/// A missing or rejected token, or a `null` principal, fails the call with
+/// `UNAUTHORIZED`. Clients get one generic message; the reason, such as a
+/// [JwtVerificationException], is the exception's server-only `diagnostic`.
+/// Pair it with `@BearerAuth(guard: ...)` to document the scheme in OpenAPI.
+abstract base class JwtAuthGuard<P extends Object> implements RpcGuard {
+  const JwtAuthGuard();
+
+  /// The verifier for [context]'s token: usually one held by the guard, or
+  /// one per tenant. Return the same instance for the same configuration,
+  /// so a [RemoteJwks] keeps its cache.
+  JwtVerifier verifierFor(RpcContext context);
+
+  /// The key the principal is bound under, for later guards and handlers.
+  RpcContextKey<P> get principalKey;
+
+  /// Where the token is read from: an `Authorization: Bearer` header by
+  /// default.
+  RpcCredentialSource get tokenSource => const BearerTokenSource();
+
+  /// The principal [jwt] stands for, or `null` to refuse the call, such as
+  /// for a subject that no longer exists.
+  FutureOr<P?> principal(VerifiedJwt jwt, RpcContext context);
+
+  @override
+  Future<void> canActivate(RpcGuardContext context) async {
+    final token = tokenSource.read(context.rpcContext);
+    if (token == null) {
+      throw RpcException.unauthorized('A bearer token is required.');
+    }
+    final VerifiedJwt jwt;
+    try {
+      jwt = await verifierFor(context.rpcContext).verify(token);
+    } on JwtVerificationException catch (error) {
+      throw RpcException(
+        code: RpcErrorCode.unauthorized,
+        message: 'The bearer token is invalid or expired.',
+        diagnostic: error,
+      );
+    }
+    final principal = await this.principal(jwt, context.rpcContext);
+    if (principal == null) {
+      throw const RpcException(
+        code: RpcErrorCode.unauthorized,
+        message: 'The bearer token is invalid or expired.',
+        diagnostic: 'The token has no principal.',
+      );
+    }
+    context.bind(principalKey, principal);
+  }
+}
