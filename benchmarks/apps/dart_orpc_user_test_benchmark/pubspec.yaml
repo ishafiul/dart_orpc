@@ -15,18 +15,26 @@ dependencies:
 dependency_overrides:
   dart_orpc_annotations:
     path: ../../../packages/dart_orpc_annotations
+  dart_orpc_auth:
+    path: ../../../packages/dart_orpc_auth
   dart_orpc_client:
     path: ../../../packages/dart_orpc_client
+  dart_orpc_contract:
+    path: ../../../packages/dart_orpc_contract
   dart_orpc_core:
     path: ../../../packages/dart_orpc_core
   dart_orpc_http:
     path: ../../../packages/dart_orpc_http
+  dart_orpc_logger:
+    path: ../../../packages/dart_orpc_logger
   dart_orpc_luthor:
     path: ../../../packages/dart_orpc_luthor
   dart_orpc_openapi:
     path: ../../../packages/dart_orpc_openapi
   dart_orpc_websocket:
     path: ../../../packages/dart_orpc_websocket
+  rust_http:
+    path: ../../../packages/rust_http
 
 dev_dependencies:
   build_runner: ^2.16.2
