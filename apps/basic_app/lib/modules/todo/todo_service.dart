@@ -154,6 +154,16 @@ final class TodoService {
     return const DeleteTodoResponseDto();
   }
 
+  Future<TodoAttachmentResponseDto> attach(int id, RpcFile file) async {
+    await getById(id);
+    return TodoAttachmentResponseDto(
+      todoId: id,
+      filename: file.filename,
+      contentType: file.contentType,
+      size: file.length,
+    );
+  }
+
   TodoResponseDto _toDto(Todo row) {
     return TodoResponseDto(
       id: row.id,

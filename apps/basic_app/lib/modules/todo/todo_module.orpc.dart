@@ -272,6 +272,36 @@ RpcProcedureRegistry _$createTodoModuleProcedureRegistryFromContainer(
       handler: (context, input) =>
           container.todoController.update(context, input),
     ),
+    RpcUnaryProcedure<AttachTodoFileDto, TodoAttachmentResponseDto>(
+      method: 'todo.attach',
+      decodeInput: (rawInput) => decodeRpcInputWithLuthor<AttachTodoFileDto>(
+        rawInput: rawInput,
+        method: 'todo.attach',
+        validate: (json) => _$todoModuleDtoValidators.validate(
+          'AttachTodoFileDto',
+          json,
+          fromJson: (json) => AttachTodoFileDto.fromJson(
+            expectJsonObject(json, context: 'todo.attach'),
+          ),
+        ),
+      ),
+      encodeOutput: (output) =>
+          encodeRpcOutputJsonWithLuthor<TodoAttachmentResponseDto>(
+            output: output,
+            method: 'todo.attach',
+            toJson: (output) => output.toJson(),
+            validateJson: $TodoAttachmentResponseDtoSchema.validate,
+          ),
+      metadata: metadataRegistry['todo.attach']!,
+      guards: [
+        container.basicAppJwtAuthGuard,
+        container.todoRouteLoggerGuard,
+        container.todoPermissionGuard,
+      ],
+
+      handler: (context, input) =>
+          container.todoController.attach(context, input),
+    ),
     RpcUnaryProcedure<GetTodoDto, DeleteTodoResponseDto>(
       method: 'todo.delete',
       decodeInput: (rawInput) => decodeRpcInputWithLuthor<GetTodoDto>(
@@ -583,6 +613,49 @@ RestRouteRegistry _$createTodoModuleRestRouteRegistryFromContainer(
         );
       },
       metadata: metadataRegistry['todo.update']!,
+      guards: [
+        container.basicAppJwtAuthGuard,
+        container.todoRouteLoggerGuard,
+        container.todoPermissionGuard,
+      ],
+    ),
+    RestUnaryRoute(
+      method: 'POST',
+      path: '/todos/:id/attachments',
+      handler: (context, request, pathParameters) async {
+        final rawInput = decodeRestRpcInputBody(
+          request,
+          route: 'POST /todos/:id/attachments',
+          parameterName: 'input',
+        );
+        rawInput['id'] = decodeRestValue(
+          rawValue: pathParameters['id'],
+          codec: RestValueCodec.integer,
+          source: 'path parameter',
+          name: 'id',
+          route: 'POST /todos/:id/attachments',
+        );
+        final input = ((rawInput) =>
+            decodeRpcInputWithLuthor<AttachTodoFileDto>(
+              rawInput: rawInput,
+              method: 'todo.attach',
+              validate: (json) => _$todoModuleDtoValidators.validate(
+                'AttachTodoFileDto',
+                json,
+                fromJson: (json) => AttachTodoFileDto.fromJson(
+                  expectJsonObject(json, context: 'todo.attach'),
+                ),
+              ),
+            ))(rawInput);
+        final output = await container.todoController.attach(context, input);
+        return encodeRpcOutputJsonWithLuthor<TodoAttachmentResponseDto>(
+          output: output,
+          method: 'todo.attach',
+          toJson: (output) => output.toJson(),
+          validateJson: $TodoAttachmentResponseDtoSchema.validate,
+        );
+      },
+      metadata: metadataRegistry['todo.attach']!,
       guards: [
         container.basicAppJwtAuthGuard,
         container.todoRouteLoggerGuard,
@@ -911,6 +984,49 @@ final ProcedureMetadataRegistry _$todoModuleProcedureMetadata =
         ],
       ),
       const ProcedureMetadata(
+        rpcMethod: 'todo.attach',
+        controllerNamespace: 'todo',
+        methodName: 'attach',
+        path: RestProcedureMetadata(
+          method: 'POST',
+          path: '/todos/:id/attachments',
+        ),
+        inputTypeCode: 'AttachTodoFileDto',
+        outputTypeCode: 'TodoAttachmentResponseDto',
+        description:
+            'Attach an image, PDF or text file of up to 512 KiB to a todo.',
+        tags: ['todo'],
+        guardTypes: [
+          'BasicAppJwtAuthGuard',
+          'TodoRouteLoggerGuard',
+          'TodoPermissionGuard',
+        ],
+        securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+        errors: [ProcedureErrorMetadata(RpcErrorCode.notFound)],
+        customMetadata: [
+          ProcedureCustomMetadata(
+            key: 'permissions',
+            value: {
+              'allOf': ['tenant.active'],
+            },
+          ),
+        ],
+        parameters: [
+          ProcedureParameterMetadata(
+            parameterName: 'id',
+            wireName: 'id',
+            source: ProcedureParameterSourceKind.path,
+            typeCode: 'int',
+          ),
+          ProcedureParameterMetadata(
+            parameterName: 'input',
+            wireName: 'input',
+            source: ProcedureParameterSourceKind.body,
+            typeCode: 'AttachTodoFileDto',
+          ),
+        ],
+      ),
+      const ProcedureMetadata(
         rpcMethod: 'todo.delete',
         controllerNamespace: 'todo',
         methodName: 'delete',
@@ -1090,6 +1206,19 @@ Future<RpcHttpApp> dartOrpcBuildTodoModuleRpcApp({
 DtoSchemaRegistry _$createTodoModuleLocalDtoSchemaRegistry() {
   return DtoSchemaRegistry(const [
     DtoSchemaMetadata(
+      name: 'AttachTodoFileDto',
+      fields: [
+        DtoFieldMetadata(wireName: 'id', type: DtoIntegerType()),
+        DtoFieldMetadata(
+          wireName: 'file',
+          type: DtoFileType(
+            maxBytes: 524288,
+            contentTypes: ['image/*', 'application/pdf', 'text/plain'],
+          ),
+        ),
+      ],
+    ),
+    DtoSchemaMetadata(
       name: 'CreateTodoDto',
       fields: [
         DtoFieldMetadata(
@@ -1129,6 +1258,16 @@ DtoSchemaRegistry _$createTodoModuleLocalDtoSchemaRegistry() {
     DtoSchemaMetadata(
       name: 'GetTodoDto',
       fields: [DtoFieldMetadata(wireName: 'id', type: DtoIntegerType())],
+      unknownKeys: DtoUnknownKeys.strict,
+    ),
+    DtoSchemaMetadata(
+      name: 'TodoAttachmentResponseDto',
+      fields: [
+        DtoFieldMetadata(wireName: 'todoId', type: DtoIntegerType()),
+        DtoFieldMetadata(wireName: 'filename', type: DtoStringType()),
+        DtoFieldMetadata(wireName: 'contentType', type: DtoStringType()),
+        DtoFieldMetadata(wireName: 'size', type: DtoIntegerType()),
+      ],
       unknownKeys: DtoUnknownKeys.strict,
     ),
     DtoSchemaMetadata(
@@ -1375,6 +1514,23 @@ class TodoClient {
           decode: (json) => TodoResponseDto.fromJson(
             Map<String, dynamic>.from(
               expectJsonObject(json, context: 'RPC response for "todo.update"'),
+            ),
+          ),
+        );
+  }
+
+  Future<TodoAttachmentResponseDto> attach(
+    AttachTodoFileDto input, {
+    RpcCallOptions? options,
+  }) {
+    return RpcCaller(_transports.requireUnary('todo.attach'))
+        .call<TodoAttachmentResponseDto>(
+          method: 'todo.attach',
+          input: input.toJson(),
+          options: options,
+          decode: (json) => TodoAttachmentResponseDto.fromJson(
+            Map<String, dynamic>.from(
+              expectJsonObject(json, context: 'RPC response for "todo.attach"'),
             ),
           ),
         );

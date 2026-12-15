@@ -15,6 +15,15 @@ abstract final class TodoPageQueryDtoFields {
   static const limit = RpcInputField<TodoPageQueryDto>('limit');
 }
 
+abstract final class TodoAttachmentResponseDtoFields {
+  static const contentType = RpcInputField<TodoAttachmentResponseDto>(
+    'contentType',
+  );
+  static const filename = RpcInputField<TodoAttachmentResponseDto>('filename');
+  static const size = RpcInputField<TodoAttachmentResponseDto>('size');
+  static const todoId = RpcInputField<TodoAttachmentResponseDto>('todoId');
+}
+
 abstract final class GetTodoDtoFields {
   static const id = RpcInputField<GetTodoDto>('id');
 }
@@ -70,6 +79,33 @@ _TodoPageQueryDto _$TodoPageQueryDtoFromJson(Map<String, dynamic> json) =>
 
 Map<String, dynamic> _$TodoPageQueryDtoToJson(_TodoPageQueryDto instance) =>
     <String, dynamic>{'cursor': instance.cursor, 'limit': instance.limit};
+
+_AttachTodoFileDto _$AttachTodoFileDtoFromJson(Map<String, dynamic> json) =>
+    _AttachTodoFileDto(
+      id: (json['id'] as num).toInt(),
+      file: RpcFile.fromJson(json['file']),
+    );
+
+Map<String, dynamic> _$AttachTodoFileDtoToJson(_AttachTodoFileDto instance) =>
+    <String, dynamic>{'id': instance.id, 'file': instance.file};
+
+_TodoAttachmentResponseDto _$TodoAttachmentResponseDtoFromJson(
+  Map<String, dynamic> json,
+) => _TodoAttachmentResponseDto(
+  todoId: (json['todoId'] as num).toInt(),
+  filename: json['filename'] as String,
+  contentType: json['contentType'] as String,
+  size: (json['size'] as num).toInt(),
+);
+
+Map<String, dynamic> _$TodoAttachmentResponseDtoToJson(
+  _TodoAttachmentResponseDto instance,
+) => <String, dynamic>{
+  'todoId': instance.todoId,
+  'filename': instance.filename,
+  'contentType': instance.contentType,
+  'size': instance.size,
+};
 
 _GetTodoDto _$GetTodoDtoFromJson(Map<String, dynamic> json) =>
     _GetTodoDto(id: (json['id'] as num).toInt());
@@ -208,6 +244,45 @@ extension TodoPageQueryDtoValidationExtension on TodoPageQueryDto {
 
 // ignore: constant_identifier_names
 const TodoPageQueryDtoErrorKeys = (cursor: "cursor", limit: "limit");
+
+// ignore: constant_identifier_names
+const TodoAttachmentResponseDtoSchemaKeys = (
+  todoId: "todoId",
+  filename: "filename",
+  contentType: "contentType",
+  size: "size",
+);
+
+final SchemaValidator $TodoAttachmentResponseDtoSchema = l
+    .schema({
+      TodoAttachmentResponseDtoSchemaKeys.todoId: l.int().required(),
+      TodoAttachmentResponseDtoSchemaKeys.filename: l.string().required(),
+      TodoAttachmentResponseDtoSchemaKeys.contentType: l.string().required(),
+      TodoAttachmentResponseDtoSchemaKeys.size: l.int().required(),
+    })
+    .strict()
+    .withName("TodoAttachmentResponseDto");
+
+ValidationResult<TodoAttachmentResponseDto> $TodoAttachmentResponseDtoValidate(
+  Object? json,
+) => $TodoAttachmentResponseDtoSchema.validateSchema(
+  json,
+  fromJson: TodoAttachmentResponseDto.fromJson,
+);
+
+extension TodoAttachmentResponseDtoValidationExtension
+    on TodoAttachmentResponseDto {
+  ValidationResult<TodoAttachmentResponseDto> validateSelf() =>
+      $TodoAttachmentResponseDtoValidate(_$luthorJsonMap(toJson()));
+}
+
+// ignore: constant_identifier_names
+const TodoAttachmentResponseDtoErrorKeys = (
+  todoId: "todoId",
+  filename: "filename",
+  contentType: "contentType",
+  size: "size",
+);
 
 // ignore: constant_identifier_names
 const GetTodoDtoSchemaKeys = (id: "id");

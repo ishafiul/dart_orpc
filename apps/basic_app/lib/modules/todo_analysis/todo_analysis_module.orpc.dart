@@ -291,6 +291,36 @@ RpcProcedureRegistry _$createTodoAnalysisModuleProcedureRegistryFromContainer(
       handler: (context, input) =>
           container.todoController.update(context, input),
     ),
+    RpcUnaryProcedure<AttachTodoFileDto, TodoAttachmentResponseDto>(
+      method: 'todo.attach',
+      decodeInput: (rawInput) => decodeRpcInputWithLuthor<AttachTodoFileDto>(
+        rawInput: rawInput,
+        method: 'todo.attach',
+        validate: (json) => _$todoAnalysisModuleDtoValidators.validate(
+          'AttachTodoFileDto',
+          json,
+          fromJson: (json) => AttachTodoFileDto.fromJson(
+            expectJsonObject(json, context: 'todo.attach'),
+          ),
+        ),
+      ),
+      encodeOutput: (output) =>
+          encodeRpcOutputJsonWithLuthor<TodoAttachmentResponseDto>(
+            output: output,
+            method: 'todo.attach',
+            toJson: (output) => output.toJson(),
+            validateJson: $TodoAttachmentResponseDtoSchema.validate,
+          ),
+      metadata: metadataRegistry['todo.attach']!,
+      guards: [
+        container.basicAppJwtAuthGuard,
+        container.todoRouteLoggerGuard,
+        container.todoPermissionGuard,
+      ],
+
+      handler: (context, input) =>
+          container.todoController.attach(context, input),
+    ),
     RpcUnaryProcedure<GetTodoDto, DeleteTodoResponseDto>(
       method: 'todo.delete',
       decodeInput: (rawInput) => decodeRpcInputWithLuthor<GetTodoDto>(
@@ -632,6 +662,49 @@ RestRouteRegistry _$createTodoAnalysisModuleRestRouteRegistryFromContainer(
       ],
     ),
     RestUnaryRoute(
+      method: 'POST',
+      path: '/todos/:id/attachments',
+      handler: (context, request, pathParameters) async {
+        final rawInput = decodeRestRpcInputBody(
+          request,
+          route: 'POST /todos/:id/attachments',
+          parameterName: 'input',
+        );
+        rawInput['id'] = decodeRestValue(
+          rawValue: pathParameters['id'],
+          codec: RestValueCodec.integer,
+          source: 'path parameter',
+          name: 'id',
+          route: 'POST /todos/:id/attachments',
+        );
+        final input = ((rawInput) =>
+            decodeRpcInputWithLuthor<AttachTodoFileDto>(
+              rawInput: rawInput,
+              method: 'todo.attach',
+              validate: (json) => _$todoAnalysisModuleDtoValidators.validate(
+                'AttachTodoFileDto',
+                json,
+                fromJson: (json) => AttachTodoFileDto.fromJson(
+                  expectJsonObject(json, context: 'todo.attach'),
+                ),
+              ),
+            ))(rawInput);
+        final output = await container.todoController.attach(context, input);
+        return encodeRpcOutputJsonWithLuthor<TodoAttachmentResponseDto>(
+          output: output,
+          method: 'todo.attach',
+          toJson: (output) => output.toJson(),
+          validateJson: $TodoAttachmentResponseDtoSchema.validate,
+        );
+      },
+      metadata: metadataRegistry['todo.attach']!,
+      guards: [
+        container.basicAppJwtAuthGuard,
+        container.todoRouteLoggerGuard,
+        container.todoPermissionGuard,
+      ],
+    ),
+    RestUnaryRoute(
       method: 'DELETE',
       path: '/todos/:id',
       handler: (context, request, pathParameters) async {
@@ -700,318 +773,355 @@ Future<RestRouteRegistry> dartOrpcCreateTodoAnalysisModuleRestRouteRegistry({
   overrides: overrides,
 );
 
-final ProcedureMetadataRegistry _$todoAnalysisModuleProcedureMetadata =
-    ProcedureMetadataRegistry([
-      const ProcedureMetadata(
-        rpcMethod: 'todo.list',
-        controllerNamespace: 'todo',
-        methodName: 'list',
-        path: RestProcedureMetadata(method: 'GET', path: '/todos'),
-        outputTypeCode: 'TodoListResponseDto',
-        description: 'List all todos.',
-        tags: ['todo'],
-        guardTypes: [
-          'BasicAppJwtAuthGuard',
-          'TodoRouteLoggerGuard',
-          'TodoPermissionGuard',
-        ],
-        securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
-        customMetadata: [
-          ProcedureCustomMetadata(
-            key: 'permissions',
-            value: {
-              'anyOf': ['todo.read', 'todo.admin'],
-            },
-          ),
-        ],
+final ProcedureMetadataRegistry
+_$todoAnalysisModuleProcedureMetadata = ProcedureMetadataRegistry([
+  const ProcedureMetadata(
+    rpcMethod: 'todo.list',
+    controllerNamespace: 'todo',
+    methodName: 'list',
+    path: RestProcedureMetadata(method: 'GET', path: '/todos'),
+    outputTypeCode: 'TodoListResponseDto',
+    description: 'List all todos.',
+    tags: ['todo'],
+    guardTypes: [
+      'BasicAppJwtAuthGuard',
+      'TodoRouteLoggerGuard',
+      'TodoPermissionGuard',
+    ],
+    securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+    customMetadata: [
+      ProcedureCustomMetadata(
+        key: 'permissions',
+        value: {
+          'anyOf': ['todo.read', 'todo.admin'],
+        },
       ),
-      const ProcedureMetadata(
-        rpcMethod: 'todo.page',
-        controllerNamespace: 'todo',
-        methodName: 'page',
-        path: RestProcedureMetadata(method: 'GET', path: '/todos/page'),
-        inputTypeCode: 'TodoPageQueryDto',
-        outputTypeCode: 'CursorPage<TodoResponseDto>',
-        description: 'List todos a page at a time, oldest first.',
-        tags: ['todo'],
-        guardTypes: [
-          'BasicAppJwtAuthGuard',
-          'TodoRouteLoggerGuard',
-          'TodoPermissionGuard',
-        ],
-        securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
-        customMetadata: [
-          ProcedureCustomMetadata(
-            key: 'permissions',
-            value: {
-              'anyOf': ['todo.read', 'todo.admin'],
-            },
-          ),
-        ],
-        parameters: [
-          ProcedureParameterMetadata(
-            parameterName: 'cursor',
-            wireName: 'cursor',
-            source: ProcedureParameterSourceKind.query,
-            typeCode: 'String?',
-          ),
-          ProcedureParameterMetadata(
-            parameterName: 'limit',
-            wireName: 'limit',
-            source: ProcedureParameterSourceKind.query,
-            typeCode: 'int',
-          ),
-        ],
+    ],
+  ),
+  const ProcedureMetadata(
+    rpcMethod: 'todo.page',
+    controllerNamespace: 'todo',
+    methodName: 'page',
+    path: RestProcedureMetadata(method: 'GET', path: '/todos/page'),
+    inputTypeCode: 'TodoPageQueryDto',
+    outputTypeCode: 'CursorPage<TodoResponseDto>',
+    description: 'List todos a page at a time, oldest first.',
+    tags: ['todo'],
+    guardTypes: [
+      'BasicAppJwtAuthGuard',
+      'TodoRouteLoggerGuard',
+      'TodoPermissionGuard',
+    ],
+    securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+    customMetadata: [
+      ProcedureCustomMetadata(
+        key: 'permissions',
+        value: {
+          'anyOf': ['todo.read', 'todo.admin'],
+        },
       ),
-      const ProcedureMetadata(
-        rpcMethod: 'todo.watch',
-        controllerNamespace: 'todo',
-        methodName: 'watch',
-        kind: RpcProcedureKind.serverStream,
-        path: RestProcedureMetadata(
-          method: 'GET',
-          path: '/todos/events',
-          responseKind: RestResponseKind.sse,
-        ),
-        outputTypeCode: 'TodoResponseDto',
-        description: 'Stream the current todo snapshot as validated events.',
-        tags: ['todo'],
-        guardTypes: [
-          'BasicAppJwtAuthGuard',
-          'TodoRouteLoggerGuard',
-          'TodoPermissionGuard',
-        ],
-        securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
-        customMetadata: [
-          ProcedureCustomMetadata(
-            key: 'permissions',
-            value: {
-              'anyOf': ['todo.read', 'todo.admin'],
-            },
-          ),
-        ],
+    ],
+    parameters: [
+      ProcedureParameterMetadata(
+        parameterName: 'cursor',
+        wireName: 'cursor',
+        source: ProcedureParameterSourceKind.query,
+        typeCode: 'String?',
       ),
-      const ProcedureMetadata(
-        rpcMethod: 'todo.watchLive',
-        controllerNamespace: 'todo',
-        methodName: 'watchLive',
-        kind: RpcProcedureKind.serverStream,
-        resumeCursorKey: 'sequence',
-        path: RestProcedureMetadata(
-          method: 'GET',
-          path: '/todos/live-events',
-          responseKind: RestResponseKind.sse,
-        ),
-        outputTypeCode: 'TodoChangeResponseDto',
-        description: 'Stream todo create, update, and delete events as they happen. Reconnecting clients resume after the last sequence they saw.',
-        tags: ['todo'],
-        guardTypes: [
-          'BasicAppJwtAuthGuard',
-          'TodoRouteLoggerGuard',
-          'TodoPermissionGuard',
-        ],
-        securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
-        errors: [
-          ProcedureErrorMetadata(RpcErrorCode.badRequest),
-          ProcedureErrorMetadata(RpcErrorCode.conflict),
-        ],
-        customMetadata: [
-          ProcedureCustomMetadata(
-            key: 'permissions',
-            value: {
-              'anyOf': ['todo.read', 'todo.admin'],
-            },
-          ),
-        ],
+      ProcedureParameterMetadata(
+        parameterName: 'limit',
+        wireName: 'limit',
+        source: ProcedureParameterSourceKind.query,
+        typeCode: 'int',
       ),
-      const ProcedureMetadata(
-        rpcMethod: 'todo.getById',
-        controllerNamespace: 'todo',
-        methodName: 'getById',
-        path: RestProcedureMetadata(method: 'GET', path: '/todos/:id'),
-        inputTypeCode: 'GetTodoDto',
-        outputTypeCode: 'TodoResponseDto',
-        description: 'Get a single todo by id.',
-        tags: ['todo'],
-        guardTypes: [
-          'BasicAppJwtAuthGuard',
-          'TodoRouteLoggerGuard',
-          'TodoPermissionGuard',
-        ],
-        securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
-        errors: [ProcedureErrorMetadata(RpcErrorCode.notFound)],
-        customMetadata: [
-          ProcedureCustomMetadata(
-            key: 'permissions',
-            value: {
-              'anyOf': ['todo.read', 'todo.admin'],
-            },
-          ),
-        ],
-        parameters: [
-          ProcedureParameterMetadata(
-            parameterName: 'id',
-            wireName: 'id',
-            source: ProcedureParameterSourceKind.path,
-            typeCode: 'int',
-          ),
-        ],
+    ],
+  ),
+  const ProcedureMetadata(
+    rpcMethod: 'todo.watch',
+    controllerNamespace: 'todo',
+    methodName: 'watch',
+    kind: RpcProcedureKind.serverStream,
+    path: RestProcedureMetadata(
+      method: 'GET',
+      path: '/todos/events',
+      responseKind: RestResponseKind.sse,
+    ),
+    outputTypeCode: 'TodoResponseDto',
+    description: 'Stream the current todo snapshot as validated events.',
+    tags: ['todo'],
+    guardTypes: [
+      'BasicAppJwtAuthGuard',
+      'TodoRouteLoggerGuard',
+      'TodoPermissionGuard',
+    ],
+    securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+    customMetadata: [
+      ProcedureCustomMetadata(
+        key: 'permissions',
+        value: {
+          'anyOf': ['todo.read', 'todo.admin'],
+        },
       ),
-      const ProcedureMetadata(
-        rpcMethod: 'todo.watchById',
-        controllerNamespace: 'todo',
-        methodName: 'watchById',
-        kind: RpcProcedureKind.serverStream,
-        path: RestProcedureMetadata(
-          method: 'GET',
-          path: '/todos/:id/events',
-          responseKind: RestResponseKind.sse,
-        ),
-        inputTypeCode: 'GetTodoDto',
-        outputTypeCode: 'TodoResponseDto',
-        description: 'Stream the current state of a single todo.',
-        tags: ['todo'],
-        guardTypes: [
-          'BasicAppJwtAuthGuard',
-          'TodoRouteLoggerGuard',
-          'TodoPermissionGuard',
-        ],
-        securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
-        errors: [ProcedureErrorMetadata(RpcErrorCode.notFound)],
-        customMetadata: [
-          ProcedureCustomMetadata(
-            key: 'permissions',
-            value: {
-              'anyOf': ['todo.read', 'todo.admin'],
-            },
-          ),
-        ],
-        parameters: [
-          ProcedureParameterMetadata(
-            parameterName: 'id',
-            wireName: 'id',
-            source: ProcedureParameterSourceKind.path,
-            typeCode: 'int',
-          ),
-        ],
+    ],
+  ),
+  const ProcedureMetadata(
+    rpcMethod: 'todo.watchLive',
+    controllerNamespace: 'todo',
+    methodName: 'watchLive',
+    kind: RpcProcedureKind.serverStream,
+    resumeCursorKey: 'sequence',
+    path: RestProcedureMetadata(
+      method: 'GET',
+      path: '/todos/live-events',
+      responseKind: RestResponseKind.sse,
+    ),
+    outputTypeCode: 'TodoChangeResponseDto',
+    description: 'Stream todo create, update, and delete events as they happen. Reconnecting clients resume after the last sequence they saw.',
+    tags: ['todo'],
+    guardTypes: [
+      'BasicAppJwtAuthGuard',
+      'TodoRouteLoggerGuard',
+      'TodoPermissionGuard',
+    ],
+    securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+    errors: [
+      ProcedureErrorMetadata(RpcErrorCode.badRequest),
+      ProcedureErrorMetadata(RpcErrorCode.conflict),
+    ],
+    customMetadata: [
+      ProcedureCustomMetadata(
+        key: 'permissions',
+        value: {
+          'anyOf': ['todo.read', 'todo.admin'],
+        },
       ),
-      const ProcedureMetadata(
-        rpcMethod: 'todo.create',
-        controllerNamespace: 'todo',
-        methodName: 'create',
-        path: RestProcedureMetadata(method: 'POST', path: '/todos'),
-        inputTypeCode: 'CreateTodoDto',
-        outputTypeCode: 'TodoResponseDto',
-        description: 'Create a todo.',
-        tags: ['todo'],
-        guardTypes: [
-          'BasicAppJwtAuthGuard',
-          'TodoRouteLoggerGuard',
-          'TodoPermissionGuard',
-        ],
-        securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
-        customMetadata: [
-          ProcedureCustomMetadata(
-            key: 'permissions',
-            value: {
-              'allOf': ['tenant.active'],
-            },
-          ),
-        ],
-        parameters: [
-          ProcedureParameterMetadata(
-            parameterName: 'input',
-            wireName: 'input',
-            source: ProcedureParameterSourceKind.body,
-            typeCode: 'CreateTodoDto',
-          ),
-        ],
+    ],
+  ),
+  const ProcedureMetadata(
+    rpcMethod: 'todo.getById',
+    controllerNamespace: 'todo',
+    methodName: 'getById',
+    path: RestProcedureMetadata(method: 'GET', path: '/todos/:id'),
+    inputTypeCode: 'GetTodoDto',
+    outputTypeCode: 'TodoResponseDto',
+    description: 'Get a single todo by id.',
+    tags: ['todo'],
+    guardTypes: [
+      'BasicAppJwtAuthGuard',
+      'TodoRouteLoggerGuard',
+      'TodoPermissionGuard',
+    ],
+    securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+    errors: [ProcedureErrorMetadata(RpcErrorCode.notFound)],
+    customMetadata: [
+      ProcedureCustomMetadata(
+        key: 'permissions',
+        value: {
+          'anyOf': ['todo.read', 'todo.admin'],
+        },
       ),
-      const ProcedureMetadata(
-        rpcMethod: 'todo.update',
-        controllerNamespace: 'todo',
-        methodName: 'update',
-        path: RestProcedureMetadata(method: 'PATCH', path: '/todos/:id'),
-        inputTypeCode: 'UpdateTodoDto',
-        outputTypeCode: 'TodoResponseDto',
-        description: 'Update a todo.',
-        tags: ['todo'],
-        guardTypes: [
-          'BasicAppJwtAuthGuard',
-          'TodoRouteLoggerGuard',
-          'TodoPermissionGuard',
-        ],
-        securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
-        errors: [ProcedureErrorMetadata(RpcErrorCode.notFound)],
-        customMetadata: [
-          ProcedureCustomMetadata(
-            key: 'permissions',
-            value: {
-              'anyOf': ['todo.write', 'todo.admin'],
-            },
-          ),
-        ],
-        parameters: [
-          ProcedureParameterMetadata(
-            parameterName: 'id',
-            wireName: 'id',
-            source: ProcedureParameterSourceKind.path,
-            typeCode: 'int',
-          ),
-          ProcedureParameterMetadata(
-            parameterName: 'input',
-            wireName: 'input',
-            source: ProcedureParameterSourceKind.body,
-            typeCode: 'UpdateTodoDto',
-          ),
-        ],
+    ],
+    parameters: [
+      ProcedureParameterMetadata(
+        parameterName: 'id',
+        wireName: 'id',
+        source: ProcedureParameterSourceKind.path,
+        typeCode: 'int',
       ),
-      const ProcedureMetadata(
-        rpcMethod: 'todo.delete',
-        controllerNamespace: 'todo',
-        methodName: 'delete',
-        path: RestProcedureMetadata(method: 'DELETE', path: '/todos/:id'),
-        inputTypeCode: 'GetTodoDto',
-        outputTypeCode: 'DeleteTodoResponseDto',
-        description: 'Delete a todo.',
-        tags: ['todo'],
-        guardTypes: [
-          'BasicAppJwtAuthGuard',
-          'TodoRouteLoggerGuard',
-          'TodoPermissionGuard',
-        ],
-        securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
-        errors: [ProcedureErrorMetadata(RpcErrorCode.notFound)],
-        customMetadata: [
-          ProcedureCustomMetadata(
-            key: 'permissions',
-            value: {
-              'allOf': ['tenant.active'],
-            },
-          ),
-        ],
-        parameters: [
-          ProcedureParameterMetadata(
-            parameterName: 'id',
-            wireName: 'id',
-            source: ProcedureParameterSourceKind.path,
-            typeCode: 'int',
-          ),
-        ],
+    ],
+  ),
+  const ProcedureMetadata(
+    rpcMethod: 'todo.watchById',
+    controllerNamespace: 'todo',
+    methodName: 'watchById',
+    kind: RpcProcedureKind.serverStream,
+    path: RestProcedureMetadata(
+      method: 'GET',
+      path: '/todos/:id/events',
+      responseKind: RestResponseKind.sse,
+    ),
+    inputTypeCode: 'GetTodoDto',
+    outputTypeCode: 'TodoResponseDto',
+    description: 'Stream the current state of a single todo.',
+    tags: ['todo'],
+    guardTypes: [
+      'BasicAppJwtAuthGuard',
+      'TodoRouteLoggerGuard',
+      'TodoPermissionGuard',
+    ],
+    securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+    errors: [ProcedureErrorMetadata(RpcErrorCode.notFound)],
+    customMetadata: [
+      ProcedureCustomMetadata(
+        key: 'permissions',
+        value: {
+          'anyOf': ['todo.read', 'todo.admin'],
+        },
       ),
-      const ProcedureMetadata(
-        rpcMethod: 'todoAnalysis.summary',
-        controllerNamespace: 'todoAnalysis',
-        methodName: 'summary',
-        path: RestProcedureMetadata(
-          method: 'GET',
-          path: '/todos/analysis/summary',
-        ),
-        outputTypeCode: 'TodoAnalysisSummaryDto',
-        description: 'Aggregate todo counts and completion rate.',
-        tags: ['analysis'],
+    ],
+    parameters: [
+      ProcedureParameterMetadata(
+        parameterName: 'id',
+        wireName: 'id',
+        source: ProcedureParameterSourceKind.path,
+        typeCode: 'int',
       ),
-    ]);
+    ],
+  ),
+  const ProcedureMetadata(
+    rpcMethod: 'todo.create',
+    controllerNamespace: 'todo',
+    methodName: 'create',
+    path: RestProcedureMetadata(method: 'POST', path: '/todos'),
+    inputTypeCode: 'CreateTodoDto',
+    outputTypeCode: 'TodoResponseDto',
+    description: 'Create a todo.',
+    tags: ['todo'],
+    guardTypes: [
+      'BasicAppJwtAuthGuard',
+      'TodoRouteLoggerGuard',
+      'TodoPermissionGuard',
+    ],
+    securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+    customMetadata: [
+      ProcedureCustomMetadata(
+        key: 'permissions',
+        value: {
+          'allOf': ['tenant.active'],
+        },
+      ),
+    ],
+    parameters: [
+      ProcedureParameterMetadata(
+        parameterName: 'input',
+        wireName: 'input',
+        source: ProcedureParameterSourceKind.body,
+        typeCode: 'CreateTodoDto',
+      ),
+    ],
+  ),
+  const ProcedureMetadata(
+    rpcMethod: 'todo.update',
+    controllerNamespace: 'todo',
+    methodName: 'update',
+    path: RestProcedureMetadata(method: 'PATCH', path: '/todos/:id'),
+    inputTypeCode: 'UpdateTodoDto',
+    outputTypeCode: 'TodoResponseDto',
+    description: 'Update a todo.',
+    tags: ['todo'],
+    guardTypes: [
+      'BasicAppJwtAuthGuard',
+      'TodoRouteLoggerGuard',
+      'TodoPermissionGuard',
+    ],
+    securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+    errors: [ProcedureErrorMetadata(RpcErrorCode.notFound)],
+    customMetadata: [
+      ProcedureCustomMetadata(
+        key: 'permissions',
+        value: {
+          'anyOf': ['todo.write', 'todo.admin'],
+        },
+      ),
+    ],
+    parameters: [
+      ProcedureParameterMetadata(
+        parameterName: 'id',
+        wireName: 'id',
+        source: ProcedureParameterSourceKind.path,
+        typeCode: 'int',
+      ),
+      ProcedureParameterMetadata(
+        parameterName: 'input',
+        wireName: 'input',
+        source: ProcedureParameterSourceKind.body,
+        typeCode: 'UpdateTodoDto',
+      ),
+    ],
+  ),
+  const ProcedureMetadata(
+    rpcMethod: 'todo.attach',
+    controllerNamespace: 'todo',
+    methodName: 'attach',
+    path: RestProcedureMetadata(method: 'POST', path: '/todos/:id/attachments'),
+    inputTypeCode: 'AttachTodoFileDto',
+    outputTypeCode: 'TodoAttachmentResponseDto',
+    description:
+        'Attach an image, PDF or text file of up to 512 KiB to a todo.',
+    tags: ['todo'],
+    guardTypes: [
+      'BasicAppJwtAuthGuard',
+      'TodoRouteLoggerGuard',
+      'TodoPermissionGuard',
+    ],
+    securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+    errors: [ProcedureErrorMetadata(RpcErrorCode.notFound)],
+    customMetadata: [
+      ProcedureCustomMetadata(
+        key: 'permissions',
+        value: {
+          'allOf': ['tenant.active'],
+        },
+      ),
+    ],
+    parameters: [
+      ProcedureParameterMetadata(
+        parameterName: 'id',
+        wireName: 'id',
+        source: ProcedureParameterSourceKind.path,
+        typeCode: 'int',
+      ),
+      ProcedureParameterMetadata(
+        parameterName: 'input',
+        wireName: 'input',
+        source: ProcedureParameterSourceKind.body,
+        typeCode: 'AttachTodoFileDto',
+      ),
+    ],
+  ),
+  const ProcedureMetadata(
+    rpcMethod: 'todo.delete',
+    controllerNamespace: 'todo',
+    methodName: 'delete',
+    path: RestProcedureMetadata(method: 'DELETE', path: '/todos/:id'),
+    inputTypeCode: 'GetTodoDto',
+    outputTypeCode: 'DeleteTodoResponseDto',
+    description: 'Delete a todo.',
+    tags: ['todo'],
+    guardTypes: [
+      'BasicAppJwtAuthGuard',
+      'TodoRouteLoggerGuard',
+      'TodoPermissionGuard',
+    ],
+    securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+    errors: [ProcedureErrorMetadata(RpcErrorCode.notFound)],
+    customMetadata: [
+      ProcedureCustomMetadata(
+        key: 'permissions',
+        value: {
+          'allOf': ['tenant.active'],
+        },
+      ),
+    ],
+    parameters: [
+      ProcedureParameterMetadata(
+        parameterName: 'id',
+        wireName: 'id',
+        source: ProcedureParameterSourceKind.path,
+        typeCode: 'int',
+      ),
+    ],
+  ),
+  const ProcedureMetadata(
+    rpcMethod: 'todoAnalysis.summary',
+    controllerNamespace: 'todoAnalysis',
+    methodName: 'summary',
+    path: RestProcedureMetadata(method: 'GET', path: '/todos/analysis/summary'),
+    outputTypeCode: 'TodoAnalysisSummaryDto',
+    description: 'Aggregate todo counts and completion rate.',
+    tags: ['analysis'],
+  ),
+]);
 
 ProcedureMetadataRegistry
 _$createTodoAnalysisModuleProcedureMetadataRegistry() =>
