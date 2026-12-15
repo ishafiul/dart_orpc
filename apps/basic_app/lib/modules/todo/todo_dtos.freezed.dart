@@ -557,6 +557,558 @@ as int,
 
 
 /// @nodoc
+mixin _$AttachTodoFileDto {
+
+@FromPath() int get id;@FileLimits(maxBytes: 512 * 1024, contentTypes: ['image/*', 'application/pdf', 'text/plain']) RpcFile get file;
+/// Create a copy of AttachTodoFileDto
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$AttachTodoFileDtoCopyWith<AttachTodoFileDto> get copyWith => _$AttachTodoFileDtoCopyWithImpl<AttachTodoFileDto>(this as AttachTodoFileDto, _$identity);
+
+  /// Serializes this AttachTodoFileDto to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as AttachTodoFileDto;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AttachTodoFileDto&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.file, _this.file) || other.file == _this.file));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as AttachTodoFileDto;
+  return Object.hash(runtimeType,_this.id,_this.file);
+}
+
+@override
+String toString() {
+  final _this = this as AttachTodoFileDto;
+  return 'AttachTodoFileDto(id: ${_this.id}, file: ${_this.file})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $AttachTodoFileDtoCopyWith<$Res>  {
+  factory $AttachTodoFileDtoCopyWith(AttachTodoFileDto value, $Res Function(AttachTodoFileDto) _then) = _$AttachTodoFileDtoCopyWithImpl;
+@useResult
+$Res call({
+@FromPath() int id,@FileLimits(maxBytes: 512 * 1024, contentTypes: ['image/*', 'application/pdf', 'text/plain']) RpcFile file
+});
+
+
+
+
+}
+/// @nodoc
+class _$AttachTodoFileDtoCopyWithImpl<$Res>
+    implements $AttachTodoFileDtoCopyWith<$Res> {
+  _$AttachTodoFileDtoCopyWithImpl(this._self, this._then);
+
+  final AttachTodoFileDto _self;
+  final $Res Function(AttachTodoFileDto) _then;
+
+/// Create a copy of AttachTodoFileDto
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? file = null,}) {
+  return _then(AttachTodoFileDto(
+id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as int,file: null == file ? _self.file : file // ignore: cast_nullable_to_non_nullable
+as RpcFile,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [AttachTodoFileDto].
+extension AttachTodoFileDtoPatterns on AttachTodoFileDto {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _AttachTodoFileDto value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _AttachTodoFileDto() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _AttachTodoFileDto value)  $default,){
+final _that = this;
+switch (_that) {
+case _AttachTodoFileDto():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _AttachTodoFileDto value)?  $default,){
+final _that = this;
+switch (_that) {
+case _AttachTodoFileDto() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@FromPath()  int id, @FileLimits(maxBytes: 512 * 1024, contentTypes: ['image/*', 'application/pdf', 'text/plain'])  RpcFile file)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _AttachTodoFileDto() when $default != null:
+return $default(_that.id,_that.file);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@FromPath()  int id, @FileLimits(maxBytes: 512 * 1024, contentTypes: ['image/*', 'application/pdf', 'text/plain'])  RpcFile file)  $default,) {final _that = this;
+switch (_that) {
+case _AttachTodoFileDto():
+return $default(_that.id,_that.file);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@FromPath()  int id, @FileLimits(maxBytes: 512 * 1024, contentTypes: ['image/*', 'application/pdf', 'text/plain'])  RpcFile file)?  $default,) {final _that = this;
+switch (_that) {
+case _AttachTodoFileDto() when $default != null:
+return $default(_that.id,_that.file);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _AttachTodoFileDto implements AttachTodoFileDto {
+  const _AttachTodoFileDto({@FromPath() required this.id, @FileLimits(maxBytes: 512 * 1024, contentTypes: ['image/*', 'application/pdf', 'text/plain']) required this.file});
+  factory _AttachTodoFileDto.fromJson(Map<String, dynamic> json) => _$AttachTodoFileDtoFromJson(json);
+
+@override@FromPath() final  int id;
+@override@FileLimits(maxBytes: 512 * 1024, contentTypes: ['image/*', 'application/pdf', 'text/plain']) final  RpcFile file;
+
+/// Create a copy of AttachTodoFileDto
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$AttachTodoFileDtoCopyWith<_AttachTodoFileDto> get copyWith => __$AttachTodoFileDtoCopyWithImpl<_AttachTodoFileDto>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$AttachTodoFileDtoToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AttachTodoFileDto&&(identical(other.id, id) || other.id == id)&&(identical(other.file, file) || other.file == file));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,id,file);
+}
+
+@override
+String toString() {
+    return 'AttachTodoFileDto(id: $id, file: $file)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$AttachTodoFileDtoCopyWith<$Res> implements $AttachTodoFileDtoCopyWith<$Res> {
+  factory _$AttachTodoFileDtoCopyWith(_AttachTodoFileDto value, $Res Function(_AttachTodoFileDto) _then) = __$AttachTodoFileDtoCopyWithImpl;
+@override @useResult
+$Res call({
+@FromPath() int id,@FileLimits(maxBytes: 512 * 1024, contentTypes: ['image/*', 'application/pdf', 'text/plain']) RpcFile file
+});
+
+
+
+
+}
+/// @nodoc
+class __$AttachTodoFileDtoCopyWithImpl<$Res>
+    implements _$AttachTodoFileDtoCopyWith<$Res> {
+  __$AttachTodoFileDtoCopyWithImpl(this._self, this._then);
+
+  final _AttachTodoFileDto _self;
+  final $Res Function(_AttachTodoFileDto) _then;
+
+/// Create a copy of AttachTodoFileDto
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? file = null,}) {
+  return _then(_AttachTodoFileDto(
+id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as int,file: null == file ? _self.file : file // ignore: cast_nullable_to_non_nullable
+as RpcFile,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$TodoAttachmentResponseDto {
+
+ int get todoId; String get filename; String get contentType; int get size;
+/// Create a copy of TodoAttachmentResponseDto
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$TodoAttachmentResponseDtoCopyWith<TodoAttachmentResponseDto> get copyWith => _$TodoAttachmentResponseDtoCopyWithImpl<TodoAttachmentResponseDto>(this as TodoAttachmentResponseDto, _$identity);
+
+  /// Serializes this TodoAttachmentResponseDto to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as TodoAttachmentResponseDto;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TodoAttachmentResponseDto&&(identical(other.todoId, _this.todoId) || other.todoId == _this.todoId)&&(identical(other.filename, _this.filename) || other.filename == _this.filename)&&(identical(other.contentType, _this.contentType) || other.contentType == _this.contentType)&&(identical(other.size, _this.size) || other.size == _this.size));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as TodoAttachmentResponseDto;
+  return Object.hash(runtimeType,_this.todoId,_this.filename,_this.contentType,_this.size);
+}
+
+@override
+String toString() {
+  final _this = this as TodoAttachmentResponseDto;
+  return 'TodoAttachmentResponseDto(todoId: ${_this.todoId}, filename: ${_this.filename}, contentType: ${_this.contentType}, size: ${_this.size})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $TodoAttachmentResponseDtoCopyWith<$Res>  {
+  factory $TodoAttachmentResponseDtoCopyWith(TodoAttachmentResponseDto value, $Res Function(TodoAttachmentResponseDto) _then) = _$TodoAttachmentResponseDtoCopyWithImpl;
+@useResult
+$Res call({
+ int todoId, String filename, String contentType, int size
+});
+
+
+
+
+}
+/// @nodoc
+class _$TodoAttachmentResponseDtoCopyWithImpl<$Res>
+    implements $TodoAttachmentResponseDtoCopyWith<$Res> {
+  _$TodoAttachmentResponseDtoCopyWithImpl(this._self, this._then);
+
+  final TodoAttachmentResponseDto _self;
+  final $Res Function(TodoAttachmentResponseDto) _then;
+
+/// Create a copy of TodoAttachmentResponseDto
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? todoId = null,Object? filename = null,Object? contentType = null,Object? size = null,}) {
+  return _then(TodoAttachmentResponseDto(
+todoId: null == todoId ? _self.todoId : todoId // ignore: cast_nullable_to_non_nullable
+as int,filename: null == filename ? _self.filename : filename // ignore: cast_nullable_to_non_nullable
+as String,contentType: null == contentType ? _self.contentType : contentType // ignore: cast_nullable_to_non_nullable
+as String,size: null == size ? _self.size : size // ignore: cast_nullable_to_non_nullable
+as int,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [TodoAttachmentResponseDto].
+extension TodoAttachmentResponseDtoPatterns on TodoAttachmentResponseDto {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _TodoAttachmentResponseDto value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _TodoAttachmentResponseDto() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _TodoAttachmentResponseDto value)  $default,){
+final _that = this;
+switch (_that) {
+case _TodoAttachmentResponseDto():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _TodoAttachmentResponseDto value)?  $default,){
+final _that = this;
+switch (_that) {
+case _TodoAttachmentResponseDto() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int todoId,  String filename,  String contentType,  int size)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _TodoAttachmentResponseDto() when $default != null:
+return $default(_that.todoId,_that.filename,_that.contentType,_that.size);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int todoId,  String filename,  String contentType,  int size)  $default,) {final _that = this;
+switch (_that) {
+case _TodoAttachmentResponseDto():
+return $default(_that.todoId,_that.filename,_that.contentType,_that.size);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int todoId,  String filename,  String contentType,  int size)?  $default,) {final _that = this;
+switch (_that) {
+case _TodoAttachmentResponseDto() when $default != null:
+return $default(_that.todoId,_that.filename,_that.contentType,_that.size);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _TodoAttachmentResponseDto implements TodoAttachmentResponseDto {
+  const _TodoAttachmentResponseDto({required this.todoId, required this.filename, required this.contentType, required this.size});
+  factory _TodoAttachmentResponseDto.fromJson(Map<String, dynamic> json) => _$TodoAttachmentResponseDtoFromJson(json);
+
+@override final  int todoId;
+@override final  String filename;
+@override final  String contentType;
+@override final  int size;
+
+/// Create a copy of TodoAttachmentResponseDto
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$TodoAttachmentResponseDtoCopyWith<_TodoAttachmentResponseDto> get copyWith => __$TodoAttachmentResponseDtoCopyWithImpl<_TodoAttachmentResponseDto>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$TodoAttachmentResponseDtoToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TodoAttachmentResponseDto&&(identical(other.todoId, todoId) || other.todoId == todoId)&&(identical(other.filename, filename) || other.filename == filename)&&(identical(other.contentType, contentType) || other.contentType == contentType)&&(identical(other.size, size) || other.size == size));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,todoId,filename,contentType,size);
+}
+
+@override
+String toString() {
+    return 'TodoAttachmentResponseDto(todoId: $todoId, filename: $filename, contentType: $contentType, size: $size)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$TodoAttachmentResponseDtoCopyWith<$Res> implements $TodoAttachmentResponseDtoCopyWith<$Res> {
+  factory _$TodoAttachmentResponseDtoCopyWith(_TodoAttachmentResponseDto value, $Res Function(_TodoAttachmentResponseDto) _then) = __$TodoAttachmentResponseDtoCopyWithImpl;
+@override @useResult
+$Res call({
+ int todoId, String filename, String contentType, int size
+});
+
+
+
+
+}
+/// @nodoc
+class __$TodoAttachmentResponseDtoCopyWithImpl<$Res>
+    implements _$TodoAttachmentResponseDtoCopyWith<$Res> {
+  __$TodoAttachmentResponseDtoCopyWithImpl(this._self, this._then);
+
+  final _TodoAttachmentResponseDto _self;
+  final $Res Function(_TodoAttachmentResponseDto) _then;
+
+/// Create a copy of TodoAttachmentResponseDto
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? todoId = null,Object? filename = null,Object? contentType = null,Object? size = null,}) {
+  return _then(_TodoAttachmentResponseDto(
+todoId: null == todoId ? _self.todoId : todoId // ignore: cast_nullable_to_non_nullable
+as int,filename: null == filename ? _self.filename : filename // ignore: cast_nullable_to_non_nullable
+as String,contentType: null == contentType ? _self.contentType : contentType // ignore: cast_nullable_to_non_nullable
+as String,size: null == size ? _self.size : size // ignore: cast_nullable_to_non_nullable
+as int,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
 mixin _$GetTodoDto {
 
 @FromPath() int get id;

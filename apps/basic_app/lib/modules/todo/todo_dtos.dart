@@ -26,6 +26,35 @@ abstract class TodoPageQueryDto with _$TodoPageQueryDto {
       _$TodoPageQueryDtoFromJson(json);
 }
 
+@freezed
+abstract class AttachTodoFileDto with _$AttachTodoFileDto {
+  const factory AttachTodoFileDto({
+    @FromPath() required int id,
+    @FileLimits(
+      maxBytes: 512 * 1024,
+      contentTypes: ['image/*', 'application/pdf', 'text/plain'],
+    )
+    required RpcFile file,
+  }) = _AttachTodoFileDto;
+
+  factory AttachTodoFileDto.fromJson(Map<String, dynamic> json) =>
+      _$AttachTodoFileDtoFromJson(json);
+}
+
+@Luthor(unknownKeys: .strict)
+@freezed
+abstract class TodoAttachmentResponseDto with _$TodoAttachmentResponseDto {
+  const factory TodoAttachmentResponseDto({
+    required int todoId,
+    required String filename,
+    required String contentType,
+    required int size,
+  }) = _TodoAttachmentResponseDto;
+
+  factory TodoAttachmentResponseDto.fromJson(Map<String, dynamic> json) =>
+      _$TodoAttachmentResponseDtoFromJson(json);
+}
+
 @Luthor(unknownKeys: .strict)
 @freezed
 abstract class GetTodoDto with _$GetTodoDto {

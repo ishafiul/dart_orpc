@@ -127,6 +127,21 @@ final class TodoController {
 
   @RequirePermissions(allOf: ['tenant.active'])
   @RpcMethod(
+    name: 'attach',
+    path: RestMapping.post('/todos/:id/attachments'),
+    description: 'Attach an image, PDF or text file of up to 512 KiB to a todo.',
+    tags: ['todo'],
+    errors: [RpcErrorCode.notFound],
+  )
+  Future<TodoAttachmentResponseDto> attach(
+    RpcContext _,
+    @RpcInput() AttachTodoFileDto input,
+  ) {
+    return todoService.attach(input.id, input.file);
+  }
+
+  @RequirePermissions(allOf: ['tenant.active'])
+  @RpcMethod(
     name: 'delete',
     path: RestMapping.delete('/todos/:id'),
     description: 'Delete a todo.',

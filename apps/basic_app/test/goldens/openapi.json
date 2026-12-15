@@ -1,6 +1,22 @@
 {
   "components": {
     "schemas": {
+      "AttachTodoFileDto": {
+        "properties": {
+          "file": {
+            "format": "binary",
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file",
+          "id"
+        ],
+        "type": "object"
+      },
       "AuthResponseDto": {
         "properties": {
           "accessToken": {
@@ -230,6 +246,30 @@
           "completionRate",
           "pending",
           "total"
+        ],
+        "type": "object"
+      },
+      "TodoAttachmentResponseDto": {
+        "additionalProperties": false,
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "todoId": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "contentType",
+          "filename",
+          "size",
+          "todoId"
         ],
         "type": "object"
       },
@@ -1263,6 +1303,168 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TodoResponseDto"
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcErrorResponse"
+                }
+              }
+            },
+            "description": "BAD_REQUEST"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcErrorResponse"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcErrorResponse"
+                }
+              }
+            },
+            "description": "FORBIDDEN"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcErrorResponse"
+                }
+              }
+            },
+            "description": "NOT_FOUND"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcErrorResponse"
+                }
+              }
+            },
+            "description": "PAYLOAD_TOO_LARGE"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcErrorResponse"
+                }
+              }
+            },
+            "description": "UNSUPPORTED_MEDIA_TYPE"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcErrorResponse"
+                }
+              }
+            },
+            "description": "INTERNAL_ERROR"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcErrorResponse"
+                }
+              }
+            },
+            "description": "Error response."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "todo"
+        ]
+      }
+    },
+    "/todos/{id}/attachments": {
+      "post": {
+        "description": "Attach an image, PDF or text file of up to 512 KiB to a todo.",
+        "operationId": "todo.attach",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "x-rpc-method": "todo.attach",
+            "x-rpc-parameter": "id"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "encoding": {
+                "/file": {
+                  "contentType": "image/*, application/pdf, text/plain"
+                },
+                "json": {
+                  "contentType": "application/json"
+                }
+              },
+              "schema": {
+                "properties": {
+                  "/file": {
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "json": {
+                    "description": "The input as JSON, with null in place of each file.",
+                    "properties": {
+                      "file": {
+                        "description": "Always null: the file is the `/file` part.",
+                        "enum": [
+                          null
+                        ],
+                        "nullable": true
+                      }
+                    },
+                    "required": [
+                      "file"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "json",
+                  "/file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoAttachmentResponseDto"
                 }
               }
             },
