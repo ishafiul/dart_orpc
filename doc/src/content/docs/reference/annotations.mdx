@@ -46,4 +46,6 @@ Binding lists default to empty. DTO defaults and per-method overrides are merged
 
 `BearerAuth({required Type guard})` declares bearer security. Its guard must also appear in `UseGuards`; generation checks the contract. The annotation does not implement authentication.
 
+`ApiKeyAuth({required Type guard, String header = 'x-api-key', String scheme = 'apiKeyAuth'})` declares an API key in a request header, documented as the OpenAPI `apiKey` scheme `scheme`. Its guard must also appear in `UseGuards`. A method's annotation replaces its controller's; generation fails when one scheme names two headers.
+
 `RpcMetadata(String key)` decorates an application-defined annotation class. Instances used on controllers/methods become custom procedure metadata. The application interprets/enforces those values through guards or other explicit behavior. See [Auth and Guards](/dart-orpc/guides/auth-and-guards).
