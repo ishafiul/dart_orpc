@@ -48,6 +48,8 @@ Binding lists default to empty. DTO defaults and per-method overrides are merged
 
 `ApiKeyAuth({required Type guard, String header = 'x-api-key', String scheme = 'apiKeyAuth'})` declares an API key in a request header, documented as the OpenAPI `apiKey` scheme `scheme`. Its guard must also appear in `UseGuards`. A method's annotation replaces its controller's; generation fails when one scheme names two headers.
 
+`FileLimits({int? maxBytes, List<String> contentTypes = const []})` limits an `RpcFile` input field. `maxBytes` caps its size, and `contentTypes` lists the media types it may declare, where `image/*` accepts any subtype. See [File uploads](/dart-orpc/guides/procedures-and-dtos#file-uploads).
+
 `ResumableStream({required String cursor})` marks a stream procedure as resumable. `cursor` names the event DTO field, a non-null `String` or `int`, that orders the events. The server tags each event with that cursor, and a reconnecting client's last cursor reaches the procedure as `context.resumeCursor`. See [Reconnect and resume](/dart-orpc/guides/websocket-streaming#reconnect-and-resume).
 
 `RpcMetadata(String key)` decorates an application-defined annotation class. Instances used on controllers/methods become custom procedure metadata. The application interprets/enforces those values through guards or other explicit behavior. See [Auth and Guards](/dart-orpc/guides/auth-and-guards).

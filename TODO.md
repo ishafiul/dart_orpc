@@ -10,7 +10,6 @@ Do not add release, package publication, or pub.dev tasks to this tracker.
 Framework gaps found while designing ShopChat, an AI shopping assistant built
 on dart_orpc. Ordered by dependency: each item builds on the ones above it.
 
-- [ ] **TRANSPORT-001 · P1 · Feature:** Add multipart upload support.
 - [ ] **TRANSPORT-006 · P2 · Feature:** Add client-streaming and bidirectional
   RPC after the server-streaming protocol has stabilized.
 
@@ -56,6 +55,15 @@ No blocked items.
 
 ## Done
 
+- [x] **TRANSPORT-001 · P1 · Feature:** File uploads. `RpcFile` is a DTO
+  field type (with `@FileLimits` for size and media types) carried as
+  `multipart/form-data`: a `json` part plus one part per file, named by its
+  JSON Pointer. `RpcMultipart` in core encodes and decodes it, so the client
+  and server share one codec; `HttpRpcTransport` switches to it when an input
+  holds files, and `POST /rpc`, `/rpc/{method}` and REST routes accept it.
+  Upload DTOs are validated from schema metadata, OpenAPI documents the parts
+  and their encodings, and the generator rejects files outside the body and
+  in outputs.
 - [x] **TRANSPORT-004 · P2 · Feature:** Opt-in WebSocket reconnection
   (`WebSocketReconnectPolicy`, backoff from `RetryPolicy`, observable
   `stateChanges`) and resumable server streams. `@ResumableStream(cursor:)`
