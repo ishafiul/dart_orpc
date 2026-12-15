@@ -39,6 +39,7 @@ abstract final class TodoResponseDtoFields {
 }
 
 abstract final class TodoChangeResponseDtoFields {
+  static const sequence = RpcInputField<TodoChangeResponseDto>('sequence');
   static const todo = RpcInputField<TodoChangeResponseDto>('todo');
   static const type = RpcInputField<TodoChangeResponseDto>('type');
 }
@@ -122,6 +123,7 @@ Map<String, dynamic> _$TodoResponseDtoToJson(_TodoResponseDto instance) =>
 _TodoChangeResponseDto _$TodoChangeResponseDtoFromJson(
   Map<String, dynamic> json,
 ) => _TodoChangeResponseDto(
+  sequence: (json['sequence'] as num).toInt(),
   type: $enumDecode(_$TodoChangeTypeEnumMap, json['type']),
   todo: TodoResponseDto.fromJson(json['todo'] as Map<String, dynamic>),
 );
@@ -129,6 +131,7 @@ _TodoChangeResponseDto _$TodoChangeResponseDtoFromJson(
 Map<String, dynamic> _$TodoChangeResponseDtoToJson(
   _TodoChangeResponseDto instance,
 ) => <String, dynamic>{
+  'sequence': instance.sequence,
   'type': _$TodoChangeTypeEnumMap[instance.type]!,
   'todo': instance.todo,
 };
@@ -326,10 +329,15 @@ const TodoResponseDtoErrorKeys = (
 );
 
 // ignore: constant_identifier_names
-const TodoChangeResponseDtoSchemaKeys = (type: "type", todo: "todo");
+const TodoChangeResponseDtoSchemaKeys = (
+  sequence: "sequence",
+  type: "type",
+  todo: "todo",
+);
 
 final SchemaValidator $TodoChangeResponseDtoSchema = l
     .schema({
+      TodoChangeResponseDtoSchemaKeys.sequence: l.int().required(),
       TodoChangeResponseDtoSchemaKeys.type: l.oneOf([
         "created",
         "updated",
@@ -355,6 +363,7 @@ extension TodoChangeResponseDtoValidationExtension on TodoChangeResponseDto {
 
 // ignore: constant_identifier_names
 const TodoChangeResponseDtoErrorKeys = (
+  sequence: "sequence",
   type: "type",
   todo: (
     $key: "todo",

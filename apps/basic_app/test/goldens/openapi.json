@@ -235,6 +235,9 @@
       },
       "TodoChangeResponseDto": {
         "properties": {
+          "sequence": {
+            "type": "integer"
+          },
           "todo": {
             "$ref": "#/components/schemas/TodoResponseDto"
           },
@@ -248,6 +251,7 @@
           }
         },
         "required": [
+          "sequence",
           "todo",
           "type"
         ],
@@ -820,8 +824,19 @@
     },
     "/todos/live-events": {
       "get": {
-        "description": "Stream todo create, update, and delete events as they happen.",
+        "description": "Stream todo create, update, and delete events as they happen. Reconnecting clients resume after the last sequence they saw.",
         "operationId": "todo.watchLive",
+        "parameters": [
+          {
+            "description": "The `sequence` of the last event received. The stream resumes after it; every event carries its cursor as the SSE id.",
+            "in": "header",
+            "name": "Last-Event-ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -832,6 +847,16 @@
               }
             },
             "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcErrorResponse"
+                }
+              }
+            },
+            "description": "BAD_REQUEST"
           },
           "401": {
             "content": {
@@ -852,6 +877,16 @@
               }
             },
             "description": "FORBIDDEN"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcErrorResponse"
+                }
+              }
+            },
+            "description": "CONFLICT"
           },
           "500": {
             "content": {
@@ -887,6 +922,7 @@
             "$ref": "#/components/schemas/TodoChangeResponseDto"
           },
           "kind": "server-stream",
+          "resumeCursor": "sequence",
           "terminalEvents": {
             "complete": "dart-orpc-complete",
             "error": "dart-orpc-error"

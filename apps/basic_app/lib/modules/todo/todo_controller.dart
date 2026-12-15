@@ -51,15 +51,18 @@ final class TodoController {
   }
 
   @RequirePermissions(anyOf: ['todo.read', 'todo.admin'])
+  @ResumableStream(cursor: 'sequence')
   @RpcMethod(
     name: 'watchLive',
     path: RestMapping.sse('/todos/live-events'),
     description:
-        'Stream todo create, update, and delete events as they happen.',
+        'Stream todo create, update, and delete events as they happen. '
+        'Reconnecting clients resume after the last sequence they saw.',
     tags: ['todo'],
+    errors: [RpcErrorCode.badRequest, RpcErrorCode.conflict],
   )
-  Stream<TodoChangeResponseDto> watchLive(RpcContext _) {
-    return todoService.watchChanges();
+  Stream<TodoChangeResponseDto> watchLive(RpcContext context) {
+    return todoService.watchChanges(after: context.resumeCursor);
   }
 
   @RequirePermissions(anyOf: ['todo.read', 'todo.admin'])

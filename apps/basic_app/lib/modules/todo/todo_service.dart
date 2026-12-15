@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:basic_app/database/app_database.dart';
 import 'package:basic_app/modules/todo/todo_dtos.dart';
@@ -8,6 +9,10 @@ import 'package:drift/drift.dart';
 const _todoIdDetail = 'todoId';
 const _emptyTitle = 'title must not be empty.';
 const _invalidCursor = 'cursor is not a cursor from a previous page.';
+const _invalidResumeCursor = 'The resume cursor is not a change sequence.';
+const _expiredResumeCursor =
+    'The resume cursor is older than the replayable changes; reload the todos.';
+const _replayedChanges = 256;
 
 String _todoNotFound(int id) => 'Todo $id was not found.';
 
@@ -21,8 +26,43 @@ final class TodoService {
   final AppDatabase db;
   final StreamController<TodoChangeResponseDto> _changes =
       StreamController<TodoChangeResponseDto>.broadcast(sync: true);
+  final Queue<TodoChangeResponseDto> _recentChanges = ListQueue();
+  int _sequence = 0;
 
-  Stream<TodoChangeResponseDto> watchChanges() => _changes.stream;
+  Stream<TodoChangeResponseDto> watchChanges({String? after}) {
+    if (after == null) return _changes.stream;
+    final afterSequence = int.tryParse(after);
+    if (afterSequence == null || afterSequence > _sequence) {
+      throw RpcException.badRequest(_invalidResumeCursor);
+    }
+    final oldest = _recentChanges.firstOrNull?.sequence ?? _sequence + 1;
+    if (afterSequence < oldest - 1) {
+      throw RpcException.conflict(_expiredResumeCursor);
+    }
+    final missed = [
+      for (final change in _recentChanges)
+        if (change.sequence > afterSequence) change,
+    ];
+    return Stream.multi((controller) {
+      missed.forEach(controller.add);
+      final live = _changes.stream.listen(controller.add);
+      controller
+        ..onPause = live.pause
+        ..onResume = live.resume
+        ..onCancel = live.cancel;
+    });
+  }
+
+  void _publish(TodoChangeType type, TodoResponseDto todo) {
+    final change = TodoChangeResponseDto(
+      sequence: ++_sequence,
+      type: type,
+      todo: todo,
+    );
+    _recentChanges.add(change);
+    if (_recentChanges.length > _replayedChanges) _recentChanges.removeFirst();
+    _changes.add(change);
+  }
 
   Stream<TodoResponseDto> watchSnapshot(
     RpcCancellationSignal cancellation,
@@ -75,9 +115,7 @@ final class TodoService {
         .into(db.todos)
         .insert(TodosCompanion.insert(title: title));
     final todo = await getById(id);
-    _changes.add(
-      TodoChangeResponseDto(type: TodoChangeType.created, todo: todo),
-    );
+    _publish(TodoChangeType.created, todo);
     return todo;
   }
 
@@ -100,9 +138,7 @@ final class TodoService {
       ),
     );
     final todo = await getById(id);
-    _changes.add(
-      TodoChangeResponseDto(type: TodoChangeType.updated, todo: todo),
-    );
+    _publish(TodoChangeType.updated, todo);
     return todo;
   }
 
@@ -114,9 +150,7 @@ final class TodoService {
     if (deleted == 0) {
       throw _todoNotFoundError(id);
     }
-    _changes.add(
-      TodoChangeResponseDto(type: TodoChangeType.deleted, todo: todo),
-    );
+    _publish(TodoChangeType.deleted, todo);
     return const DeleteTodoResponseDto();
   }
 
