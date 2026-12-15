@@ -301,6 +301,22 @@ final class _RpcWebSocketConnection {
       return;
     }
 
+    final metadata = procedures.metadataOf(frame.method);
+    final resumeAfter = frame.resumeAfter;
+    if (resumeAfter != null &&
+        metadata != null &&
+        (frame.kind != RpcWebSocketCallKind.stream ||
+            metadata.resumeCursorKey == null)) {
+      _sendError(
+        frame.id,
+        RpcException.badRequest(
+          'RPC method "${frame.method}" is not a resumable stream.',
+        ),
+        rpcMethod: frame.method,
+      );
+      return;
+    }
+
     final call = _ActiveServerCall(
       observation: _observe(frame),
       streaming: frame.kind == RpcWebSocketCallKind.stream,
@@ -308,6 +324,9 @@ final class _RpcWebSocketConnection {
     _calls[frame.id] = call;
     final context = baseContext.copyWith(
       cancellation: call.cancellation.signal,
+      bindings: resumeAfter == null
+          ? null
+          : baseContext.bindings.withValue(rpcResumeCursorKey, resumeAfter),
     );
     final request = RpcRequest(method: frame.method, input: frame.input);
 
@@ -316,7 +335,13 @@ final class _RpcWebSocketConnection {
         case RpcWebSocketCallKind.unary:
           unawaited(_runUnary(frame.id, context, request));
         case RpcWebSocketCallKind.stream:
-          _runStream(frame.id, call, context, request);
+          _runStream(
+            frame.id,
+            call,
+            context,
+            request,
+            cursorKey: metadata?.resumeCursorKey,
+          );
       }
     }
 
@@ -401,13 +426,25 @@ final class _RpcWebSocketConnection {
     String id,
     _ActiveServerCall call,
     RpcContext context,
-    RpcRequest request,
-  ) {
+    RpcRequest request, {
+    String? cursorKey,
+  }) {
+    // A cursor failure is the procedure's bug; mapping it here routes the
+    // StateError through onError like any other stream failure.
     call.subscription = procedures
         .dispatchStream(context, request)
+        .map(
+          (event) => RpcWebSocketNextFrame(
+            id: id,
+            data: event,
+            cursor: cursorKey == null
+                ? null
+                : rpcStreamCursorOf(event, cursorKey),
+          ),
+        )
         .listen(
-          (event) {
-            if (!_send(id, RpcWebSocketNextFrame(id: id, data: event))) {
+          (frame) {
+            if (!_send(id, frame)) {
               unawaited(_overflow(id));
               return;
             }

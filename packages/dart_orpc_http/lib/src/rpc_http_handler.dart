@@ -1312,6 +1312,7 @@ FutureOr<RpcHttpResponse> _respondRest(
           },
           body: encodeSseResponseBody(
             handler(context, request, pathParameters),
+            cursorKey: metadata?.resumeCursorKey,
             heartbeatInterval: sseHeartbeatInterval,
             cancellation: context.cancellation,
             onError: request.onError,
@@ -1772,8 +1773,14 @@ FutureOr<RpcContext> _buildContext(
   );
 }
 
+/// Encodes [events] as a Server-Sent Events body.
+///
+/// With a [cursorKey], from `ProcedureMetadata.resumeCursorKey`, each event
+/// gets an `id:` line holding its cursor, which an `EventSource` sends back
+/// as `Last-Event-ID` when it reconnects.
 Stream<List<int>> encodeSseResponseBody(
   Stream<Object?> events, {
+  String? cursorKey,
   Duration heartbeatInterval = const Duration(seconds: 15),
   RpcCancellationSignal cancellation = RpcCancellationSignal.none,
   void Function(Object error, StackTrace stackTrace)? onError,
@@ -1851,7 +1858,10 @@ Stream<List<int>> encodeSseResponseBody(
             return;
           }
           try {
-            addText('data: ${jsonEncode(event)}\n\n');
+            final id = cursorKey == null
+                ? ''
+                : 'id: ${rpcStreamCursorOf(event, cursorKey)}\n';
+            addText('${id}data: ${jsonEncode(event)}\n\n');
           } catch (error, stack) {
             unawaited(terminateWithError(error, stack));
           }

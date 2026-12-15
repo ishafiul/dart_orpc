@@ -346,6 +346,43 @@ void main() {
       expect(paths.keys, hasLength(1));
     });
 
+    test('When an SSE stream is resumable then OpenAPI documents its cursor and the Last-Event-ID header', () {
+      final document = createOpenApiDocument(
+        title: 'Streaming API',
+        procedures: ProcedureMetadataRegistry([
+          const ProcedureMetadata(
+            rpcMethod: 'feed.watch',
+            controllerNamespace: 'feed',
+            methodName: 'watch',
+            kind: RpcProcedureKind.serverStream,
+            path: RestProcedureMetadata(
+              method: 'GET',
+              path: '/feed',
+              responseKind: RestResponseKind.sse,
+            ),
+            outputTypeCode: 'String',
+            resumeCursorKey: 'seq',
+          ),
+        ]),
+        schemas: DtoSchemaRegistry(const []),
+      );
+
+      final operation =
+          ((document['paths'] as Map<String, Object?>)['/feed']
+                  as Map<String, Object?>)['get']
+              as Map<String, Object?>;
+      final extension = operation['x-dart-orpc-stream'] as Map<String, Object?>;
+      final parameters = operation['parameters'] as List<Object?>;
+
+      expect(extension['resumeCursor'], 'seq');
+      expect(parameters, [
+        isA<Map<String, Object?>>()
+            .having((p) => p['name'], 'name', 'Last-Event-ID')
+            .having((p) => p['in'], 'in', 'header')
+            .having((p) => p['required'], 'required', false),
+      ]);
+    });
+
     test('When a REST operation shares one input DTO between path, header, and body then the request body schema excludes externally-bound fields', () {
       final document = createOpenApiDocument(
         title: 'Example API',

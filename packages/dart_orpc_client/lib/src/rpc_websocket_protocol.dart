@@ -18,12 +18,17 @@ final class RpcWebSocketCallFrame extends RpcWebSocketFrame {
     required this.kind,
     required this.method,
     this.input,
+    this.resumeAfter,
   });
 
   final String id;
   final RpcWebSocketCallKind kind;
   final String method;
   final Object? input;
+
+  /// For a stream call, the cursor of the last event a previous call
+  /// delivered. The server resumes the stream after it.
+  final String? resumeAfter;
 
   @override
   JsonObject toJson() => {
@@ -32,6 +37,7 @@ final class RpcWebSocketCallFrame extends RpcWebSocketFrame {
     'kind': kind.name,
     'method': method,
     'input': input,
+    'resumeAfter': ?resumeAfter,
   };
 }
 
@@ -55,13 +61,22 @@ final class RpcWebSocketResultFrame extends RpcWebSocketFrame {
 }
 
 final class RpcWebSocketNextFrame extends RpcWebSocketFrame {
-  const RpcWebSocketNextFrame({required this.id, this.data});
+  const RpcWebSocketNextFrame({required this.id, this.data, this.cursor});
 
   final String id;
   final Object? data;
 
+  /// The event's position in a resumable stream, sent back as
+  /// [RpcWebSocketCallFrame.resumeAfter] to continue after it.
+  final String? cursor;
+
   @override
-  JsonObject toJson() => {'type': 'next', 'id': id, 'data': data};
+  JsonObject toJson() => {
+    'type': 'next',
+    'id': id,
+    'data': data,
+    'cursor': ?cursor,
+  };
 }
 
 final class RpcWebSocketCompleteFrame extends RpcWebSocketFrame {
@@ -137,13 +152,18 @@ final class RpcWebSocketFrameCodec {
         kind: _callKind(object),
         method: _nonEmptyString(object, 'method'),
         input: object['input'],
+        resumeAfter: _optionalNonEmptyString(object, 'resumeAfter'),
       ),
       'cancel' => RpcWebSocketCancelFrame(_id(object)),
       'result' => RpcWebSocketResultFrame(
         id: _id(object),
         data: object['data'],
       ),
-      'next' => RpcWebSocketNextFrame(id: _id(object), data: object['data']),
+      'next' => RpcWebSocketNextFrame(
+        id: _id(object),
+        data: object['data'],
+        cursor: _optionalNonEmptyString(object, 'cursor'),
+      ),
       'complete' => RpcWebSocketCompleteFrame(_id(object)),
       'error' => RpcWebSocketErrorFrame(
         id: _id(object),
@@ -189,6 +209,9 @@ final class RpcWebSocketFrameCodec {
     }
     return value;
   }
+
+  static String? _optionalNonEmptyString(JsonObject object, String field) =>
+      object[field] == null ? null : _nonEmptyString(object, field);
 
   static String _string(JsonObject object, String field) {
     final value = object[field];

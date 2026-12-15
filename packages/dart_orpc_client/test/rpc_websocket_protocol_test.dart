@@ -17,6 +17,13 @@ void main() {
       const RpcWebSocketCancelFrame('1'),
       const RpcWebSocketResultFrame(id: '1', data: {'id': '1'}),
       const RpcWebSocketNextFrame(id: '1', data: {'id': '1'}),
+      const RpcWebSocketCallFrame(
+        id: '3',
+        kind: RpcWebSocketCallKind.stream,
+        method: 'todo.watch',
+        resumeAfter: '41',
+      ),
+      const RpcWebSocketNextFrame(id: '3', data: {'seq': 42}, cursor: '42'),
       const RpcWebSocketCompleteFrame('1'),
       const RpcWebSocketErrorFrame(
         id: '1',
@@ -39,6 +46,44 @@ void main() {
       for (final frame in frames) {
         final decoded = codec.decode(codec.encode(frame));
         expect(decoded.toJson(), frame.toJson());
+      }
+    });
+
+    test('When a frame has no cursor fields then its JSON omits them', () {
+      expect(
+        const RpcWebSocketNextFrame(id: '1', data: 1).toJson(),
+        {'type': 'next', 'id': '1', 'data': 1},
+      );
+      expect(
+        const RpcWebSocketCallFrame(
+          id: '1',
+          kind: RpcWebSocketCallKind.stream,
+          method: 'a.b',
+        ).toJson().containsKey('resumeAfter'),
+        isFalse,
+      );
+    });
+
+    test('When a cursor field is empty or not a string then decoding fails', () {
+      for (final cursor in <Object?>['', 42]) {
+        expect(
+          () => codec.decode(
+            jsonEncode({'type': 'next', 'id': '1', 'data': 1, 'cursor': cursor}),
+          ),
+          throwsA(isA<RpcWebSocketProtocolException>()),
+        );
+        expect(
+          () => codec.decode(
+            jsonEncode({
+              'type': 'call',
+              'id': '1',
+              'kind': 'stream',
+              'method': 'a.b',
+              'resumeAfter': cursor,
+            }),
+          ),
+          throwsA(isA<RpcWebSocketProtocolException>()),
+        );
       }
     });
 
