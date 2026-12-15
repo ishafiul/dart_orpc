@@ -168,6 +168,24 @@ void main() {
     });
   });
 
+  group('Given an RPC-only procedure (no REST path)', () {
+    test('When generated then its DTOs are in the registry too', () async {
+      // Tool hosts (LLM tools, MCP) build input schemas from the registry,
+      // and most procedures of an RPC app have no REST mapping.
+      final run = await runModuleBuilder(
+        _source.replaceFirst(
+          "@RpcMethod(path: RestMapping.post('/parents'))",
+          '@RpcMethod()',
+        ),
+      );
+
+      expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
+      final output = _normalized(run.generatedOutput);
+      expect(output, contains("DtoSchemaMetadata(name:'ParentDto',"));
+      expect(output, contains("DtoSchemaMetadata(name:'ChildDto',"));
+    });
+  });
+
   group('Given luthor unknown-key modes', () {
     test('When a DTO annotates strict then its metadata is strict', () async {
       final run = await runModuleBuilder(
