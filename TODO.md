@@ -59,6 +59,11 @@ No blocked items.
   call guarded procedures as a known caller; before, they demanded a
   credential even though the invoke guide said a bound caller works.
   `basic_app`'s permission guard is now a `PermissionGuard<AuthUser>`.
+  The matching rule is the app's: `hasPermission` (wildcards, implied
+  permissions) and `allows` (a whole declaration) can be overridden, and
+  `PermissionGuard` is built on `MetadataPolicyGuard<P, R>`, which apps
+  extend for their own declarative policies with the same fail-closed
+  handling.
 
 - [x] **CLIENTGEN-002 · P1 · Architecture:** `dart_orpc_generator` writes a
   contract package next to the server (basic_app's is `apps/basic_app/contract`)
