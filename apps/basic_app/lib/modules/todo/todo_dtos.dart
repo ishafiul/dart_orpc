@@ -81,6 +81,7 @@ enum TodoChangeType { created, updated, deleted }
 @freezed
 abstract class TodoChangeResponseDto with _$TodoChangeResponseDto {
   const factory TodoChangeResponseDto({
+    required int sequence,
     required TodoChangeType type,
     required TodoResponseDto todo,
   }) = _TodoChangeResponseDto;

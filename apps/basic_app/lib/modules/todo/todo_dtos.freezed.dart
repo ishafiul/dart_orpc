@@ -1690,7 +1690,7 @@ $TodoMetadataDtoCopyWith<$Res>? get metadata {
 /// @nodoc
 mixin _$TodoChangeResponseDto {
 
- TodoChangeType get type; TodoResponseDto get todo;
+ int get sequence; TodoChangeType get type; TodoResponseDto get todo;
 /// Create a copy of TodoChangeResponseDto
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1704,20 +1704,20 @@ $TodoChangeResponseDtoCopyWith<TodoChangeResponseDto> get copyWith => _$TodoChan
 @override
 bool operator ==(Object other) {
   final _this = this as TodoChangeResponseDto;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is TodoChangeResponseDto&&(identical(other.type, _this.type) || other.type == _this.type)&&(identical(other.todo, _this.todo) || other.todo == _this.todo));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TodoChangeResponseDto&&(identical(other.sequence, _this.sequence) || other.sequence == _this.sequence)&&(identical(other.type, _this.type) || other.type == _this.type)&&(identical(other.todo, _this.todo) || other.todo == _this.todo));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as TodoChangeResponseDto;
-  return Object.hash(runtimeType,_this.type,_this.todo);
+  return Object.hash(runtimeType,_this.sequence,_this.type,_this.todo);
 }
 
 @override
 String toString() {
   final _this = this as TodoChangeResponseDto;
-  return 'TodoChangeResponseDto(type: ${_this.type}, todo: ${_this.todo})';
+  return 'TodoChangeResponseDto(sequence: ${_this.sequence}, type: ${_this.type}, todo: ${_this.todo})';
 }
 
 
@@ -1728,7 +1728,7 @@ abstract mixin class $TodoChangeResponseDtoCopyWith<$Res>  {
   factory $TodoChangeResponseDtoCopyWith(TodoChangeResponseDto value, $Res Function(TodoChangeResponseDto) _then) = _$TodoChangeResponseDtoCopyWithImpl;
 @useResult
 $Res call({
- TodoChangeType type, TodoResponseDto todo
+ int sequence, TodoChangeType type, TodoResponseDto todo
 });
 
 
@@ -1745,9 +1745,10 @@ class _$TodoChangeResponseDtoCopyWithImpl<$Res>
 
 /// Create a copy of TodoChangeResponseDto
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? type = null,Object? todo = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? sequence = null,Object? type = null,Object? todo = null,}) {
   return _then(TodoChangeResponseDto(
-type: null == type ? _self.type : type // ignore: cast_nullable_to_non_nullable
+sequence: null == sequence ? _self.sequence : sequence // ignore: cast_nullable_to_non_nullable
+as int,type: null == type ? _self.type : type // ignore: cast_nullable_to_non_nullable
 as TodoChangeType,todo: null == todo ? _self.todo : todo // ignore: cast_nullable_to_non_nullable
 as TodoResponseDto,
   ));
@@ -1843,10 +1844,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( TodoChangeType type,  TodoResponseDto todo)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int sequence,  TodoChangeType type,  TodoResponseDto todo)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _TodoChangeResponseDto() when $default != null:
-return $default(_that.type,_that.todo);case _:
+return $default(_that.sequence,_that.type,_that.todo);case _:
   return orElse();
 
 }
@@ -1864,10 +1865,10 @@ return $default(_that.type,_that.todo);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( TodoChangeType type,  TodoResponseDto todo)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int sequence,  TodoChangeType type,  TodoResponseDto todo)  $default,) {final _that = this;
 switch (_that) {
 case _TodoChangeResponseDto():
-return $default(_that.type,_that.todo);case _:
+return $default(_that.sequence,_that.type,_that.todo);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1884,10 +1885,10 @@ return $default(_that.type,_that.todo);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( TodoChangeType type,  TodoResponseDto todo)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int sequence,  TodoChangeType type,  TodoResponseDto todo)?  $default,) {final _that = this;
 switch (_that) {
 case _TodoChangeResponseDto() when $default != null:
-return $default(_that.type,_that.todo);case _:
+return $default(_that.sequence,_that.type,_that.todo);case _:
   return null;
 
 }
@@ -1899,9 +1900,10 @@ return $default(_that.type,_that.todo);case _:
 @JsonSerializable()
 
 class _TodoChangeResponseDto implements TodoChangeResponseDto {
-  const _TodoChangeResponseDto({required this.type, required this.todo});
+  const _TodoChangeResponseDto({required this.sequence, required this.type, required this.todo});
   factory _TodoChangeResponseDto.fromJson(Map<String, dynamic> json) => _$TodoChangeResponseDtoFromJson(json);
 
+@override final  int sequence;
 @override final  TodoChangeType type;
 @override final  TodoResponseDto todo;
 
@@ -1918,18 +1920,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TodoChangeResponseDto&&(identical(other.type, type) || other.type == type)&&(identical(other.todo, todo) || other.todo == todo));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TodoChangeResponseDto&&(identical(other.sequence, sequence) || other.sequence == sequence)&&(identical(other.type, type) || other.type == type)&&(identical(other.todo, todo) || other.todo == todo));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,type,todo);
+    return Object.hash(runtimeType,sequence,type,todo);
 }
 
 @override
 String toString() {
-    return 'TodoChangeResponseDto(type: $type, todo: $todo)';
+    return 'TodoChangeResponseDto(sequence: $sequence, type: $type, todo: $todo)';
 }
 
 
@@ -1940,7 +1942,7 @@ abstract mixin class _$TodoChangeResponseDtoCopyWith<$Res> implements $TodoChang
   factory _$TodoChangeResponseDtoCopyWith(_TodoChangeResponseDto value, $Res Function(_TodoChangeResponseDto) _then) = __$TodoChangeResponseDtoCopyWithImpl;
 @override @useResult
 $Res call({
- TodoChangeType type, TodoResponseDto todo
+ int sequence, TodoChangeType type, TodoResponseDto todo
 });
 
 
@@ -1957,9 +1959,10 @@ class __$TodoChangeResponseDtoCopyWithImpl<$Res>
 
 /// Create a copy of TodoChangeResponseDto
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? type = null,Object? todo = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? sequence = null,Object? type = null,Object? todo = null,}) {
   return _then(_TodoChangeResponseDto(
-type: null == type ? _self.type : type // ignore: cast_nullable_to_non_nullable
+sequence: null == sequence ? _self.sequence : sequence // ignore: cast_nullable_to_non_nullable
+as int,type: null == type ? _self.type : type // ignore: cast_nullable_to_non_nullable
 as TodoChangeType,todo: null == todo ? _self.todo : todo // ignore: cast_nullable_to_non_nullable
 as TodoResponseDto,
   ));

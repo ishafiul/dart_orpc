@@ -333,7 +333,7 @@ void main() {
       fail('Live changes of todo ${liveTodo.id}: ${liveTodoChanges()}');
     }
     final receivedChanges = liveTodoChanges();
-    _cancelWithoutAwaitingTransportClose(liveSubscription);
+    await liveSubscription.cancel();
     expect(
       receivedChanges.map((change) => change.type),
       orderedEquals(TodoChangeType.values),
@@ -608,10 +608,6 @@ final class _HttpResult {
 const _maxLiveProbes = 50;
 const _liveProbeWindow = Duration(milliseconds: 100);
 const _liveDeliveryDeadline = Duration(seconds: 5);
-
-void _cancelWithoutAwaitingTransportClose(
-  StreamSubscription<Object?> subscription,
-) => subscription.cancel().ignore();
 
 final class _ArrivalSignal {
   final List<({bool Function() condition, Completer<void> done})> _waiters = [];

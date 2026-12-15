@@ -796,14 +796,14 @@ final ProcedureMetadataRegistry _$todoAnalysisModuleProcedureMetadata =
         controllerNamespace: 'todo',
         methodName: 'watchLive',
         kind: RpcProcedureKind.serverStream,
+        resumeCursorKey: 'sequence',
         path: RestProcedureMetadata(
           method: 'GET',
           path: '/todos/live-events',
           responseKind: RestResponseKind.sse,
         ),
         outputTypeCode: 'TodoChangeResponseDto',
-        description:
-            'Stream todo create, update, and delete events as they happen.',
+        description: 'Stream todo create, update, and delete events as they happen. Reconnecting clients resume after the last sequence they saw.',
         tags: ['todo'],
         guardTypes: [
           'BasicAppJwtAuthGuard',
@@ -811,6 +811,10 @@ final ProcedureMetadataRegistry _$todoAnalysisModuleProcedureMetadata =
           'TodoPermissionGuard',
         ],
         securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+        errors: [
+          ProcedureErrorMetadata(RpcErrorCode.badRequest),
+          ProcedureErrorMetadata(RpcErrorCode.conflict),
+        ],
         customMetadata: [
           ProcedureCustomMetadata(
             key: 'permissions',
