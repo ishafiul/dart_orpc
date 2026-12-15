@@ -17,14 +17,14 @@ void main() {
     addTearDown(() => directory.deleteSync(recursive: true));
     database = AppDatabase.atPath('${directory.path}/todos.db');
     addTearDown(database.close);
-    final env = AppEnv.fromMap({'JWT_SECRET': 'in-memory-secret'});
+    final env = AppEnv.fromMap({'JWT_SECRET': 'in-memory-secret-of-at-least-32-bytes'});
     final token = JWT(
       {
         'sub': 'test-user',
         'permissions': ['todo.read', 'todo.write', 'tenant.active'],
       },
       issuer: env.jwtIssuer,
-    ).sign(SecretKey(env.jwtSecret));
+    ).sign(SecretKey(env.jwtSecret), expiresIn: env.jwtLifetime);
     final app = await const TodoModule().buildRpcApp(
       appDatabase: database,
       bindings: const RpcContextBindings.empty().withValue(appEnvKey, env),

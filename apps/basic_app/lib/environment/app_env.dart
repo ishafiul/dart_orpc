@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dart_orpc/dart_orpc.dart';
 
 const _jwtSecretKey = 'JWT_SECRET';
@@ -9,7 +11,9 @@ const _docsPasswordKey = 'DOCS_PASSWORD';
 const _docsRealmKey = 'DOCS_REALM';
 const _otlpEndpointKey = 'OTEL_EXPORTER_OTLP_ENDPOINT';
 
-const _defaultJwtSecret = 'default_secret';
+const _defaultJwtSecret = 'basic-app-development-secret-change-me';
+const _minimumJwtSecretBytes = 32;
+const _shortJwtSecret = 'JWT_SECRET must be at least 32 bytes for HS256.';
 const _defaultJwtIssuer = 'basic_app';
 const _defaultJwtLifetime = Duration(hours: 1);
 const _defaultPort = 3000;
@@ -31,7 +35,7 @@ final class AppEnv {
   });
 
   factory AppEnv._read(EnvReader env) => AppEnv._(
-    jwtSecret: env.string(_jwtSecretKey, fallback: _defaultJwtSecret),
+    jwtSecret: _jwtSecret(env),
     jwtIssuer: env.string(_jwtIssuerKey, fallback: _defaultJwtIssuer),
     jwtLifetime: env.duration(_jwtLifetimeKey, fallback: _defaultJwtLifetime),
     port: env.port(_portKey, fallback: _defaultPort),
@@ -55,6 +59,14 @@ final class AppEnv {
   final String docsPassword;
   final String docsRealm;
   final Uri? otlpEndpoint;
+}
+
+String _jwtSecret(EnvReader env) {
+  final secret = env.string(_jwtSecretKey, fallback: _defaultJwtSecret);
+  if (utf8.encode(secret).length < _minimumJwtSecretBytes) {
+    throw StateError(_shortJwtSecret);
+  }
+  return secret;
 }
 
 const appEnvKey = RpcContextKey<AppEnv>('basic_app.env');
