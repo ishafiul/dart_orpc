@@ -39,6 +39,11 @@ import 'jwt/jwt_verifier.dart';
 /// `UNAUTHORIZED`. Clients get one generic message; the reason, such as a
 /// [JwtVerificationException], is the exception's server-only `diagnostic`.
 /// Pair it with `@BearerAuth(guard: ...)` to document the scheme in OpenAPI.
+///
+/// When a principal is already bound under [principalKey], the guard keeps
+/// it and reads no token: a call made in-process with `app.invoke(bindings:
+/// ...)`, or by an endpoint that authenticated the caller another way, runs
+/// as that caller. See [acceptsBoundPrincipal].
 abstract base class JwtAuthGuard<P extends Object> implements RpcGuard {
   const JwtAuthGuard();
 
@@ -58,8 +63,19 @@ abstract base class JwtAuthGuard<P extends Object> implements RpcGuard {
   /// for a subject that no longer exists.
   FutureOr<P?> principal(VerifiedJwt jwt, RpcContext context);
 
+  /// Whether a principal already bound under [principalKey] stands for the
+  /// caller, so no token is read; `true` by default.
+  ///
+  /// Only server code binds values: app bindings, HTTP middleware, earlier
+  /// guards and in-process callers. Return `false` to always require a token.
+  bool get acceptsBoundPrincipal => true;
+
   @override
   Future<void> canActivate(RpcGuardContext context) async {
+    if (acceptsBoundPrincipal &&
+        context.rpcContext.binding(principalKey) != null) {
+      return;
+    }
     final token = tokenSource.read(context.rpcContext);
     if (token == null) {
       throw RpcException.unauthorized('A bearer token is required.');
