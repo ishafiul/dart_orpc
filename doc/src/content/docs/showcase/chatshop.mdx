@@ -1,15 +1,15 @@
 ---
 title: ShopChat
-description: A chat-first shop with a dart_orpc API, a Flutter web client and an LLM shopping agent, with customer and admin roles, live stock and a typed chat stream.
+description: A chat-first shop built with dart_orpc. One set of controllers serves RPC, REST, SSE, OpenAPI, a typed Flutter client and the tools of an LLM shopping agent, behind JWT auth and role permissions.
 sidebar:
   order: 2
 ---
 
 import { LinkCard, CardGrid } from "@astrojs/starlight/components";
 
-ShopChat is a shop you run through chat. Customers ask for products, compare them, fill a cart and check out; the admin asks for sales, low stock and orders waiting to ship. Every answer is streamed, and the agent acts only through the same guarded procedures the web app calls, so the chat and the screens never disagree.
+ShopChat is a shop you run through chat, built with dart_orpc from end to end. Customers ask for products, fill a cart and check out; the admin asks for sales, low stock and orders waiting to ship.
 
-It is the test bed for dart_orpc's production features: Postgres, permissions, REST and SSE, typed errors, and a generated contract for the Flutter client.
+Every feature is a dart_orpc procedure. The same controllers serve the Flutter web app, the REST API, the OpenAPI docs and the LLM agent's tools, so all four go through the same validation, guards and permissions.
 
 <CardGrid>
   <LinkCard title="Try it live" href="https://shopchat-web-9u1i59.craftiq.studio" description="shopchat-web-9u1i59.craftiq.studio" />
@@ -17,56 +17,206 @@ It is the test bed for dart_orpc's production features: Postgres, permissions, R
   <LinkCard title="Browse the API docs" href="https://shopchat-api-n2uy7o.craftiq.studio/docs" description="OpenAPI 3.0.3, generated from the controllers" />
 </CardGrid>
 
-## Sign in and browse
+## Try it
 
-The app has two roles. Sign in with a demo account, or create a customer account from the sign-in page.
+Sign in with one of the demo accounts, or create your own customer account from the sign-in page.
 
-| Role | Email | What you can do |
-| --- | --- | --- |
-| Admin | `admin@shopchat.dev` | Dashboard, products and categories, orders, users, roles and permissions, and chat with the store's stats |
-| Customer | `customer@shopchat.dev` | Shop, chat with the shopping assistant, cart, checkout and your own orders |
+| Role | Email | Password | What you can do |
+| --- | --- | --- | --- |
+| Admin | `admin@shopchat.dev` | `hVfa621TAWG5V5aNhKf5wXk` | Dashboard, products, categories, orders, users, roles, and chat about the store's stats |
+| Customer | `customer@shopchat.dev` | `t3skiY5r5u43xsWo6CXga6H` | Shop, chat with the shopping assistant, cart, checkout, and your own orders |
 
-The password for each demo account is not published here. Ask the maintainer for it privately. A new account always starts as a customer, and an admin can change its role.
+These are shared demo accounts: please don't change their passwords. The demo data may be reset at any time. The chat runs on a free model, so it can be slow or busy at peak times.
 
 ![ShopChat's sign-in page](../../../assets/showcase/chatshop-sign-in.png)
 
-### As an admin
-
-The admin dashboard shows today's orders and revenue, pending orders, low-stock products and customers, with a seven-day revenue chart. The admin menu replaces the shop's cart and orders, since staff don't buy.
+The admin sees the store's stats, and manages products, orders, users and roles. The client shows each screen only when the caller's role has the permissions the server checks.
 
 ![The admin dashboard: stats, seven-day revenue chart and low-stock products](../../../assets/showcase/chatshop-admin-dashboard.png)
 
-Products are managed in the same list the customers browse, with stock status and per-product actions. Admins also see the orders, users, roles and permissions screens.
-
 ![The admin products list with stock status and actions](../../../assets/showcase/chatshop-admin-products.png)
 
-### As a customer
-
-The shop lists products with stock status and filters by category. The chat is the main way to shop: the assistant searches the catalog, shows product cards, and asks before it changes the cart or places an order.
+The customer shops from the catalog or through the chat. The assistant calls the same procedures as the buttons, and shows the results as product cards.
 
 ![The customer shop: product grid with stock status and add to cart](../../../assets/showcase/chatshop-customer-shop.png)
 
 ![A customer chat: the concierge hands off to the shopping assistant, which searches products and shows the result](../../../assets/showcase/chatshop-customer-chat.png)
 
-## What it shows
+## How it's built with dart_orpc
 
-- **One contract, a typed client in Flutter.** Controllers declare procedures once. The build generates RPC, REST, OpenAPI and a contract package with the DTOs and an `AppClient`, which the Flutter app depends on alone.
-- **Permissions and roles.** Routes declare what they need with `@RequirePermissions`, and a role grants a set of permissions. The admin role keeps every permission so the store can't lock itself out, and the client hides screens by the same permission list the server checks.
-- **REST for reads and writes, SSE for the chat.** Catalog, cart, orders and admin resources use typed REST mappings (`GET /catalog/products`, `PATCH /admin/products/:id`, `DELETE /cart/items/:productId`). The chat sends and streams its answers over `POST /chat/messages`, using `RestMapping.ssePost`, so no message text ends up in URLs or access logs.
-- **Typed errors.** Stock and status errors carry details the UI can use: `OUT_OF_STOCK` lists what's left, and `INVALID_STATUS_TRANSITION` lists the allowed next states.
-- **Tools for an agent.** Procedures marked `@AgentTool` are the tools the shopping assistant calls. Each one runs through the same validation and guards as a button tap. Placing an order asks the customer to confirm first.
-- **Postgres in production.** Drift on Postgres, with migrations and a seeded demo catalog. Stock is reserved in one conditional update, so two checkouts can't oversell.
+### One procedure, every transport
 
-## Known gaps
+Placing an order is one method. dart_orpc serves it as `POST /rpc/order.place` and `POST /orders`, documents it in OpenAPI with its typed errors, generates `api.order.place(...)` in the Flutter client, and the `@AgentTool` annotation makes it a tool the agent can call, after the customer confirms.
 
-- A literal path segment loses to a parameter route with the same method, so `GET /admin/products/low-stock` is served by `/admin/products/:id`. ShopChat uses `/admin/stock/low` until this is fixed: [dart_orpc#171](https://github.com/ishafiul/dart_orpc/issues/171).
+```dart
+@AgentTool(confirm: true, presenter: 'orderSummary')
+@RequirePermissions(allOf: [Permissions.orderPlace])
+@RpcMethod(
+  name: 'place',
+  path: RestMapping.post('/orders'),
+  description:
+      "Use to check out: turns the user's cart into an order shipped to "
+      'the address given. Payment is cash on delivery.',
+  tags: ['order'],
+  errors: [emptyCart, OutOfStock],
+)
+Future<OrderDto> place(RpcContext context, @RpcInput() PlaceOrderDto input) =>
+    orders.place(context.user, input);
+```
+
+Every procedure has a REST mapping with a fitting verb: `GET /catalog/products`, `PATCH /admin/products/:id`, `DELETE /cart/items/:productId`, and so on. Inputs come from the path, the query or the JSON body, and the Luthor rules on the DTOs validate them on every route.
+
+### JWT auth and role permissions
+
+Two guards from `dart_orpc_auth` protect the API. `ShopJwtGuard` checks the access token and loads the user; `ShopPermissionGuard` enforces `@RequirePermissions` against the permissions of the user's role.
+
+```dart
+final class ShopJwtGuard extends JwtAuthGuard<AuthUser> {
+  @override
+  RpcContextKey<AuthUser> get principalKey => authUserKey;
+
+  @override
+  JwtVerifier verifierFor(RpcContext context) => _tokens.verifier;
+
+  @override
+  Future<AuthUser?> principal(VerifiedJwt jwt, RpcContext context) async {
+    // Refuse tokens of disabled users, or from before a sign-out-everywhere.
+  }
+}
+
+final class ShopPermissionGuard extends PermissionGuard<AuthUser> {
+  @override
+  RpcContextKey<AuthUser> get principalKey => authUserKey;
+}
+```
+
+A controller then declares what it needs:
+
+```dart
+@BearerAuth(guard: ShopJwtGuard)
+@UseGuards([ShopJwtGuard, ShopPermissionGuard])
+@RequirePermissions(allOf: [Permissions.cartUse])
+@Controller('cart')
+final class CartController { /* … */ }
+```
+
+### Typed errors with details
+
+Errors are DTOs. `OUT_OF_STOCK` tells the caller which product and how many are left, so the web app can show it and the agent can suggest a smaller quantity.
+
+```dart
+@RpcError('OUT_OF_STOCK', status: 409, message: 'Not enough stock.')
+@freezed
+abstract class OutOfStock with _$OutOfStock, _$OutOfStockRpcError {
+  const factory OutOfStock({
+    required int productId,
+    required String sku,
+    required int requested,
+    required int available,
+  }) = _OutOfStock;
+}
+```
+
+### A streamed chat over HTTP
+
+The chat answer is a typed `Stream<ChatEventDto>`: text as it's written, tool calls, handoffs between agents, and confirmations. `RestMapping.ssePost` serves it as server-sent events from a POST, so the message never ends up in a URL or an access log.
+
+```dart
+@RpcMethod(
+  name: 'send',
+  path: RestMapping.ssePost('/chat/messages'),
+  description: 'Send a message to the assistant and stream its reply.',
+  tags: ['chat'],
+  errors: [RpcErrorCode.notFound, RpcErrorCode.conflict],
+)
+Stream<ChatEventDto> send(
+  RpcContext context,
+  @RpcInput() SendChatMessageDto input,
+) => chat.send(context, input);
+```
+
+The Flutter web app uses one `HttpRpcTransport` for unary calls and streams alike. That way the bearer token works in the browser, which can't send it on a WebSocket upgrade.
+
+```dart
+AppClient createAppClient({
+  required String baseUrl,
+  required String? Function() token,
+}) {
+  final transport = HttpRpcTransport(
+    baseUrl: baseUrl,
+    bearerTokenProvider: token,
+    interceptors: const [RpcRetryInterceptor()],
+  );
+  return AppClient(transports: RpcClientTransports.duplex(transport));
+}
+
+// In the chat repository: `stream` maps RpcExceptions to app failures.
+@override
+Stream<ChatEventDto> send(String text, {int? conversationId}) => stream(
+  () => api.chat.send(
+    SendChatMessageDto(conversationId: conversationId, text: text),
+  ),
+);
+```
+
+### Procedures as agent tools
+
+The agent doesn't get its own API. It reads the app's procedures and DTO schemas from `context.appMetadata`, offers the ones marked `@AgentTool` to the model, and runs each call in-process with `context.rpc.invoke`. The caller is the signed-in user, so validation, guards and permissions apply exactly as they do for a button tap.
+
+```dart
+@override
+Future<Object?> execute(JsonMap args, ShopTurnContext context) async {
+  try {
+    return await context.rpc.invoke(
+      procedure.rpcMethod,
+      procedure.inputTypeCode == null ? null : args,
+    );
+  } on RpcException catch (error) {
+    // The model reads the code, the message and the typed details.
+    throw ToolError(error.code.wireName, _describe(error));
+  }
+}
+```
+
+### Tests on the real app
+
+The tests build the whole app on an in-memory database and call it through the generated client and `InMemoryRpcTransport`, with no server or network.
+
+```dart
+AppClient client([String? token]) => const AppModule().createClient(
+  transports: RpcClientTransports.duplex(
+    InMemoryRpcTransport(
+      app,
+      headers: {if (token != null) 'authorization': 'Bearer $token'},
+    ),
+  ),
+);
+```
+
+## What ShopChat added to dart_orpc
+
+ShopChat is the framework's real-world test bed. Each gap it hit was fixed in dart_orpc, not worked around in the app:
+
+| Change | What it added |
+| --- | --- |
+| [#164](https://github.com/ishafiul/dart_orpc/pull/164) | `PermissionGuard` and `@RequirePermissions`, and calls with a bound caller, so the agent can call guarded procedures as the user |
+| [#165](https://github.com/ishafiul/dart_orpc/pull/165) | Guards exported by global modules, and DTOs shared between sibling modules |
+| [#166](https://github.com/ishafiul/dart_orpc/pull/166) | `context.appMetadata`: the app's procedures and DTO schemas in every call, which the agent turns into tools |
+| [#167](https://github.com/ishafiul/dart_orpc/pull/167) | The generated root client no longer clashes with types the module provides |
+| [#168](https://github.com/ishafiul/dart_orpc/pull/168) | DTO schemas of RPC-only procedures in the registry, so tools have their parameters |
+| [#169](https://github.com/ishafiul/dart_orpc/pull/169) | `RestMapping.ssePost`: server-sent events from a POST with a JSON body |
+| [#170](https://github.com/ishafiul/dart_orpc/pull/170) | Server streams over HTTP in `HttpRpcTransport`, so browsers stream with a bearer token |
+
+Still open: a literal path segment loses to a parameter route with the same method ([#171](https://github.com/ishafiul/dart_orpc/issues/171)). ShopChat serves low stock at `/admin/stock/low` until it's fixed.
 
 ## The layout
 
 ```text
-apps/api/        the dart_orpc server (Postgres, auth, catalog, cart, orders, chat)
-apps/api/contract/  GENERATED: the contract package the web app uses
-apps/web/        the Flutter web client; depends on the contract only
-packages/agent_harness/  the agent loop, guardrails and model clients
-packages/shop_ui/, shop_ui_protocol/  the chat's presentation and protocol
+apps/api/                  the dart_orpc server: auth, catalog, cart, orders, admin, chat
+apps/api/contract/         GENERATED: the contract package with the DTOs and AppClient
+apps/web/                  the Flutter web app; depends on the contract only
+packages/agent_harness/    the agent loop, guardrails, and the OpenRouter and Gemini clients
+packages/shop_ui/          the chat's product cards and other presenters
 ```
+
+The server runs on Postgres with Drift, and is deployed with its own Dart build. The web app is a static Flutter build that calls the API through the contract package.
