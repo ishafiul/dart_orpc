@@ -3,7 +3,6 @@ import 'package:basic_app/guard/logger_guard.dart';
 import 'package:basic_app/guard/permission_guard.dart';
 import 'package:basic_app/modules/todo/todo_dtos.dart';
 import 'package:basic_app/modules/todo/todo_service.dart';
-import 'package:basic_app/utils/require_permissions.dart';
 import 'package:dart_orpc/dart_orpc.dart';
 
 @BearerAuth(guard: BasicAppJwtAuthGuard)
@@ -159,7 +158,8 @@ final class TodoController {
   @RpcMethod(
     name: 'attach',
     path: RestMapping.post('/todos/:id/attachments'),
-    description: 'Attach an image, PDF or text file of up to 512 KiB to a todo.',
+    description:
+        'Attach an image, PDF or text file of up to 512 KiB to a todo.',
     tags: ['todo'],
     errors: [RpcErrorCode.notFound],
   )
