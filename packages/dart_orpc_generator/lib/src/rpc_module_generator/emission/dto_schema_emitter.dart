@@ -141,6 +141,15 @@ String _dtoTypeLiteral(DtoFieldType type) => switch (type) {
   DtoNumberType() => 'DtoNumberType()',
   DtoBooleanType() => 'DtoBooleanType()',
   DtoAnyType() => 'DtoAnyType()',
+  DtoFileType(:final maxBytes, :final contentTypes) => [
+    'DtoFileType(',
+    [
+      if (maxBytes != null) 'maxBytes: $maxBytes',
+      if (contentTypes.isNotEmpty)
+        'contentTypes: [${contentTypes.map((type) => "'${_escapeDartString(type)}'").join(', ')}]',
+    ].join(', '),
+    ')',
+  ].join(),
   DtoObjectType(:final component) =>
     "DtoObjectType('${_escapeDartString(component)}')",
   DtoListType(:final element, :final elementNullable) =>
