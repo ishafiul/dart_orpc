@@ -1,3 +1,18 @@
+## 0.1.0-dev.17
+
+> Note: This release has breaking changes.
+
+ - **FEAT**(dart_orpc_generator): Generate client-stream and bidirectional procedures from Stream inputs.
+ - **FEAT**: Add @FileLimits and generate procedures that take RpcFile inputs.
+ - **FEAT**: Add @ResumableStream with generator checks on the cursor field.
+ - **FEAT**(dart_orpc_generator): Generate freezed union DTOs and generic DTO instances.
+ - **FEAT**: Add @ApiKeyAuth for generated API key security schemes and client call options.
+ - **FEAT**(dart_orpc_http): Mount hand-written RpcHttpRoute handlers alongside the generated REST routes.
+ - **FEAT**(dart_orpc_http): Serve each unary procedure at POST /rpc/{method} and document RPC-only procedures in OpenAPI.
+ - **BREAKING** **FEAT**(dart_orpc_core): Add application error codes and typed @RpcError details.
+ - **BREAKING** **FEAT**(dart_orpc_generator): Decode enum, DateTime and repeated list REST parameters with typed RestValueCodecs.
+ - **BREAKING** **FEAT**(dart_orpc_generator): Build apps asynchronously with async provider factories, onInit and typed provider overrides.
+
 ## 0.1.0-dev.16
 
  - **FIX**(dart_orpc_generator): Write contract pubspec constraints the way melos does.

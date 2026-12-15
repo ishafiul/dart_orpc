@@ -1,3 +1,8 @@
+## 0.1.0-dev.12
+
+ - **FEAT**: Validate RpcFile fields and document multipart request bodies in OpenAPI.
+ - **FEAT**(dart_orpc_luthor): Validate unions and generic DTO instances from their schema metadata.
+
 ## 0.1.0-dev.11
 
  - **PERF**: Faster dart_orpc on rust_http, and compare dart_orpc against its release (#139).

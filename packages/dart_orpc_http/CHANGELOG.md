@@ -1,3 +1,16 @@
+## 0.1.0-dev.20
+
+> Note: This release has breaking changes.
+
+ - **FEAT**(dart_orpc_core): Add client-stream and bidirectional procedures.
+ - **FEAT**(dart_orpc_http): Accept multipart bodies on RPC and REST routes.
+ - **FEAT**: Tag resumable stream events with their cursor over WebSocket and SSE.
+ - **FEAT**(dart_orpc_http): Mount hand-written RpcHttpRoute handlers alongside the generated REST routes.
+ - **FEAT**(dart_orpc_core): Call procedures in-process with RpcInvoker, context.invoke and app.invoke.
+ - **FEAT**(dart_orpc_http): Serve each unary procedure at POST /rpc/{method} and document RPC-only procedures in OpenAPI.
+ - **BREAKING** **FEAT**(dart_orpc_generator): Decode enum, DateTime and repeated list REST parameters with typed RestValueCodecs.
+ - **BREAKING** **FEAT**(dart_orpc_generator): Build apps asynchronously with async provider factories, onInit and typed provider overrides.
+
 ## 0.1.0-dev.19
 
  - Update a dependency to the latest release.

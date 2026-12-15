@@ -1,3 +1,9 @@
+## 0.1.0-dev.10
+
+> Note: This release has breaking changes.
+
+ - **BREAKING** **FEAT**(dart_orpc_generator): Build apps asynchronously with async provider factories, onInit and typed provider overrides.
+
 ## 0.1.0-dev.9
 
  - Update a dependency to the latest release.

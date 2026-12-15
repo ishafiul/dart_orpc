@@ -1,3 +1,14 @@
+## 0.1.0-dev.21
+
+> Note: This release has breaking changes.
+
+ - **FEAT**: Stream client inputs over WebSocket with pull-based flow control.
+ - **FEAT**(dart_orpc_auth): Add JWT and API key guards with JWKS key resolution.
+ - **FEAT**(dart_orpc_core): Call procedures in-process with RpcInvoker, context.invoke and app.invoke.
+ - **BREAKING** **FEAT**(dart_orpc_core): Add application error codes and typed @RpcError details.
+ - **BREAKING** **FEAT**(dart_orpc_generator): Decode enum, DateTime and repeated list REST parameters with typed RestValueCodecs.
+ - **BREAKING** **FEAT**(dart_orpc_generator): Build apps asynchronously with async provider factories, onInit and typed provider overrides.
+
 ## 0.1.0-dev.20
 
  - **FEAT**(dart_orpc_contract): Add a browser-safe facade for DTOs and clients.

@@ -1,3 +1,8 @@
+## 0.1.0-dev.21
+
+ - **FEAT**: Stream client inputs over WebSocket with pull-based flow control.
+ - **FEAT**: Tag resumable stream events with their cursor over WebSocket and SSE.
+
 ## 0.1.0-dev.20
 
  - **FEAT**(dart_orpc_client): Run the WebSocket client transport in browsers.

@@ -1,3 +1,17 @@
+## 0.1.0-dev.12
+
+> Note: This release has breaking changes.
+
+ - **FEAT**(dart_orpc_core): Add client-stream and bidirectional procedures.
+ - **FEAT**(dart_orpc_core): Add RpcFile, DtoFileType and the RpcMultipart codec.
+ - **FEAT**(dart_orpc_core): Add resume cursor metadata and helpers for resumable streams.
+ - **FEAT**(dart_orpc_core): Describe union DTOs and generic DTO instances, and add CursorPage.
+ - **FEAT**: Add @ApiKeyAuth for generated API key security schemes and client call options.
+ - **FEAT**(dart_orpc_openapi): Describe enum, DateTime and list REST parameters from their metadata value type.
+ - **FEAT**(dart_orpc_core): Call procedures in-process with RpcInvoker, context.invoke and app.invoke.
+ - **BREAKING** **FEAT**(dart_orpc_core): Add application error codes and typed @RpcError details.
+ - **BREAKING** **FEAT**(dart_orpc_generator): Build apps asynchronously with async provider factories, onInit and typed provider overrides.
+
 ## 0.1.0-dev.11
 
 > Note: This release has breaking changes.

@@ -3,6 +3,142 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-15
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - [`dart_orpc` - `v0.1.0-dev.21`](#dart_orpc---v010-dev21)
+ - [`dart_orpc_annotations` - `v0.1.0-dev.7`](#dart_orpc_annotations---v010-dev7)
+ - [`dart_orpc_cli` - `v0.1.0-dev.5`](#dart_orpc_cli---v010-dev5)
+ - [`dart_orpc_client` - `v0.1.0-dev.13`](#dart_orpc_client---v010-dev13)
+ - [`dart_orpc_core` - `v0.1.0-dev.12`](#dart_orpc_core---v010-dev12)
+ - [`dart_orpc_generator` - `v0.1.0-dev.17`](#dart_orpc_generator---v010-dev17)
+ - [`dart_orpc_http` - `v0.1.0-dev.20`](#dart_orpc_http---v010-dev20)
+ - [`dart_orpc_lints` - `v0.1.0-dev.4`](#dart_orpc_lints---v010-dev4)
+ - [`dart_orpc_logger` - `v0.1.0-dev.10`](#dart_orpc_logger---v010-dev10)
+ - [`dart_orpc_openapi` - `v0.1.0-dev.13`](#dart_orpc_openapi---v010-dev13)
+
+Packages with other changes:
+
+ - [`dart_orpc_auth` - `v0.1.0-dev.2`](#dart_orpc_auth---v010-dev2)
+ - [`dart_orpc_luthor` - `v0.1.0-dev.12`](#dart_orpc_luthor---v010-dev12)
+ - [`dart_orpc_websocket` - `v0.1.0-dev.21`](#dart_orpc_websocket---v010-dev21)
+ - [`dart_orpc_contract` - `v0.1.0-dev.3`](#dart_orpc_contract---v010-dev3)
+
+Packages with dependency updates only:
+
+> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
+
+ - `dart_orpc_contract` - `v0.1.0-dev.3`
+
+---
+
+#### `dart_orpc` - `v0.1.0-dev.21`
+
+ - **FEAT**: Stream client inputs over WebSocket with pull-based flow control.
+ - **FEAT**(dart_orpc_auth): Add JWT and API key guards with JWKS key resolution.
+ - **FEAT**(dart_orpc_core): Call procedures in-process with RpcInvoker, context.invoke and app.invoke.
+ - **BREAKING** **FEAT**(dart_orpc_core): Add application error codes and typed @RpcError details.
+ - **BREAKING** **FEAT**(dart_orpc_generator): Decode enum, DateTime and repeated list REST parameters with typed RestValueCodecs.
+ - **BREAKING** **FEAT**(dart_orpc_generator): Build apps asynchronously with async provider factories, onInit and typed provider overrides.
+
+#### `dart_orpc_annotations` - `v0.1.0-dev.7`
+
+ - **FEAT**: Add @FileLimits and generate procedures that take RpcFile inputs.
+ - **FEAT**: Add @ResumableStream with generator checks on the cursor field.
+ - **FEAT**: Add @ApiKeyAuth for generated API key security schemes and client call options.
+ - **BREAKING** **FEAT**(dart_orpc_core): Add application error codes and typed @RpcError details.
+ - **BREAKING** **FEAT**(dart_orpc_generator): Build apps asynchronously with async provider factories, onInit and typed provider overrides.
+
+#### `dart_orpc_cli` - `v0.1.0-dev.5`
+
+ - **BREAKING** **FEAT**(dart_orpc_generator): Build apps asynchronously with async provider factories, onInit and typed provider overrides.
+
+#### `dart_orpc_client` - `v0.1.0-dev.13`
+
+ - **FIX**(dart_orpc_client): Cancel the transport call at once when a quiet stream is cancelled.
+ - **FEAT**: Stream client inputs over WebSocket with pull-based flow control.
+ - **FEAT**(dart_orpc_client): Send inputs that hold files as multipart.
+ - **FEAT**(dart_orpc_client): Reconnect WebSocket transports with backoff and resume streams.
+ - **FEAT**: Tag resumable stream events with their cursor over WebSocket and SSE.
+ - **BREAKING** **FEAT**(dart_orpc_core): Add application error codes and typed @RpcError details.
+
+#### `dart_orpc_core` - `v0.1.0-dev.12`
+
+ - **FEAT**(dart_orpc_core): Add client-stream and bidirectional procedures.
+ - **FEAT**(dart_orpc_core): Add RpcFile, DtoFileType and the RpcMultipart codec.
+ - **FEAT**(dart_orpc_core): Add resume cursor metadata and helpers for resumable streams.
+ - **FEAT**(dart_orpc_core): Describe union DTOs and generic DTO instances, and add CursorPage.
+ - **FEAT**: Add @ApiKeyAuth for generated API key security schemes and client call options.
+ - **FEAT**(dart_orpc_openapi): Describe enum, DateTime and list REST parameters from their metadata value type.
+ - **FEAT**(dart_orpc_core): Call procedures in-process with RpcInvoker, context.invoke and app.invoke.
+ - **BREAKING** **FEAT**(dart_orpc_core): Add application error codes and typed @RpcError details.
+ - **BREAKING** **FEAT**(dart_orpc_generator): Build apps asynchronously with async provider factories, onInit and typed provider overrides.
+
+#### `dart_orpc_generator` - `v0.1.0-dev.17`
+
+ - **FEAT**(dart_orpc_generator): Generate client-stream and bidirectional procedures from Stream inputs.
+ - **FEAT**: Add @FileLimits and generate procedures that take RpcFile inputs.
+ - **FEAT**: Add @ResumableStream with generator checks on the cursor field.
+ - **FEAT**(dart_orpc_generator): Generate freezed union DTOs and generic DTO instances.
+ - **FEAT**: Add @ApiKeyAuth for generated API key security schemes and client call options.
+ - **FEAT**(dart_orpc_http): Mount hand-written RpcHttpRoute handlers alongside the generated REST routes.
+ - **FEAT**(dart_orpc_http): Serve each unary procedure at POST /rpc/{method} and document RPC-only procedures in OpenAPI.
+ - **BREAKING** **FEAT**(dart_orpc_core): Add application error codes and typed @RpcError details.
+ - **BREAKING** **FEAT**(dart_orpc_generator): Decode enum, DateTime and repeated list REST parameters with typed RestValueCodecs.
+ - **BREAKING** **FEAT**(dart_orpc_generator): Build apps asynchronously with async provider factories, onInit and typed provider overrides.
+
+#### `dart_orpc_http` - `v0.1.0-dev.20`
+
+ - **FEAT**(dart_orpc_core): Add client-stream and bidirectional procedures.
+ - **FEAT**(dart_orpc_http): Accept multipart bodies on RPC and REST routes.
+ - **FEAT**: Tag resumable stream events with their cursor over WebSocket and SSE.
+ - **FEAT**(dart_orpc_http): Mount hand-written RpcHttpRoute handlers alongside the generated REST routes.
+ - **FEAT**(dart_orpc_core): Call procedures in-process with RpcInvoker, context.invoke and app.invoke.
+ - **FEAT**(dart_orpc_http): Serve each unary procedure at POST /rpc/{method} and document RPC-only procedures in OpenAPI.
+ - **BREAKING** **FEAT**(dart_orpc_generator): Decode enum, DateTime and repeated list REST parameters with typed RestValueCodecs.
+ - **BREAKING** **FEAT**(dart_orpc_generator): Build apps asynchronously with async provider factories, onInit and typed provider overrides.
+
+#### `dart_orpc_lints` - `v0.1.0-dev.4`
+
+ - **BREAKING** **FEAT**(dart_orpc_generator): Build apps asynchronously with async provider factories, onInit and typed provider overrides.
+
+#### `dart_orpc_logger` - `v0.1.0-dev.10`
+
+ - **BREAKING** **FEAT**(dart_orpc_generator): Build apps asynchronously with async provider factories, onInit and typed provider overrides.
+
+#### `dart_orpc_openapi` - `v0.1.0-dev.13`
+
+ - **FEAT**(dart_orpc_generator): Generate client-stream and bidirectional procedures from Stream inputs.
+ - **FEAT**: Validate RpcFile fields and document multipart request bodies in OpenAPI.
+ - **FEAT**: Tag resumable stream events with their cursor over WebSocket and SSE.
+ - **FEAT**(dart_orpc_openapi): Describe unions as a discriminated oneOf and resolve generic instance type codes.
+ - **FEAT**: Add @ApiKeyAuth for generated API key security schemes and client call options.
+ - **FEAT**(dart_orpc_openapi): Describe enum, DateTime and list REST parameters from their metadata value type.
+ - **FEAT**(dart_orpc_http): Serve each unary procedure at POST /rpc/{method} and document RPC-only procedures in OpenAPI.
+ - **FEAT**(dart_orpc_openapi): Generate JSON Schema for DTOs and procedure inputs and outputs.
+ - **BREAKING** **FEAT**(dart_orpc_core): Add application error codes and typed @RpcError details.
+
+#### `dart_orpc_auth` - `v0.1.0-dev.2`
+
+ - **FIX**(dart_orpc_auth): Declare the test key pairs as false secrets so the package can publish.
+ - **FEAT**(dart_orpc_auth): Add JWT and API key guards with JWKS key resolution.
+
+#### `dart_orpc_luthor` - `v0.1.0-dev.12`
+
+ - **FEAT**: Validate RpcFile fields and document multipart request bodies in OpenAPI.
+ - **FEAT**(dart_orpc_luthor): Validate unions and generic DTO instances from their schema metadata.
+
+#### `dart_orpc_websocket` - `v0.1.0-dev.21`
+
+ - **FEAT**: Stream client inputs over WebSocket with pull-based flow control.
+ - **FEAT**: Tag resumable stream events with their cursor over WebSocket and SSE.
+
+
 ## 2026-12-14
 
 ### Changes

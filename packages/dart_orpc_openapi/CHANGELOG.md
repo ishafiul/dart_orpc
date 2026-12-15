@@ -1,3 +1,17 @@
+## 0.1.0-dev.13
+
+> Note: This release has breaking changes.
+
+ - **FEAT**(dart_orpc_generator): Generate client-stream and bidirectional procedures from Stream inputs.
+ - **FEAT**: Validate RpcFile fields and document multipart request bodies in OpenAPI.
+ - **FEAT**: Tag resumable stream events with their cursor over WebSocket and SSE.
+ - **FEAT**(dart_orpc_openapi): Describe unions as a discriminated oneOf and resolve generic instance type codes.
+ - **FEAT**: Add @ApiKeyAuth for generated API key security schemes and client call options.
+ - **FEAT**(dart_orpc_openapi): Describe enum, DateTime and list REST parameters from their metadata value type.
+ - **FEAT**(dart_orpc_http): Serve each unary procedure at POST /rpc/{method} and document RPC-only procedures in OpenAPI.
+ - **FEAT**(dart_orpc_openapi): Generate JSON Schema for DTOs and procedure inputs and outputs.
+ - **BREAKING** **FEAT**(dart_orpc_core): Add application error codes and typed @RpcError details.
+
 ## 0.1.0-dev.12
 
  - Update a dependency to the latest release.

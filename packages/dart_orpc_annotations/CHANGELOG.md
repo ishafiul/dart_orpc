@@ -1,3 +1,13 @@
+## 0.1.0-dev.7
+
+> Note: This release has breaking changes.
+
+ - **FEAT**: Add @FileLimits and generate procedures that take RpcFile inputs.
+ - **FEAT**: Add @ResumableStream with generator checks on the cursor field.
+ - **FEAT**: Add @ApiKeyAuth for generated API key security schemes and client call options.
+ - **BREAKING** **FEAT**(dart_orpc_core): Add application error codes and typed @RpcError details.
+ - **BREAKING** **FEAT**(dart_orpc_generator): Build apps asynchronously with async provider factories, onInit and typed provider overrides.
+
 ## 0.1.0-dev.6
 
 > Note: This release has breaking changes.
