@@ -110,6 +110,23 @@ final class TodoService {
     return _toDto(row);
   }
 
+  Future<TodoListResponseDto> importMany(Stream<String> titles) async {
+    final created = <TodoResponseDto>[];
+    await for (final title in titles) {
+      created.add(await create(title));
+    }
+    return TodoListResponseDto(items: created);
+  }
+
+  Future<TodoListResponseDto> search(String text) async {
+    final rows =
+        await (db.select(db.todos)
+              ..where((todo) => todo.title.contains(text))
+              ..orderBy([(todo) => OrderingTerm.asc(todo.id)]))
+            .get();
+    return TodoListResponseDto(items: [for (final row in rows) _toDto(row)]);
+  }
+
   Future<TodoResponseDto> create(String title) async {
     final id = await db
         .into(db.todos)
