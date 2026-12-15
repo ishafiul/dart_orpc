@@ -1,54 +1,34 @@
+import 'dart:convert';
+
 import 'package:basic_app/environment/app_env.dart';
 import 'package:basic_app/modules/auth/auth_user.dart';
-import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'package:dart_orpc/dart_orpc.dart';
 
-const _authorizationHeader = 'authorization';
-const _bearerScheme = 'bearer';
-const _whitespacePattern = r'\s+';
 const _emailClaim = 'email';
 const _nameClaim = 'name';
-const _missingToken = 'Bearer token is required.';
-const _wrongScheme = 'Authorization header must use Bearer scheme.';
-const _invalidToken = 'Invalid or expired bearer token.';
 
-final class BasicAppJwtAuthGuard implements RpcGuard {
-  static final RegExp _whitespace = RegExp(_whitespacePattern);
+final class BasicAppJwtAuthGuard extends JwtAuthGuard<AuthUser> {
+  static final _verifiers = Expando<JwtVerifier>();
 
   @override
-  void canActivate(RpcGuardContext context) {
-    final authorization = context.rpcContext.headerValue(_authorizationHeader);
-    if (authorization == null) {
-      throw RpcException.unauthorized(_missingToken);
-    }
+  RpcContextKey<AuthUser> get principalKey => authUserKey;
 
-    final parts = authorization.trim().split(_whitespace);
-    if (parts.length != 2 || parts.first.toLowerCase() != _bearerScheme) {
-      throw RpcException.unauthorized(_wrongScheme);
-    }
-
-    final env = context.rpcContext.requireBinding(appEnvKey);
-    final JWT jwt;
-    try {
-      jwt = JWT.verify(
-        parts[1],
-        SecretKey(env.jwtSecret),
-        issuer: env.jwtIssuer,
-      );
-    } on JWTException {
-      throw RpcException.unauthorized(_invalidToken);
-    }
-    context.bind(authUserKey, _authUser(jwt));
+  @override
+  JwtVerifier verifierFor(RpcContext context) {
+    final env = context.env;
+    return _verifiers[env] ??= JwtVerifier.hmac(
+      utf8.encode(env.jwtSecret),
+      issuers: {env.jwtIssuer},
+    );
   }
-}
 
-AuthUser _authUser(JWT jwt) {
-  if (jwt.payload case final Map<String, Object?> claims) {
+  @override
+  AuthUser? principal(VerifiedJwt jwt, RpcContext context) {
     final claimed = (
       jwt.subject,
-      claims[_emailClaim],
-      claims[_nameClaim],
-      claims[permissionsClaim] ?? const <Object?>[],
+      jwt.claims[_emailClaim],
+      jwt.claims[_nameClaim],
+      jwt.claims[permissionsClaim] ?? const <Object?>[],
     );
     if (claimed
         case (
@@ -69,6 +49,6 @@ AuthUser _authUser(JWT jwt) {
         },
       );
     }
+    return null;
   }
-  throw RpcException.unauthorized(_invalidToken);
 }

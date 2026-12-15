@@ -6,7 +6,7 @@ import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'package:dart_orpc/dart_orpc.dart';
 import 'package:test/test.dart';
 
-final _env = AppEnv.fromMap({'JWT_SECRET': 'guard-secret'});
+final _env = AppEnv.fromMap({'JWT_SECRET': 'guard-secret-of-at-least-32-bytes'});
 
 const _readTodos = ProcedureMetadata(
   rpcMethod: 'todo.list',
@@ -26,7 +26,7 @@ const _readTodos = ProcedureMetadata(
 String _token(Map<String, Object?> claims) => JWT(
   claims,
   issuer: _env.jwtIssuer,
-).sign(SecretKey(_env.jwtSecret));
+).sign(SecretKey(_env.jwtSecret), expiresIn: _env.jwtLifetime);
 
 RpcContext _context({String? token}) => RpcContext(
   headers: {if (token != null) 'authorization': 'Bearer $token'},

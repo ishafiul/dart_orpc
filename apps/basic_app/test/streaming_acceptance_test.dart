@@ -43,7 +43,7 @@ void main() {
       'dart-orpc-acceptance',
     );
     final env = AppEnv.fromMap({
-      'JWT_SECRET': 'acceptance-secret',
+      'JWT_SECRET': 'acceptance-secret-of-at-least-32-bytes',
       'JWT_ISSUER': 'basic_app_acceptance',
       'JWT_EXPIRES_IN_SECONDS': '3600',
     });
@@ -409,7 +409,7 @@ void main() {
       'dart-orpc-details-acceptance',
     );
     final env = AppEnv.fromMap({
-      'JWT_SECRET': 'acceptance-secret',
+      'JWT_SECRET': 'acceptance-secret-of-at-least-32-bytes',
       'JWT_ISSUER': 'basic_app_acceptance',
       'JWT_EXPIRES_IN_SECONDS': '3600',
     });

@@ -1,10 +1,12 @@
 import 'package:basic_app/environment/app_env.dart';
 import 'package:test/test.dart';
 
+const _secret = 'app-env-test-secret-of-32-bytes-or-more';
+
 void main() {
   test('Given environment strings When parsed Then values are fully typed', () {
     final variables = {
-      'JWT_SECRET': 'secret',
+      'JWT_SECRET': _secret,
       'JWT_ISSUER': 'basic_app',
       'JWT_EXPIRES_IN_SECONDS': '7200',
       'PORT': '4000',
@@ -25,7 +27,7 @@ void main() {
 
   test('Given invalid typed values When parsed Then startup fails', () {
     final variables = {
-      'JWT_SECRET': 'secret',
+      'JWT_SECRET': _secret,
       'JWT_ISSUER': 'basic_app',
       'JWT_EXPIRES_IN_SECONDS': 'not-a-number',
       'PORT': '70000',
@@ -39,7 +41,7 @@ void main() {
 
   test('Given only secrets When parsed Then developer defaults apply', () {
     final env = AppEnv.fromMap({
-      'JWT_SECRET': 'secret',
+      'JWT_SECRET': _secret,
       'DOCS_PASSWORD': 'password',
     });
 
@@ -48,5 +50,22 @@ void main() {
     expect(env.port, 3000);
     expect(env.docsUsername, 'admin');
     expect(env.docsRealm, 'Basic App Docs');
+  });
+
+  test('Given a JWT secret under 32 bytes When parsed Then startup fails', () {
+    expect(
+      () => AppEnv.fromMap({'JWT_SECRET': 'short-secret'}),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'JWT_SECRET must be at least 32 bytes for HS256.',
+        ),
+      ),
+    );
+  });
+
+  test('Given no JWT secret When parsed Then the development default is long enough', () {
+    expect(AppEnv.fromMap(const {}).jwtSecret.length, greaterThanOrEqualTo(32));
   });
 }
