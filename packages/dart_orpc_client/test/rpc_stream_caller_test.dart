@@ -68,6 +68,40 @@ void main() {
       expect(wasCancelled, isTrue);
       await controller.close();
     });
+    test(
+      'When cancelled while waiting for an event then it cancels the source at once',
+      () async {
+        var wasCancelled = false;
+        final controller = StreamController<Object?>(
+          onCancel: () => wasCancelled = true,
+        );
+        final caller = RpcStreamCaller(_FakeStreamTransport(controller.stream));
+        final subscription = caller
+            .call<int>(method: 'counter.watch', decode: (event) => event! as int)
+            .listen((_) {});
+        await pumpEventQueue();
+
+        await subscription.cancel().timeout(const Duration(seconds: 1));
+
+        expect(wasCancelled, isTrue);
+      },
+    );
+
+    test('When the source fails then the stream ends after the error', () async {
+      final controller = StreamController<Object?>();
+      final caller = RpcStreamCaller(_FakeStreamTransport(controller.stream));
+      final events = caller
+          .call<int>(method: 'counter.watch', decode: (event) => event! as int)
+          .toList();
+
+      controller
+        ..add(1)
+        ..addError(RpcException.notFound('gone'))
+        ..add(2);
+
+      await expectLater(events, throwsA(isA<RpcException>()));
+      expect(controller.hasListener, isFalse);
+    });
   });
 
   group('Given RpcClientTransports', () {
