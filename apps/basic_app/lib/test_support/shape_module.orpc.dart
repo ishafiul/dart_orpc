@@ -356,6 +356,10 @@ Future<RpcHttpApp> _$buildShapeModuleRpcApp({
         ),
     docsPath: effectiveDocs.docsPath,
     docsBasicAuth: effectiveDocs.basicAuth,
+    appMetadata: RpcAppMetadata(
+      procedures: _$createShapeModuleProcedureMetadataRegistry(),
+      dtoSchemas: _$createShapeModuleDtoSchemaRegistry(),
+    ),
     staticAssets: staticAssets,
     health: health,
     metrics: metrics,

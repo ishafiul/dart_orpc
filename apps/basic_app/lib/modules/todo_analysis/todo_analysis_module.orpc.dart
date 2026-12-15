@@ -1316,6 +1316,10 @@ Future<RpcHttpApp> _$buildTodoAnalysisModuleRpcApp({
         ),
     docsPath: effectiveDocs.docsPath,
     docsBasicAuth: effectiveDocs.basicAuth,
+    appMetadata: RpcAppMetadata(
+      procedures: _$createTodoAnalysisModuleProcedureMetadataRegistry(),
+      dtoSchemas: _$createTodoAnalysisModuleDtoSchemaRegistry(),
+    ),
     staticAssets: staticAssets,
     health: health,
     metrics: metrics,

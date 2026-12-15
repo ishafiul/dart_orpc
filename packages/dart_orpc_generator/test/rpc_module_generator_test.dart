@@ -188,6 +188,18 @@ final class SharedModule {
         contains('extension DartOrpcAppModuleGenerated on AppModule {'),
       );
       expect(generatedOutput, contains('Future<RpcHttpApp> buildRpcApp({'));
+      // The app binds what it serves, for tool hosts reading
+      // context.appMetadata.
+      expect(
+        generatedOutput,
+        matches(
+          RegExp(
+            r'appMetadata:\s*RpcAppMetadata\(\s*procedures:\s*'
+            r'_\$createAppModuleProcedureMetadataRegistry\(\),\s*'
+            r'dtoSchemas:\s*_\$createAppModuleDtoSchemaRegistry\(\),?\s*\)',
+          ),
+        ),
+      );
       for (final option in [
         'bool sseFlushEachChunk = true',
         'bool encodeJsonToBytes = true',

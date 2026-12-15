@@ -112,21 +112,18 @@ void main() {
       },
     );
 
-    test(
-      'When sending a non-POST request to /rpc then it returns method not allowed',
-      () async {
-        final response = await _send(baseUri.resolve('/rpc'), method: 'GET');
+    test('When sending a non-POST request to /rpc then it returns method not allowed', () async {
+      final response = await _send(baseUri.resolve('/rpc'), method: 'GET');
 
-        expect(response.statusCode, HttpStatus.methodNotAllowed);
-        expect(response.headers.value('allow'), 'POST');
-        expect(jsonDecode(response.body), {
-          'error': {
-            'code': 'BAD_REQUEST',
-            'message': 'RPC endpoint only accepts POST requests.',
-          },
-        });
-      },
-    );
+      expect(response.statusCode, HttpStatus.methodNotAllowed);
+      expect(response.headers.value('allow'), 'POST');
+      expect(jsonDecode(response.body), {
+        'error': {
+          'code': 'BAD_REQUEST',
+          'message': 'RPC endpoint only accepts POST requests.',
+        },
+      });
+    });
 
     test(
       'When requesting a non-RPC path then it returns a plain 404 response',
@@ -141,66 +138,57 @@ void main() {
       },
     );
 
-    test(
-      'When requesting a generated REST path then it returns the raw JSON response',
-      () async {
-        final response = await _send(
-          baseUri.resolve('/meta/users/7?include=compact'),
-          method: 'GET',
-          headers: const {'x-trace-id': 'trace-rest'},
-        );
+    test('When requesting a generated REST path then it returns the raw JSON response', () async {
+      final response = await _send(
+        baseUri.resolve('/meta/users/7?include=compact'),
+        method: 'GET',
+        headers: const {'x-trace-id': 'trace-rest'},
+      );
 
-        expect(response.statusCode, HttpStatus.ok);
-        expect(
-          response.headers.value('content-type'),
-          contains('application/json'),
-        );
-        expect(jsonDecode(response.body), {
-          'httpMethod': 'GET',
-          'path': '/meta/users/7',
-          'traceId': 'trace-rest',
-          'id': '7',
-          'include': 'compact',
-        });
-      },
-    );
+      expect(response.statusCode, HttpStatus.ok);
+      expect(
+        response.headers.value('content-type'),
+        contains('application/json'),
+      );
+      expect(jsonDecode(response.body), {
+        'httpMethod': 'GET',
+        'path': '/meta/users/7',
+        'traceId': 'trace-rest',
+        'id': '7',
+        'include': 'compact',
+      });
+    });
 
-    test(
-      'When using the wrong method for a REST path then it returns method not allowed',
-      () async {
-        final response = await _send(
-          baseUri.resolve('/meta/users/7'),
-          method: 'POST',
-        );
+    test('When using the wrong method for a REST path then it returns method not allowed', () async {
+      final response = await _send(
+        baseUri.resolve('/meta/users/7'),
+        method: 'POST',
+      );
 
-        expect(response.statusCode, HttpStatus.methodNotAllowed);
-        expect(response.headers.value('allow'), 'GET, HEAD');
-        expect(jsonDecode(response.body), {
-          'error': {
-            'code': 'BAD_REQUEST',
-            'message': 'REST endpoint only accepts GET, HEAD requests.',
-          },
-        });
-      },
-    );
+      expect(response.statusCode, HttpStatus.methodNotAllowed);
+      expect(response.headers.value('allow'), 'GET, HEAD');
+      expect(jsonDecode(response.body), {
+        'error': {
+          'code': 'BAD_REQUEST',
+          'message': 'REST endpoint only accepts GET, HEAD requests.',
+        },
+      });
+    });
 
-    test(
-      'When requesting /openapi.json then it returns the configured OpenAPI document',
-      () async {
-        final response = await _send(
-          baseUri.resolve('/openapi.json'),
-          method: 'GET',
-        );
+    test('When requesting /openapi.json then it returns the configured OpenAPI document', () async {
+      final response = await _send(
+        baseUri.resolve('/openapi.json'),
+        method: 'GET',
+      );
 
-        expect(response.statusCode, HttpStatus.ok);
-        expect(jsonDecode(response.body), {
-          'openapi': '3.0.3',
-          'info': {'title': 'Meta API', 'version': '1.0.0'},
-          'paths': {},
-          'components': {'schemas': {}},
-        });
-      },
-    );
+      expect(response.statusCode, HttpStatus.ok);
+      expect(jsonDecode(response.body), {
+        'openapi': '3.0.3',
+        'info': {'title': 'Meta API', 'version': '1.0.0'},
+        'paths': {},
+        'components': {'schemas': {}},
+      });
+    });
 
     test(
       'When requesting /docs then it returns the configured HTML docs page',
@@ -260,48 +248,39 @@ void main() {
       },
     );
 
-    test(
-      'When requesting the OpenAPI document with invalid credentials then it returns unauthorized',
-      () async {
-        final response = await _send(
-          baseUri.resolve('/openapi.json'),
-          method: 'GET',
-          headers: {'authorization': _basicAuthHeader('docs', 'wrong')},
-        );
+    test('When requesting the OpenAPI document with invalid credentials then it returns unauthorized', () async {
+      final response = await _send(
+        baseUri.resolve('/openapi.json'),
+        method: 'GET',
+        headers: {'authorization': _basicAuthHeader('docs', 'wrong')},
+      );
 
-        expect(response.statusCode, HttpStatus.unauthorized);
-        expect(
-          response.headers.value('www-authenticate'),
-          'Basic realm="Docs"',
-        );
-      },
-    );
+      expect(response.statusCode, HttpStatus.unauthorized);
+      expect(response.headers.value('www-authenticate'), 'Basic realm="Docs"');
+    });
 
-    test(
-      'When requesting docs and OpenAPI with valid credentials then it serves both resources',
-      () async {
-        final docsResponse = await _send(
-          baseUri.resolve('/docs'),
-          method: 'GET',
-          headers: {'authorization': _basicAuthHeader('docs', 'secret')},
-        );
-        final openApiResponse = await _send(
-          baseUri.resolve('/openapi.json'),
-          method: 'GET',
-          headers: {'authorization': _basicAuthHeader('docs', 'secret')},
-        );
+    test('When requesting docs and OpenAPI with valid credentials then it serves both resources', () async {
+      final docsResponse = await _send(
+        baseUri.resolve('/docs'),
+        method: 'GET',
+        headers: {'authorization': _basicAuthHeader('docs', 'secret')},
+      );
+      final openApiResponse = await _send(
+        baseUri.resolve('/openapi.json'),
+        method: 'GET',
+        headers: {'authorization': _basicAuthHeader('docs', 'secret')},
+      );
 
-        expect(docsResponse.statusCode, HttpStatus.ok);
-        expect(docsResponse.body, '<html><body>Secure Docs</body></html>');
-        expect(openApiResponse.statusCode, HttpStatus.ok);
-        expect(jsonDecode(openApiResponse.body), {
-          'openapi': '3.0.3',
-          'info': {'title': 'Secure API', 'version': '1.0.0'},
-          'paths': {},
-          'components': {'schemas': {}},
-        });
-      },
-    );
+      expect(docsResponse.statusCode, HttpStatus.ok);
+      expect(docsResponse.body, '<html><body>Secure Docs</body></html>');
+      expect(openApiResponse.statusCode, HttpStatus.ok);
+      expect(jsonDecode(openApiResponse.body), {
+        'openapi': '3.0.3',
+        'info': {'title': 'Secure API', 'version': '1.0.0'},
+        'paths': {},
+        'components': {'schemas': {}},
+      });
+    });
   });
 
   group('Given a running RpcHttpApp with middleware', () {
@@ -358,28 +337,25 @@ void main() {
       await server.close(force: true);
     });
 
-    test(
-      'When POSTing through the app then middleware can wrap the request and response',
-      () async {
-        final response = await _send(
-          baseUri.resolve('/rpc'),
-          method: 'POST',
-          body: jsonEncode({
-            'method': 'meta.echo',
-            'input': {'id': '1'},
-          }),
-        );
+    test('When POSTing through the app then middleware can wrap the request and response', () async {
+      final response = await _send(
+        baseUri.resolve('/rpc'),
+        method: 'POST',
+        body: jsonEncode({
+          'method': 'meta.echo',
+          'input': {'id': '1'},
+        }),
+      );
 
-        expect(response.statusCode, HttpStatus.ok);
-        expect(response.headers.value('x-middleware'), 'enabled');
-        expect(jsonDecode(response.body), {
-          'data': {
-            'traceId': 'middleware-trace',
-            'input': {'id': '1'},
-          },
-        });
-      },
-    );
+      expect(response.statusCode, HttpStatus.ok);
+      expect(response.headers.value('x-middleware'), 'enabled');
+      expect(jsonDecode(response.body), {
+        'data': {
+          'traceId': 'middleware-trace',
+          'input': {'id': '1'},
+        },
+      });
+    });
   });
 
   group('Given an upgrade handler that reports errors', () {

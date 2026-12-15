@@ -5,6 +5,7 @@ export 'src/delay.dart';
 export 'src/dto_schema_metadata.dart';
 export 'src/json_utils.dart';
 export 'src/procedure_metadata.dart';
+export 'src/rpc_app_metadata.dart';
 export 'src/rpc_cancellation.dart';
 export 'src/rpc_context.dart';
 export 'src/rpc_disposable.dart';

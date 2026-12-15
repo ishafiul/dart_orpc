@@ -233,6 +233,10 @@ Future<RpcHttpApp> _$buildPartnerModuleRpcApp({
         ),
     docsPath: effectiveDocs.docsPath,
     docsBasicAuth: effectiveDocs.basicAuth,
+    appMetadata: RpcAppMetadata(
+      procedures: _$createPartnerModuleProcedureMetadataRegistry(),
+      dtoSchemas: _$createPartnerModuleDtoSchemaRegistry(),
+    ),
     staticAssets: staticAssets,
     health: health,
     metrics: metrics,

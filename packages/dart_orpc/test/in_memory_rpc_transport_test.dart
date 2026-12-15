@@ -79,6 +79,15 @@ void main() {
               Stream.fromFuture(context.invoke('math.double', {'value': 4})),
         ),
         RpcStreamProcedure<Null, Object?>(
+          method: 'clock.served',
+          metadata: _metadata('clock.served'),
+          decodeInput: (_) => null,
+          encodeOutput: (output) => output,
+          handler: (context, _) => Stream.value({
+            'methods': context.appMetadata.procedures.methods.toList(),
+          }),
+        ),
+        RpcStreamProcedure<Null, Object?>(
           method: 'clock.missing',
           metadata: _metadata('clock.missing'),
           decodeInput: (_) => null,
@@ -86,6 +95,10 @@ void main() {
           handler: (_, _) => Stream.error(const _Missing()),
         ),
       ]),
+      appMetadata: RpcAppMetadata(
+        procedures: ProcedureMetadataRegistry([_metadata('clock.served')]),
+        dtoSchemas: DtoSchemaRegistry(const []),
+      ),
       serverOptions: RpcHttpServerOptions(
         mapError: (error, _) =>
             error is _Missing ? RpcException.notFound('Not found.') : null,
@@ -209,6 +222,24 @@ void main() {
               .toList(),
           [
             {'value': 8},
+          ],
+        );
+      },
+    );
+
+    test(
+      'When the procedure reads the app metadata Then it is bound',
+      () async {
+        final transport = InMemoryRpcTransport(app());
+
+        expect(
+          await transport
+              .subscribe(const RpcRequest(method: 'clock.served'))
+              .toList(),
+          [
+            {
+              'methods': ['clock.served'],
+            },
           ],
         );
       },

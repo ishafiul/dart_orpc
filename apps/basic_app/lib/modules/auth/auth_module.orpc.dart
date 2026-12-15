@@ -353,6 +353,10 @@ Future<RpcHttpApp> _$buildAuthModuleRpcApp({
         ),
     docsPath: effectiveDocs.docsPath,
     docsBasicAuth: effectiveDocs.basicAuth,
+    appMetadata: RpcAppMetadata(
+      procedures: _$createAuthModuleProcedureMetadataRegistry(),
+      dtoSchemas: _$createAuthModuleDtoSchemaRegistry(),
+    ),
     staticAssets: staticAssets,
     health: health,
     metrics: metrics,

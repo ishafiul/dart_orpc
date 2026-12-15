@@ -59,6 +59,9 @@ void _writeOpenApiSections(StringBuffer buffer, _ModuleGenerationPlan context) {
     )
     ..writeln('    docsPath: effectiveDocs.docsPath,')
     ..writeln('    docsBasicAuth: effectiveDocs.basicAuth,')
+    ..writeln(
+      '    appMetadata: RpcAppMetadata(procedures: ${names.createMetadataRegistryName}(), dtoSchemas: ${names.createDtoSchemaRegistryName}()),',
+    )
     ..writeAll([
       for (final parameter in _buildAppParameters)
         if (parameter.passedToApp)

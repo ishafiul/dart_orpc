@@ -60,6 +60,17 @@ No blocked items.
 
 ## Done
 
+- [x] **CORE-006 · P1 · DX:** Handlers can read what the app serves with
+  `context.appMetadata`: an `RpcAppMetadata` holding the app's
+  `ProcedureMetadataRegistry` and `DtoSchemaRegistry`, which the generated
+  `buildRpcApp` binds in every call's context next to the invoker (and
+  keeps as `app.appMetadata`). `context.invoke` let a handler run a tool an
+  LLM chose, but offering the tools needed their metadata and JSON schemas,
+  which only the root module's generated functions had, so a feature module
+  (ShopChat's chat module, an MCP endpoint) couldn't reach them without
+  importing the app it is mounted in. `InMemoryRpcTransport` streams start
+  from the app's `callBindings`, so they see it too.
+
 - [x] **GEN-005 · P1 · Bug:** A guard that a global module provides and
   exports can be used with `@UseGuards` in other modules. Generation used to
   fail with "not available as a module provider"; guards are now dependencies

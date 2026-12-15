@@ -256,64 +256,61 @@ void main() {
       expect(response.body, '<html><body>Docs</body></html>');
     });
 
-    test(
-      'applies middleware in declaration order and allows request and response wrapping',
-      () async {
-        final trace = <String>[];
-        final middlewareHandler = createRpcHttpHandler(
-          procedures: registry,
-          restRoutes: restRoutes,
-          middleware: [
-            (next) => (request) async {
-              trace.add('first-before');
-              final response = await next(
-                RpcHttpRequest(
-                  method: request.method,
-                  path: request.path,
-                  headers: {
-                    ...request.headers,
-                    'x-tenant-id': 'tenant-from-middleware',
-                  },
-                  queryParameters: request.queryParameters,
-                  body: request.body,
-                ),
-              );
-              trace.add('first-after');
-              return RpcHttpResponse(
-                statusCode: response.statusCode,
-                headers: {...response.headers, 'x-middleware': 'wrapped'},
-                body: response.body,
-              );
-            },
-            (next) => (request) async {
-              trace.add('second-before');
-              final response = await next(request);
-              trace.add('second-after');
-              return response;
-            },
-          ],
-        );
+    test('applies middleware in declaration order and allows request and response wrapping', () async {
+      final trace = <String>[];
+      final middlewareHandler = createRpcHttpHandler(
+        procedures: registry,
+        restRoutes: restRoutes,
+        middleware: [
+          (next) => (request) async {
+            trace.add('first-before');
+            final response = await next(
+              RpcHttpRequest(
+                method: request.method,
+                path: request.path,
+                headers: {
+                  ...request.headers,
+                  'x-tenant-id': 'tenant-from-middleware',
+                },
+                queryParameters: request.queryParameters,
+                body: request.body,
+              ),
+            );
+            trace.add('first-after');
+            return RpcHttpResponse(
+              statusCode: response.statusCode,
+              headers: {...response.headers, 'x-middleware': 'wrapped'},
+              body: response.body,
+            );
+          },
+          (next) => (request) async {
+            trace.add('second-before');
+            final response = await next(request);
+            trace.add('second-after');
+            return response;
+          },
+        ],
+      );
 
-        final response = await middlewareHandler(
-          const RpcHttpRequest(method: 'GET', path: '/users/123'),
-        );
+      final response = await middlewareHandler(
+        const RpcHttpRequest(method: 'GET', path: '/users/123'),
+      );
 
-        expect(response.statusCode, HttpStatus.ok);
-        expect(response.headers['x-middleware'], 'wrapped');
-        expect(jsonDecode(response.body as String), {
-          'id': '123',
-          'name': 'Ada Lovelace',
-          'method': 'GET',
-          'tenantId': 'tenant-from-middleware',
-        });
-        expect(trace, [
-          'first-before',
-          'second-before',
-          'second-after',
-          'first-after',
-        ]);
-      },
-    );
+      expect(response.statusCode, HttpStatus.ok);
+      expect(response.headers['x-middleware'], 'wrapped');
+      expect(jsonDecode(response.body as String), {
+        'id': '123',
+        'name': 'Ada Lovelace',
+        'method': 'GET',
+        'tenantId': 'tenant-from-middleware',
+      });
+      expect(trace, [
+        'first-before',
+        'second-before',
+        'second-after',
+        'first-after',
+      ]);
+    });
 
     test('allows middleware to short-circuit requests', () async {
       final middlewareHandler = createRpcHttpHandler(
@@ -424,36 +421,30 @@ void main() {
       },
     );
 
-    test(
-      'Given root static assets when a POST REST route matches then REST takes precedence',
-      () async {
-        final tempDir = Directory.systemTemp.createTempSync(
-          'orpc_static_rest_precedence_test',
-        );
-        addTearDown(() => tempDir.deleteSync(recursive: true));
-        final staticHandler = createRpcHttpHandler(
-          procedures: registry,
-          restRoutes: restRoutes,
-          staticAssets: RpcHttpStaticOptions(
-            directory: tempDir.path,
-            path: '/',
-          ),
-        );
+    test('Given root static assets when a POST REST route matches then REST takes precedence', () async {
+      final tempDir = Directory.systemTemp.createTempSync(
+        'orpc_static_rest_precedence_test',
+      );
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+      final staticHandler = createRpcHttpHandler(
+        procedures: registry,
+        restRoutes: restRoutes,
+        staticAssets: RpcHttpStaticOptions(directory: tempDir.path, path: '/'),
+      );
 
-        final response = await staticHandler(
-          RpcHttpRequest(
-            method: 'POST',
-            path: '/users',
-            body: jsonEncode({'title': 'Live WebSocket test'}),
-          ),
-        );
+      final response = await staticHandler(
+        RpcHttpRequest(
+          method: 'POST',
+          path: '/users',
+          body: jsonEncode({'title': 'Live WebSocket test'}),
+        ),
+      );
 
-        expect(response.statusCode, HttpStatus.ok);
-        expect(jsonDecode(response.body as String), {
-          'created': {'title': 'Live WebSocket test'},
-        });
-      },
-    );
+      expect(response.statusCode, HttpStatus.ok);
+      expect(jsonDecode(response.body as String), {
+        'created': {'title': 'Live WebSocket test'},
+      });
+    });
 
     test('does not serve static assets outside the configured root', () async {
       final parentDir = Directory.systemTemp.createTempSync(

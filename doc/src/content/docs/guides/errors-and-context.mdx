@@ -362,6 +362,33 @@ final summary = await app.invoke(
 
 This fragment assumes an application `authUserKey` and `user`. `app.invoke` and `app.invokeStream` also take `headers` and a `cancellation` signal.
 
+### Describing procedures to an LLM or MCP client
+
+To offer procedures as tools, a handler needs to know what the app serves: each procedure's method, description and input type, and the schema of that input. `context.appMetadata` holds the same build-time description OpenAPI and validation use. `procedures` is the `ProcedureMetadataRegistry` of every procedure the app registers, and `dtoSchemas` the `DtoSchemaRegistry` of their DTOs:
+
+```dart
+List<ToolDeclaration> toolsFor(RpcContext context) {
+  final metadata = context.appMetadata;
+  final schemas = JsonSchemaGenerator(
+    metadata.dtoSchemas,
+    style: JsonSchemaStyle.inline, // no $ref, for Gemini function declarations
+  );
+  return [
+    for (final procedure in metadata.procedures.procedures)
+      if (procedure.metadataValues('agentTool').isNotEmpty)
+        ToolDeclaration(
+          name: procedure.rpcMethod.replaceAll('.', '_'),
+          description: procedure.description ?? '',
+          parameters: schemas.procedureInput(procedure) ?? const {'type': 'object'},
+        ),
+  ];
+}
+```
+
+This fragment assumes an application `ToolDeclaration` type and an `@RpcMetadata('agentTool')` annotation on the procedures to offer. A tool the model picks then runs with `context.invoke`, as above, so its guards decide whether the caller may use it. Filter the list by what the caller may do as well, so the model isn't offered tools that would be refused.
+
+The generated `buildRpcApp` binds it under `rpcAppMetadataKey` in every call's context, over every transport and in `app.invoke`, and keeps it as `app.appMetadata` for code outside a call. An `RpcHttpApp` built by hand takes it as `appMetadata:`; with a context built by hand, bind `rpcAppMetadataKey`, or reading `appMetadata` throws a `StateError`.
+
 ## Cancellation
 
 `RpcCancellationSource` owns cancellation; pass its `.signal` to work and call `.cancel()` to notify listeners. The signal provides `isCancelled`, `cancelled`, `throwIfCancelled()`, and the `onCancel` extension.

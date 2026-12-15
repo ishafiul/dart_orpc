@@ -1252,6 +1252,10 @@ Future<RpcHttpApp> _$buildTodoModuleRpcApp({
         ),
     docsPath: effectiveDocs.docsPath,
     docsBasicAuth: effectiveDocs.basicAuth,
+    appMetadata: RpcAppMetadata(
+      procedures: _$createTodoModuleProcedureMetadataRegistry(),
+      dtoSchemas: _$createTodoModuleDtoSchemaRegistry(),
+    ),
     staticAssets: staticAssets,
     health: health,
     metrics: metrics,

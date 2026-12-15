@@ -148,6 +148,7 @@ final class RpcHttpApp {
     this.health,
     this.metrics,
     this.bindings = const RpcContextBindings.empty(),
+    this.appMetadata,
     this.contextFactory,
     this.sseHeartbeatInterval = const Duration(seconds: 15),
     this.sseFlushEachChunk = true,
@@ -191,7 +192,11 @@ final class RpcHttpApp {
       procedures,
       mapError: serverOptions.mapError,
     );
-    _callBindings = bindings.withValue(rpcInvokerKey, invoker);
+    var callBindings = bindings.withValue(rpcInvokerKey, invoker);
+    if (appMetadata case final metadata?) {
+      callBindings = callBindings.withValue(rpcAppMetadataKey, metadata);
+    }
+    _callBindings = callBindings;
     final dispatch = createRpcHttpDispatch(
       procedures: procedures,
       restRoutes: this.restRoutes,
@@ -231,6 +236,11 @@ final class RpcHttpApp {
   final RpcHttpHealthOptions? health;
   final RpcHttpMetricsOptions? metrics;
   final RpcContextBindings bindings;
+
+  /// The procedures and DTO schemas this app serves, bound in every call's
+  /// context under [rpcAppMetadataKey] so handlers read them with
+  /// `context.appMetadata`. The generated `buildRpcApp` passes it.
+  final RpcAppMetadata? appMetadata;
   final RpcContextFactory? contextFactory;
   final Duration sseHeartbeatInterval;
   final bool sseFlushEachChunk;
@@ -254,7 +264,13 @@ final class RpcHttpApp {
   /// under [rpcInvokerKey], so handlers reach it with `context.invoke`.
   late final RpcInvoker invoker;
 
-  /// [bindings] plus [invoker]: what every call's context starts from.
+  /// [bindings] plus [invoker] and [appMetadata]: what every call's context
+  /// starts from.
+  ///
+  /// Transports that build contexts outside this app, such as an in-memory
+  /// test transport, start from these so handlers see the same values as
+  /// over HTTP or WebSocket.
+  RpcContextBindings get callBindings => _callBindings;
   late final RpcContextBindings _callBindings;
   late final RpcHttpDispatch _dispatch;
   late final RpcHttpRateLimiter? _rateLimiter;
