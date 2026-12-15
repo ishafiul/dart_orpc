@@ -32,6 +32,12 @@ on dart_orpc. Ordered by dependency: each item builds on the ones above it.
   `@EndsWith`, `@Contains`, and `@IsFile`.
 - [ ] **CORE-002 · P2 · Feature:** Add procedure-level interceptors with access to
   procedure metadata.
+- [ ] **AUTH-003 · P1 · Feature:** Authenticate browser WebSocket connections.
+  Browsers can't send handshake headers, and `RpcContext` doesn't expose the
+  upgrade URL's query, so `JwtAuthGuard` can't read a token on a WebSocket
+  call from Flutter web. Add a supported way (a query credential source fed
+  from the upgrade request, or an auth frame after connecting) that keeps the
+  token out of access logs. Found while designing ShopChat's web client.
 
 ## In progress
 
@@ -42,6 +48,17 @@ No items in progress.
 No blocked items.
 
 ## Done
+
+- [x] **AUTH-002 · P1 · Feature:** `@RequirePermissions(anyOf:, allOf:)` and
+  `PermissionGuard<P>` in `dart_orpc_auth`: declarations on controllers and
+  procedures all apply, and the guard fails closed (no principal is
+  `UNAUTHORIZED`, an unmet requirement `FORBIDDEN`, malformed metadata
+  `INTERNAL_ERROR`). `JwtAuthGuard` and `ApiKeyAuthGuard` keep a principal
+  that is already bound (`acceptsBoundPrincipal`), so `app.invoke(bindings:)`
+  and endpoints that authenticate their own way, such as an MCP route, can
+  call guarded procedures as a known caller; before, they demanded a
+  credential even though the invoke guide said a bound caller works.
+  `basic_app`'s permission guard is now a `PermissionGuard<AuthUser>`.
 
 - [x] **CLIENTGEN-002 · P1 · Architecture:** `dart_orpc_generator` writes a
   contract package next to the server (basic_app's is `apps/basic_app/contract`)
