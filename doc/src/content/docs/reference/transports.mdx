@@ -45,7 +45,7 @@ Generated bearer-declared methods expose `options` when no required header wrapp
 
 `HttpRpcRequest.cancellation` is cancelled when the call's `timeout` passes or its `cancellation` fires, so an interceptor that waits or retries can stop. `RpcRetryInterceptor` is a ready-made opt-in retry; see [the client handbook](/dart-orpc/handbook/client).
 
-Requests run in list order; responses unwind in reverse. `HttpRpcRequest` contains method, URI, headers, body, and the typed `rpcRequest`; response contains statusCode, headers, body, and request. Both support `copyWith`.
+Requests run in list order; responses unwind in reverse. `HttpRpcRequest` contains method, URI, headers, body, `bodyBytes` (the multipart body of an input that holds `RpcFile`s, sent instead of `body`), and the typed `rpcRequest`; response contains statusCode, headers, body, and request. Both support `copyWith`.
 
 Interceptors see HTTP responses **before** RPC envelope parsing. A server `{error}` envelope is converted to `RpcException` after the pipeline returns, so it does not automatically enter interceptor `onError`. Inspect response status/body if implementing HTTP-level recovery. Use bounded, idempotency-aware retries.
 

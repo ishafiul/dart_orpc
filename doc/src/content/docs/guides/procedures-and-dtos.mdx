@@ -127,6 +127,52 @@ final next = await client.todo.page(TodoPageQueryDto(cursor: page.nextCursor));
 
 Type arguments can be JSON scalars, DTOs, unions or other generic instances, and must not be nullable; make the field that holds them nullable instead. Generic DTOs describe outputs and stream events only: an input must be a concrete DTO.
 
+## File uploads
+
+Declare a field of type `RpcFile` in an input DTO. The file is part of the same contract as every other field, so RPC, REST, OpenAPI and the generated client all accept it:
+
+```dart
+@freezed
+abstract class AttachTodoFileDto with _$AttachTodoFileDto {
+  const factory AttachTodoFileDto({
+    @FromPath() required int id,
+    @FileLimits(maxBytes: 512 * 1024, contentTypes: ['image/*', 'application/pdf'])
+    required RpcFile file,
+  }) = _AttachTodoFileDto;
+
+  factory AttachTodoFileDto.fromJson(Map<String, dynamic> json) =>
+      _$AttachTodoFileDtoFromJson(json);
+}
+
+@RpcMethod(name: 'attach', path: RestMapping.post('/todos/:id/attachments'))
+Future<TodoAttachmentResponseDto> attach(RpcContext _, @RpcInput() AttachTodoFileDto input) =>
+    service.attach(input.id, input.file);
+```
+
+```dart
+await client.todo.attach(
+  AttachTodoFileDto(id: 7, file: RpcFile(filename: 'a.png', bytes: bytes, contentType: 'image/png')),
+);
+```
+
+`RpcFile` has `filename`, `contentType`, `bytes` and `length`. Its `fromJson`/`toJson` pass the instance through, so `json_serializable` and `freezed` need no converter. `List<RpcFile>` and files in nested DTOs work too.
+
+On the wire, an input with files is `multipart/form-data`: a `json` part holds the input with `null` in place of each file, and each file is a part named by its JSON Pointer, such as `/file` or `/attachments/0`. `HttpRpcTransport` switches to this encoding by itself when the input holds a file. `POST /rpc`, `POST /rpc/{method}` and REST routes all accept it, and OpenAPI documents the parts. To call the REST route by hand:
+
+```sh
+curl -F 'json={"file":null};type=application/json' -F '/file=@shot.png;type=image/png' \
+  -H 'authorization: Bearer …' http://127.0.0.1:3000/todos/7/attachments
+```
+
+Rules the generator checks:
+
+- Files travel in the body only. A file field cannot be bound to a path, query or header, and a procedure with files needs a POST, PUT or PATCH mapping.
+- Upload DTOs are validated from their schema metadata, like unions, because luthor_generator cannot describe files. Leave `@luthor` off them.
+- Outputs and stream events cannot hold files. Return a URL or an ID instead.
+- WebSocket frames carry only JSON, so a call with files fails on `WebSocketRpcTransport` with an `encoding` error that names `HttpRpcTransport`.
+
+`@FileLimits` checks the declared `Content-Type`, which the client chooses. Inspect the bytes when the real format matters. The whole body is still bounded by the app's `maxRequestBodyBytes` (1 MiB by default), and a body may have at most 64 parts.
+
 ## REST input defaults
 
 For a REST-enabled `@RpcInput` DTO:
