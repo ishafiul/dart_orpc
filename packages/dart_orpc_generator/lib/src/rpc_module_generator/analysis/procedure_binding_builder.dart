@@ -172,6 +172,11 @@ _ResolvedProcedure _buildMethodBinding(
     );
   }
   final outputType = streamType ?? _unwrapFuture(declaredReturnType);
+  final resumeCursorKey = _readResumeCursorKey(
+    method,
+    eventType: streamType,
+    methodName: methodName,
+  );
   final outputCodecKind = _outputCodecKind(outputType);
   if (!isStream &&
       outputCodecKind == _OutputCodecKind.dto &&
@@ -196,6 +201,7 @@ _ResolvedProcedure _buildMethodBinding(
     guardBindings: guardBindings,
     requiresBearerAuth: requiresBearerAuth,
     apiKeyAuth: apiKeyAuth,
+    resumeCursorKey: resumeCursorKey,
     customMetadata: customMetadata,
     path: path,
     description: description,
@@ -230,6 +236,54 @@ _ResolvedProcedure _buildMethodBinding(
     supportsRpcGeneration: invocationDetails.supportsRpcGeneration,
     serverInvocationArguments: invocationDetails.invocationArguments.join(', '),
   );
+}
+
+/// The wire name of the event field `@ResumableStream` names on [method].
+///
+/// The annotation only fits a stream of DTOs whose cursor field is a
+/// non-null `String` or `int`, so every event has a cursor to resume from.
+String? _readResumeCursorKey(
+  MethodElement method, {
+  required DartType? eventType,
+  required String methodName,
+}) {
+  final annotation = _resumableStreamChecker.firstAnnotationOfExact(method);
+  if (annotation == null) return null;
+  Never fail(String reason) => throw InvalidGenerationSourceError(
+    '@ResumableStream on "$methodName" $reason',
+    element: method,
+  );
+
+  if (eventType == null) fail('needs a method that returns Stream<T>.');
+  final eventElement = eventType.element;
+  if (eventType is! InterfaceType ||
+      eventElement is! ClassElement ||
+      _isJsonValueType(eventType)) {
+    fail('needs DTO stream events, not "${eventType.getDisplayString()}".');
+  }
+  final cursor = ConstantReader(annotation).read('cursor').stringValue;
+  final candidate = discoverDtoConstructorParameters(
+    eventElement,
+  ).where((candidate) => candidate.name == cursor).firstOrNull;
+  if (candidate == null) {
+    fail(
+      'names cursor "$cursor", which is not a field of '
+      '"${eventElement.displayName}".',
+    );
+  }
+  final type = candidate.type;
+  if (type.nullabilitySuffix != NullabilitySuffix.none ||
+      !(type.isDartCoreString || type.isDartCoreInt)) {
+    fail(
+      'needs cursor "$cursor" to be a non-null String or int, not '
+      '"${type.getDisplayString()}".',
+    );
+  }
+  final wireName = _dtoJsonKeys(eventElement)[cursor] ?? cursor;
+  if (!_httpToken.hasMatch(wireName)) {
+    fail('has cursor JSON key "$wireName", which is not a plain name.');
+  }
+  return wireName;
 }
 
 List<_ResolvedGuardBinding> _resolveGuardBindings(
