@@ -199,13 +199,15 @@ _ResolvedProcedure _buildMethodBinding(
   }
   if (isStream && path != null && !path.isSse) {
     throw InvalidGenerationSourceError(
-      'Streaming RPC method "$methodName" must use RestMapping.sse when a REST mapping is declared.',
+      'Streaming RPC method "$methodName" must use RestMapping.sse or '
+      'RestMapping.ssePost when a REST mapping is declared.',
       element: method,
     );
   }
   if (!isStream && path?.isSse == true) {
     throw InvalidGenerationSourceError(
-      'Unary RPC method "$methodName" may not use RestMapping.sse.',
+      'Unary RPC method "$methodName" may not use RestMapping.sse or '
+      'RestMapping.ssePost.',
       element: method,
     );
   }

@@ -32,10 +32,9 @@ void _writeRestRouteRegistries(
       final routeClass = procedure.isStream
           ? 'RestStreamRoute'
           : 'RestUnaryRoute';
-      buffer..writeln('    $routeClass(');
-      if (!procedure.isStream) {
-        buffer.writeln("      method: '${procedure.path!.method}',");
-      }
+      buffer
+        ..writeln('    $routeClass(')
+        ..writeln("      method: '${procedure.path!.method}',");
       buffer
         ..writeln("      path: '${procedure.path!.path}',")
         ..writeln(
@@ -194,7 +193,8 @@ void _writeProcedureMetadata(
     buffer.writeln('      ],');
   }
   final security = [
-    if (procedure.requiresBearerAuth) "ProcedureSecurityRequirement('bearerAuth')",
+    if (procedure.requiresBearerAuth)
+      "ProcedureSecurityRequirement('bearerAuth')",
     if (procedure.apiKeyAuth case final apiKey?)
       "ProcedureSecurityRequirement.apiKey('${apiKey.scheme}', "
           "header: '${apiKey.header}')",
@@ -235,7 +235,9 @@ void _writeProcedureMetadata(
         if (value.isList ||
             value.kind == _RestScalarKind.enumeration ||
             value.kind == _RestScalarKind.dateTime) {
-          buffer.writeln('          valueType: ${_dtoTypeLiteral(value.dtoType)},');
+          buffer.writeln(
+            '          valueType: ${_dtoTypeLiteral(value.dtoType)},',
+          );
         }
         if (value.format case final format?) {
           buffer.writeln('          format: DtoStringFormat.${format.name},');
@@ -320,8 +322,7 @@ String _metadataValueExpression(Object? value) {
 String _procedureErrorLiteral(_ResolvedProcedureError error) {
   final code = switch (error.builtInName) {
     final name? => 'RpcErrorCode.$name',
-    null =>
-      "RpcErrorCode('${error.wireName}', ${error.statusCode})",
+    null => "RpcErrorCode('${error.wireName}', ${error.statusCode})",
   };
   return [
     'ProcedureErrorMetadata($code',

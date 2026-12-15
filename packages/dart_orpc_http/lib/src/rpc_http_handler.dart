@@ -468,13 +468,20 @@ final class RestUnaryRoute extends RegisteredRestRoute {
   final RestRouteHandler handler;
 }
 
+/// A route that streams a procedure's events as server-sent events, on
+/// `GET` (input from the path, query and headers) or `POST` (input in the
+/// body).
 final class RestStreamRoute extends RegisteredRestRoute {
   const RestStreamRoute({
+    super.method = 'GET',
     required super.path,
     required this.handler,
     super.metadata,
     super.guards,
-  }) : super(method: 'GET');
+  }) : assert(
+         method == 'GET' || method == 'POST',
+         'SSE routes use GET or POST.',
+       );
 
   final RestStreamRouteHandler handler;
 }

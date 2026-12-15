@@ -108,10 +108,26 @@ final class RestMapping {
        rawPath = path,
        isSse = false;
 
+  /// A `GET` route that streams the procedure's events as server-sent
+  /// events. Input comes from the path, query and headers.
   const RestMapping.sse(String path, {this.statusCode, this.headers = const {}})
     : method = 'GET',
       rawPath = path,
       isSse = true;
+
+  /// A `POST` route that streams the procedure's events as server-sent
+  /// events, with input in the JSON body, like a `POST` route.
+  ///
+  /// Use it for streams that act (a chat message, a generation) or whose
+  /// input doesn't belong in a URL, where proxies and access logs keep it.
+  /// Browsers' `EventSource` only sends `GET`; read these with `fetch`.
+  const RestMapping.ssePost(
+    String path, {
+    this.statusCode,
+    this.headers = const {},
+  }) : method = 'POST',
+       rawPath = path,
+       isSse = true;
 
   final int? statusCode;
   final Map<String, String> headers;

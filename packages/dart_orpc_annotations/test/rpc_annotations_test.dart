@@ -106,6 +106,7 @@ void main() {
         const patch = RestMapping.patch('users/:id');
         const delete = RestMapping.delete('users/:id');
         const sse = RestMapping.sse('events');
+        const ssePost = RestMapping.ssePost('chat/messages');
 
         expect(get.method, 'GET');
         expect(get.path, '/users/:id');
@@ -118,6 +119,9 @@ void main() {
         expect(sse.method, 'GET');
         expect(sse.path, '/events');
         expect(sse.isSse, isTrue);
+        expect(ssePost.method, 'POST');
+        expect(ssePost.path, '/chat/messages');
+        expect(ssePost.isSse, isTrue);
         expect(get.isSse, isFalse);
       },
     );

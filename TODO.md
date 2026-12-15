@@ -70,6 +70,13 @@ No blocked items.
 
 ## Done
 
+- [x] **HTTP-007 · P1 · Feature:** `RestMapping.ssePost` maps a server stream
+  to a `POST` route that takes its input as a JSON body and streams
+  server-sent events. `RestMapping.sse` is `GET` only, so a stream's input
+  had to go in the URL, where proxies and access logs keep it. That's wrong
+  for chat messages and prompts (ShopChat's `chat.send`), and HTTP clients
+  without WebSocket had no way to call such a stream.
+
 - [x] **GEN-008 · P1 · Bug:** The DTO schema registry (and so
   `context.appMetadata.dtoSchemas`) now holds the `@luthor` input and output
   DTOs of every procedure, not only REST-mapped ones. For an RPC-only
