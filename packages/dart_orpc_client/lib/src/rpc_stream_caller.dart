@@ -12,12 +12,17 @@ final class RpcStreamCaller {
 
   final RpcStreamTransport _transport;
 
+  /// Subscribes to [method] and decodes each event with [decode].
+  ///
+  /// The stream ends after the first error: a transport failure, an RPC
+  /// error, or an event [decode] rejects. Cancelling the subscription cancels
+  /// the transport call at once, even while no event is due.
   Stream<T> call<T>({
     required String method,
     Object? input,
     RpcCallOptions? options,
     required RpcResultDecoder<T> decode,
-  }) async* {
+  }) {
     final request = RpcRequest(method: method, input: input);
     final transport = _transport;
     final Stream<Object?> events;
@@ -32,21 +37,74 @@ final class RpcStreamCaller {
     } else {
       events = transport.subscribe(request);
     }
-
-    await for (final event in _untilCancelled(events, options?.cancellation)) {
-      try {
-        yield decode(event);
-      } on RpcClientException {
-        rethrow;
-      } catch (error) {
-        throw RpcClientException(
-          'Failed to decode RPC stream event for "$method": $error',
-          kind: RpcClientErrorKind.decoding,
-          cause: error,
-        );
-      }
-    }
+    return _decoded(
+      _untilCancelled(events, options?.cancellation),
+      decode,
+      method: method,
+    );
   }
+}
+
+/// [events] decoded with [decode], ending after the first error.
+///
+/// This is a controller rather than an `async*` loop on purpose: cancelling
+/// an `async*` stream that waits in `await for` only reaches the source when
+/// its next event arrives, which would leave a quiet server stream open.
+Stream<T> _decoded<T>(
+  Stream<Object?> events,
+  RpcResultDecoder<T> decode, {
+  required String method,
+}) {
+  late final StreamController<T> controller;
+  StreamSubscription<Object?>? subscription;
+
+  void fail(Object error, StackTrace stackTrace) {
+    final source = subscription;
+    subscription = null;
+    controller.addError(error, stackTrace);
+    unawaited(controller.close());
+    unawaited(source?.cancel());
+  }
+
+  controller = StreamController<T>(
+    onListen: () {
+      subscription = events.listen(
+        (event) {
+          final T value;
+          try {
+            value = decode(event);
+          } on RpcClientException catch (error, stackTrace) {
+            fail(error, stackTrace);
+            return;
+          } on Object catch (error, stackTrace) {
+            fail(
+              RpcClientException(
+                'Failed to decode RPC stream event for "$method": $error',
+                kind: RpcClientErrorKind.decoding,
+                cause: error,
+              ),
+              stackTrace,
+            );
+            return;
+          }
+          controller.add(value);
+        },
+        onError: fail,
+        onDone: () {
+          subscription = null;
+          unawaited(controller.close());
+        },
+      );
+    },
+    onPause: () => subscription?.pause(),
+    onResume: () => subscription?.resume(),
+    onCancel: () {
+      final source = subscription;
+      subscription = null;
+      return source?.cancel();
+    },
+  );
+  return controller.stream;
 }
 
 /// [events] until [cancellation] fires: then the subscription stops and the
