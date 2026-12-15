@@ -75,6 +75,7 @@ final class _ResolvedProcedure {
     required this.guardBindings,
     required this.requiresBearerAuth,
     this.apiKeyAuth,
+    this.resumeCursorKey,
     required this.customMetadata,
     required this.parameters,
     required this.restInvocationParameters,
@@ -116,6 +117,9 @@ final class _ResolvedProcedure {
   /// Whether the generated client method takes `RpcCallOptions`, for a
   /// bearer token or API key header per call.
   bool get acceptsCallOptions => requiresBearerAuth || apiKeyAuth != null;
+
+  /// The wire name of the stream event field `@ResumableStream` names.
+  final String? resumeCursorKey;
   final List<_ResolvedCustomMetadata> customMetadata;
   final _ResolvedPathMapping? path;
   final List<_ResolvedParameter> parameters;

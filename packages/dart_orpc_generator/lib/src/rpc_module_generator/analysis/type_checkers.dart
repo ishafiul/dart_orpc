@@ -28,6 +28,10 @@ const _bearerAuthChecker = TypeChecker.typeNamed(
   BearerAuth,
   inPackage: 'dart_orpc_annotations',
 );
+const _resumableStreamChecker = TypeChecker.typeNamed(
+  ResumableStream,
+  inPackage: 'dart_orpc_annotations',
+);
 const _rpcMetadataChecker = TypeChecker.typeNamed(
   RpcMetadata,
   inPackage: 'dart_orpc_annotations',

@@ -160,6 +160,9 @@ void _writeProcedureMetadata(
   if (procedure.isStream) {
     buffer.writeln('      kind: RpcProcedureKind.serverStream,');
   }
+  if (procedure.resumeCursorKey case final cursorKey?) {
+    buffer.writeln("      resumeCursorKey: '$cursorKey',");
+  }
   if (procedure.path != null) {
     buffer.writeln(
       "      path: RestProcedureMetadata(method: '${procedure.path!.method}', path: '${procedure.path!.path}'${procedure.path!.isSse ? ', responseKind: RestResponseKind.sse' : ''}${procedure.path!.statusCode == null ? '' : ', statusCode: ${procedure.path!.statusCode}'}${procedure.path!.headers.isEmpty ? '' : ', headers: ${_metadataValueExpression(procedure.path!.headers)}'}),",

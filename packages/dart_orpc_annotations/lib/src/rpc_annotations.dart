@@ -222,6 +222,21 @@ final class ApiKeyAuth {
   final String scheme;
 }
 
+/// Marks a streaming procedure as resumable from a cursor in its events.
+///
+/// [cursor] names the event DTO field, a non-null `String` or `int`, that
+/// identifies each event's position. The server then tags every event with
+/// that cursor: an `id:` line on Server-Sent Events and a `cursor` on
+/// WebSocket `next` frames. A client that reconnects sends the last cursor it
+/// saw (`Last-Event-ID`, or `resumeAfter` on the WebSocket call frame), and
+/// the procedure reads it from `context.resumeCursor` to continue after it.
+final class ResumableStream {
+  const ResumableStream({required this.cursor});
+
+  /// The Dart name of the event field that holds the cursor.
+  final String cursor;
+}
+
 final class RpcMetadata {
   const RpcMetadata(this.key);
 
