@@ -23,6 +23,7 @@ export 'src/rpc_procedure_registry.dart';
 export 'src/rpc_provider_scope.dart';
 export 'src/rpc_request.dart';
 export 'src/rpc_file.dart';
+export 'src/rpc_input_stream_procedure.dart';
 export 'src/rpc_multipart.dart';
 export 'src/rpc_resumable_stream.dart';
 export 'src/rpc_response.dart';
