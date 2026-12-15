@@ -56,6 +56,42 @@ void main() {
       },
     );
 
+    test('When the route is POST Then it streams from the JSON body and other '
+        'methods get 405', () async {
+      final postHandler = createRpcHttpHandler(
+        procedures: RpcProcedureRegistry(const []),
+        restRoutes: RestRouteRegistry([
+          RestStreamRoute(
+            method: 'POST',
+            path: '/chat/messages',
+            handler: (_, request, _) {
+              final input = jsonDecode(request.body) as Map<String, Object?>;
+              return Stream<Object?>.fromIterable([
+                {'echo': input['text']},
+              ]);
+            },
+          ),
+        ]),
+        sseHeartbeatInterval: Duration.zero,
+      );
+
+      final response = await postHandler(
+        const RpcHttpRequest(
+          method: 'POST',
+          path: '/chat/messages',
+          body: '{"text":"hi"}',
+          headers: {'content-type': 'application/json'},
+        ),
+      );
+      final get = await postHandler(
+        const RpcHttpRequest(method: 'GET', path: '/chat/messages'),
+      );
+
+      expect(response.headers['content-type'], contains('text/event-stream'));
+      expect(await _readBody(response), startsWith('data: {"echo":"hi"}\n\n'));
+      expect(get.statusCode, HttpStatus.methodNotAllowed);
+    });
+
     late RpcHttpHandler handler;
 
     setUp(() {

@@ -1159,6 +1159,41 @@ final class SharedModule {
       );
     });
 
+    test('When a stream uses RestMapping.ssePost then its SSE route is POST '
+        'and reads the input from the body', () async {
+      final source = _validStreamingModuleSource
+          .replaceFirst(
+            "RestMapping.sse('/channels/:channelId/messages')",
+            "RestMapping.ssePost('/messages')",
+          )
+          .replaceFirst(
+            RegExp(r'@RpcInput\(\s*binding:[\s\S]*?\)\s*WatchInput input'),
+            '@RpcInput() WatchInput input',
+          );
+      expect(source, contains('@RpcInput() WatchInput input'));
+
+      final run = await runModuleBuilder(source);
+
+      expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
+      final output = run.compactOutput;
+      expect(
+        output,
+        contains("RestStreamRoute(method: 'POST', path: '/messages',"),
+      );
+      expect(
+        output,
+        contains("decodeRestRpcInputBody(request, route: 'POST /messages'"),
+      );
+      expect(
+        output,
+        contains(
+          "RestProcedureMetadata(method: 'POST', path: '/messages', "
+          'responseKind: RestResponseKind.sse',
+        ),
+      );
+      expect(output, isNot(contains("request.queryParameters['after']")));
+    });
+
     test(
       'When a unary method declares an SSE mapping then generation fails',
       () async {
@@ -1167,7 +1202,9 @@ final class SharedModule {
         expect(run.succeeded, isFalse);
         expect(
           run.errors.join('\n'),
-          contains('Unary RPC method "watch" may not use RestMapping.sse.'),
+          contains(
+            'Unary RPC method "watch" may not use RestMapping.sse or RestMapping.ssePost.',
+          ),
         );
       },
     );
@@ -1179,7 +1216,7 @@ final class SharedModule {
       expect(
         run.errors.join('\n'),
         contains(
-          'Streaming RPC method "watch" must use RestMapping.sse when a REST mapping is declared.',
+          'Streaming RPC method "watch" must use RestMapping.sse or RestMapping.ssePost when a REST mapping is declared.',
         ),
       );
     });

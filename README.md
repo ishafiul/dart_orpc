@@ -98,6 +98,24 @@ The generator derives all of these from that one declaration:
 - `Stream<TodoResponseDto> watch()` on the generated Dart client
 - OpenAPI SSE metadata including the event schema and terminal event names
 
+`RestMapping.sse` is a `GET` route, so its input comes from the path, query and
+headers. When the input belongs in a body (a chat message, a prompt) or the stream
+acts rather than reads, use `RestMapping.ssePost`: input is the JSON body, like a
+`POST` route, and the response streams as SSE. Proxies and access logs don't keep
+the input, and HTTP clients without WebSocket (curl, `fetch`) can stream it.
+Browsers' `EventSource` only sends `GET`, so read these routes with `fetch`.
+
+```dart
+@RpcMethod(name: 'send', path: RestMapping.ssePost('/chat/messages'))
+Stream<ChatEventDto> send(RpcContext context, @RpcInput() SendMessageDto input) =>
+    chat.send(context, input);
+```
+
+```sh
+curl -N -X POST http://127.0.0.1:8080/chat/messages \
+  -H 'content-type: application/json' -d '{"text":"hi"}'
+```
+
 The basic app also exposes the long-lived `todo.watchLive` WebSocket method and
 `GET /todos/live-events` SSE route. Its generated
 `Stream<TodoChangeResponseDto>` reports typed `created`, `updated`, and
