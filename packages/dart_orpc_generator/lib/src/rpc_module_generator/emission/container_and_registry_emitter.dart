@@ -130,9 +130,12 @@ void _writeLocalProcedureRegistry(
   for (final controller in context.rootModule.allControllers) {
     for (final procedure in controller.rpcCompatibleProcedures) {
       final inputTypeCode = procedure.inputTypeCode ?? 'Null';
-      final procedureClass = procedure.isStream
-          ? 'RpcStreamProcedure'
-          : 'RpcUnaryProcedure';
+      final procedureClass = switch (procedure.kindName) {
+        'serverStream' => 'RpcStreamProcedure',
+        'clientStream' => 'RpcClientStreamProcedure',
+        'bidiStream' => 'RpcBidiStreamProcedure',
+        _ => 'RpcUnaryProcedure',
+      };
       final invocationExpression =
           'container.${controller.instanceName}.${procedure.methodName}(${procedure.serverInvocationArguments})';
       buffer

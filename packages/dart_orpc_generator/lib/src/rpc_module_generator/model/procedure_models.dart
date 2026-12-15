@@ -101,6 +101,7 @@ final class _ResolvedProcedure {
     required this.outputIsJsonBytes,
     required this.returnsFuture,
     required this.isStream,
+    this.takesInputStream = false,
     required this.supportsRpcGeneration,
     required this.serverInvocationArguments,
   });
@@ -154,7 +155,20 @@ final class _ResolvedProcedure {
   final bool outputIsJsonBytes;
   final bool returnsFuture;
   final bool isStream;
+
+  /// Whether the `@RpcInput` parameter is a `Stream<T>`: the procedure is a
+  /// client stream, or bidirectional when [isStream] too. The input fields
+  /// then describe each streamed input.
+  final bool takesInputStream;
   final bool supportsRpcGeneration;
+
+  /// The `RpcProcedureKind` constant this procedure is.
+  String get kindName => switch ((takesInputStream, isStream)) {
+    (false, false) => 'unary',
+    (false, true) => 'serverStream',
+    (true, false) => 'clientStream',
+    (true, true) => 'bidiStream',
+  };
   final String serverInvocationArguments;
 
   bool get isVoid => outputCodecKind == _OutputCodecKind.voidValue;
