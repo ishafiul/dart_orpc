@@ -439,15 +439,18 @@ JsonObject _typedErrorSchema(ProcedureErrorMetadata error) => {
 };
 
 JsonObject _buildSecuritySchemes(ProcedureMetadataRegistry procedures) {
-  final schemeNames = <String>{
+  final requirements = <String, ProcedureSecurityRequirement>{
     for (final procedure in procedures.procedures)
       for (final requirement in procedure.securityRequirements)
-        requirement.schemeName,
-  }.toList()..sort();
+        requirement.schemeName: requirement,
+  };
+  final schemeNames = requirements.keys.toList()..sort();
 
   return {
     for (final schemeName in schemeNames)
-      if (schemeName == 'bearerAuth')
+      if (requirements[schemeName]!.apiKeyHeader case final header?)
+        schemeName: {'type': 'apiKey', 'in': 'header', 'name': header}
+      else if (schemeName == 'bearerAuth')
         schemeName: {'type': 'http', 'scheme': 'bearer', 'bearerFormat': 'JWT'},
   };
 }

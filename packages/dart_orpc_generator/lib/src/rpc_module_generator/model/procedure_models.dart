@@ -74,6 +74,7 @@ final class _ResolvedProcedure {
     required this.rpcMethod,
     required this.guardBindings,
     required this.requiresBearerAuth,
+    this.apiKeyAuth,
     required this.customMetadata,
     required this.parameters,
     required this.restInvocationParameters,
@@ -105,6 +106,13 @@ final class _ResolvedProcedure {
   final String rpcMethod;
   final List<_ResolvedGuardBinding> guardBindings;
   final bool requiresBearerAuth;
+
+  /// The `@ApiKeyAuth` of the method or its controller.
+  final _ResolvedApiKeyAuth? apiKeyAuth;
+
+  /// Whether the generated client method takes `RpcCallOptions`, for a
+  /// bearer token or API key header per call.
+  bool get acceptsCallOptions => requiresBearerAuth || apiKeyAuth != null;
   final List<_ResolvedCustomMetadata> customMetadata;
   final _ResolvedPathMapping? path;
   final List<_ResolvedParameter> parameters;
@@ -140,6 +148,16 @@ final class _ResolvedProcedure {
   List<String> get guardTypeNames => [
     for (final guardBinding in guardBindings) guardBinding.typeName,
   ];
+}
+
+/// An `@ApiKeyAuth` declaration.
+final class _ResolvedApiKeyAuth {
+  const _ResolvedApiKeyAuth({required this.scheme, required this.header});
+
+  final String scheme;
+
+  /// The header name, in lower case.
+  final String header;
 }
 
 /// An error declared in `RpcMethod.errors`.

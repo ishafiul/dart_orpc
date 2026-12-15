@@ -20,6 +20,10 @@ const _useGuardsChecker = TypeChecker.typeNamed(
   UseGuards,
   inPackage: 'dart_orpc_annotations',
 );
+const _apiKeyAuthChecker = TypeChecker.typeNamed(
+  ApiKeyAuth,
+  inPackage: 'dart_orpc_annotations',
+);
 const _bearerAuthChecker = TypeChecker.typeNamed(
   BearerAuth,
   inPackage: 'dart_orpc_annotations',

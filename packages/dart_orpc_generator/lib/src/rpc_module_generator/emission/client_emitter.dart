@@ -113,7 +113,7 @@ void _writeClientProcedure(StringBuffer buffer, _ResolvedProcedure procedure) {
   final callerMethod = procedure.isStream ? 'call' : 'call';
   final headerParameters = _clientHeaderParameters(procedure);
   final hasCallOptions =
-      procedure.requiresBearerAuth || headerParameters.isNotEmpty;
+      procedure.acceptsCallOptions || headerParameters.isNotEmpty;
   final optionsDeclaration = headerParameters.isNotEmpty
       ? '{required ${_clientRequestOptionsTypeName(procedure)} requestOptions}'
       : hasCallOptions
@@ -199,7 +199,7 @@ void _writeVoidClientProcedure(
   final headerParameters = _clientHeaderParameters(procedure);
   final optionsDeclaration = headerParameters.isNotEmpty
       ? '{required ${_clientRequestOptionsTypeName(procedure)} requestOptions}'
-      : procedure.requiresBearerAuth
+      : procedure.acceptsCallOptions
       ? '{RpcCallOptions? options}'
       : '';
   final inputExpression = procedure.hasInput && headerParameters.isNotEmpty
@@ -209,7 +209,7 @@ void _writeVoidClientProcedure(
       : null;
   final optionsExpression = headerParameters.isNotEmpty
       ? _clientCallOptionsExpression('requestOptions', headerParameters)
-      : procedure.requiresBearerAuth
+      : procedure.acceptsCallOptions
       ? 'options'
       : 'null';
   buffer
