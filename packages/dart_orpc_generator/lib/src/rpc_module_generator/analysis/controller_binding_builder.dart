@@ -39,6 +39,10 @@ _ControllerBinding _buildControllerBinding(
     controllerElement,
     guardBindings: controllerGuardBindings,
   );
+  final controllerApiKeyAuth = _readApiKeyAuth(
+    controllerElement,
+    guardBindings: controllerGuardBindings,
+  );
   final controllerCustomMetadata = _resolveCustomMetadata(
     controllerElement,
     ownerLabel: 'controller "${controllerElement.displayName}"',
@@ -52,6 +56,7 @@ _ControllerBinding _buildControllerBinding(
           availableProviders: availableProviders,
           inheritedGuardBindings: controllerGuardBindings,
           inheritedBearerAuth: controllerBearerAuthGuard,
+          inheritedApiKeyAuth: controllerApiKeyAuth,
           inheritedCustomMetadata: controllerCustomMetadata,
         ),
       )

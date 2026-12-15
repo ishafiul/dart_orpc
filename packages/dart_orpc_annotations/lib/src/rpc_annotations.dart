@@ -198,6 +198,30 @@ final class BearerAuth {
   final Type guard;
 }
 
+/// Declares that a procedure requires an API key in a request header.
+///
+/// Like [BearerAuth], this documents the contract: OpenAPI gets an `apiKey`
+/// security scheme named [scheme] for [header]. The application's [guard],
+/// typically an `ApiKeyAuthGuard`, checks the key and must also be listed
+/// in `@UseGuards`.
+final class ApiKeyAuth {
+  const ApiKeyAuth({
+    required this.guard,
+    this.header = 'x-api-key',
+    this.scheme = 'apiKeyAuth',
+  });
+
+  /// Application guard that validates the key.
+  final Type guard;
+
+  /// The request header that carries the key.
+  final String header;
+
+  /// The OpenAPI security scheme name. Procedures that read the key from
+  /// different headers need different names.
+  final String scheme;
+}
+
 final class RpcMetadata {
   const RpcMetadata(this.key);
 

@@ -183,10 +183,14 @@ void _writeProcedureMetadata(
     }
     buffer.writeln('      ],');
   }
-  if (procedure.requiresBearerAuth) {
-    buffer.writeln(
-      "      securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],",
-    );
+  final security = [
+    if (procedure.requiresBearerAuth) "ProcedureSecurityRequirement('bearerAuth')",
+    if (procedure.apiKeyAuth case final apiKey?)
+      "ProcedureSecurityRequirement.apiKey('${apiKey.scheme}', "
+          "header: '${apiKey.header}')",
+  ];
+  if (security.isNotEmpty) {
+    buffer.writeln('      securityRequirements: [${security.join(', ')}],');
   }
   if (procedure.errors.isNotEmpty) {
     buffer.writeln('      errors: [');

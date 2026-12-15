@@ -7,6 +7,7 @@ _ResolvedProcedure _buildMethodBinding(
   List<_ResolvedGuardBinding> inheritedGuardBindings = const [],
   List<_ResolvedCustomMetadata> inheritedCustomMetadata = const [],
   bool inheritedBearerAuth = false,
+  _ResolvedApiKeyAuth? inheritedApiKeyAuth,
 }) {
   final methodAnnotation = _rpcMethodChecker.firstAnnotationOfExact(method);
   if (methodAnnotation == null) {
@@ -36,6 +37,11 @@ _ResolvedProcedure _buildMethodBinding(
     guardBindings: guardBindings,
   );
   final requiresBearerAuth = inheritedBearerAuth || methodBearerAuthGuard;
+  final apiKeyAuth = _mergeApiKeyAuth(
+    inheritedApiKeyAuth,
+    _readApiKeyAuth(method, guardBindings: guardBindings),
+    method,
+  );
   final customMetadata = [
     ...inheritedCustomMetadata,
     ..._resolveCustomMetadata(
@@ -185,6 +191,7 @@ _ResolvedProcedure _buildMethodBinding(
     rpcMethod: '$namespace.$wireName',
     guardBindings: guardBindings,
     requiresBearerAuth: requiresBearerAuth,
+    apiKeyAuth: apiKeyAuth,
     customMetadata: customMetadata,
     path: path,
     description: description,
@@ -283,6 +290,61 @@ bool _readBearerAuthGuard(
     );
   }
   return true;
+}
+
+final _httpToken = RegExp(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$");
+final _schemeName = RegExp(r'^[A-Za-z0-9._-]+$');
+
+/// The `@ApiKeyAuth` of [element], whose guard must be in [guardBindings].
+_ResolvedApiKeyAuth? _readApiKeyAuth(
+  Element element, {
+  required List<_ResolvedGuardBinding> guardBindings,
+}) {
+  final annotation = _apiKeyAuthChecker.firstAnnotationOfExact(element);
+  if (annotation == null) return null;
+  final reader = ConstantReader(annotation);
+  Never fail(String reason) => throw InvalidGenerationSourceError(
+    '@ApiKeyAuth on "${element.displayName}" $reason',
+    element: element,
+  );
+
+  final guardKey = _typeKeyFor(reader.read('guard').typeValue);
+  if (!guardBindings.any((binding) => binding.typeKey == guardKey)) {
+    fail('needs its guard declared in @UseGuards too.');
+  }
+  final header = reader.read('header').stringValue.toLowerCase();
+  if (!_httpToken.hasMatch(header)) {
+    fail('has header "$header", which is not a valid HTTP header name.');
+  }
+  final scheme = reader.read('scheme').stringValue;
+  if (!_schemeName.hasMatch(scheme) || scheme == 'bearerAuth') {
+    fail(
+      'has scheme "$scheme". Scheme names use letters, digits, ".", "_" '
+      'and "-", and "bearerAuth" is taken by @BearerAuth.',
+    );
+  }
+  return _ResolvedApiKeyAuth(scheme: scheme, header: header);
+}
+
+/// The method's `@ApiKeyAuth`, else its controller's. A method may only
+/// repeat the controller's scheme for the same header.
+_ResolvedApiKeyAuth? _mergeApiKeyAuth(
+  _ResolvedApiKeyAuth? inherited,
+  _ResolvedApiKeyAuth? local,
+  Element method,
+) {
+  if (inherited != null &&
+      local != null &&
+      inherited.scheme == local.scheme &&
+      inherited.header != local.header) {
+    throw InvalidGenerationSourceError(
+      '@ApiKeyAuth on "${method.displayName}" uses scheme '
+      '"${local.scheme}" for header "${local.header}", but its controller '
+      'uses it for "${inherited.header}".',
+      element: method,
+    );
+  }
+  return local ?? inherited;
 }
 
 List<_ResolvedGuardBinding> _mergeGuardBindings(

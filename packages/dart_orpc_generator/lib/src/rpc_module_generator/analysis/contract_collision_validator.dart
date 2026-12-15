@@ -6,6 +6,7 @@ void _validateUniqueProcedureContracts(
 }) {
   final rpcOwners = <String, String>{};
   final restOwners = <String, String>{};
+  final apiKeySchemes = <String, (String, String)>{};
 
   for (final controller in rootModule.allControllers) {
     for (final procedure in controller.procedures) {
@@ -18,6 +19,21 @@ void _validateUniqueProcedureContracts(
           description: 'RPC method',
           moduleElement: moduleElement,
         );
+      }
+
+      if (procedure.apiKeyAuth case final apiKey?) {
+        final (header, firstOwner) = apiKeySchemes.putIfAbsent(
+          apiKey.scheme,
+          () => (apiKey.header, owner),
+        );
+        if (header != apiKey.header) {
+          throw InvalidGenerationSourceError(
+            'Module "${moduleElement.displayName}" uses the API key scheme '
+            '"${apiKey.scheme}" for header "$header" in $firstOwner and for '
+            '"${apiKey.header}" in $owner. Give each header its own scheme.',
+            element: moduleElement,
+          );
+        }
       }
 
       final path = procedure.path;

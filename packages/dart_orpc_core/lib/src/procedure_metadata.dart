@@ -10,9 +10,20 @@ enum RestResponseKind { json, sse }
 
 /// Named security requirement declared by an RPC procedure.
 final class ProcedureSecurityRequirement {
-  const ProcedureSecurityRequirement(this.schemeName);
+  /// A requirement for the scheme [schemeName], such as `bearerAuth` for
+  /// `@BearerAuth`.
+  const ProcedureSecurityRequirement(this.schemeName) : apiKeyHeader = null;
+
+  /// An API key in the request header [header], from `@ApiKeyAuth`.
+  const ProcedureSecurityRequirement.apiKey(
+    this.schemeName, {
+    required String header,
+  }) : apiKeyHeader = header;
 
   final String schemeName;
+
+  /// The header that carries the API key, for an API key requirement.
+  final String? apiKeyHeader;
 }
 
 final class ProcedureParameterMetadata {
