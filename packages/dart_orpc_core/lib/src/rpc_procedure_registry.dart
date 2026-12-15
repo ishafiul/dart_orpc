@@ -14,6 +14,10 @@ final class RpcProcedureRegistry {
   Iterable<RegisteredRpcProcedure> get procedures =>
       _procedures.values.map((entry) => entry.procedure);
 
+  /// The metadata of the procedure registered as [method], if there is one.
+  ProcedureMetadata? metadataOf(String method) =>
+      _procedures[method]?.procedure.metadata;
+
   Future<Object?> dispatchUnary(RpcContext context, RpcRequest request) async {
     final compiled = _procedures[request.method];
     if (compiled == null) {

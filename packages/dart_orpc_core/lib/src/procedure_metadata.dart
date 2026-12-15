@@ -102,6 +102,7 @@ final class ProcedureMetadata {
     this.guardTypes = const [],
     this.securityRequirements = const [],
     this.errors = const [],
+    this.resumeCursorKey,
     List<ProcedureCustomMetadata> customMetadata = const [],
     List<ProcedureParameterMetadata> parameters = const [],
   }) : _customMetadata = customMetadata,
@@ -123,6 +124,14 @@ final class ProcedureMetadata {
   /// framework's own errors, such as `BAD_REQUEST` for invalid input, are
   /// not listed.
   final List<ProcedureErrorMetadata> errors;
+
+  /// For a resumable server stream, the JSON key of each event that holds
+  /// its cursor, from `@ResumableStream`; otherwise `null`.
+  ///
+  /// Transports send the cursor with each event, and a client that
+  /// reconnects passes the last one back as the handler's
+  /// `RpcContext.resumeCursor`.
+  final String? resumeCursorKey;
   final List<ProcedureCustomMetadata> _customMetadata;
   final List<ProcedureParameterMetadata> _parameters;
 
