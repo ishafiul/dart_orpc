@@ -40,6 +40,11 @@ final class AppJwtGuard extends JwtAuthGuard<AuthUser> {
 - A principal that is already bound, as by `app.invoke(bindings: ...)`, is
   kept, so procedures can be called in-process as a known caller.
 - `@RequirePermissions(anyOf: ..., allOf: ...)` on controllers and procedures,
-  enforced by a `PermissionGuard<P>` that fails closed.
+  enforced by a `PermissionGuard<P>` that fails closed. The matching rule is
+  the app's: override `hasPermission` for wildcards or implied permissions,
+  or `allows` to decide a whole declaration.
+- `MetadataPolicyGuard<P, R>` for your own declarative policy annotation
+  (scopes, tenant roles, ...), with the same metadata reading and
+  fail-closed behaviour.
 
 See the [authentication guide](https://shafi.dev/dart-orpc/guides/auth-and-guards#built-in-jwt-and-api-key-guards).

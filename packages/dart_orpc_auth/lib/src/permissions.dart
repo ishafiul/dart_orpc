@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:dart_orpc_annotations/dart_orpc_annotations.dart';
 import 'package:dart_orpc_core/dart_orpc_core.dart';
 
+import 'metadata_policy_guard.dart';
+
 /// The procedure metadata key [RequirePermissions] is recorded under.
 const requirePermissionsMetadataKey = 'permissions';
 
@@ -64,11 +66,18 @@ final class PermissionRequirement {
   ///
   /// An empty [anyOf] can't be met, so a declaration never opens access by
   /// mistake.
-  bool isMetBy(Set<String> granted) {
+  bool isMetBy(Set<String> granted) => isSatisfiedBy(granted.contains);
+
+  /// Whether a caller for whom [has] holds of a permission meets this
+  /// requirement: at least one [anyOf] and every [allOf].
+  ///
+  /// Use it when holding a permission is more than set membership, such as
+  /// wildcards or permissions that imply others.
+  bool isSatisfiedBy(bool Function(String permission) has) {
     final anyOf = this.anyOf;
-    if (anyOf != null && !anyOf.any(granted.contains)) return false;
+    if (anyOf != null && !anyOf.any(has)) return false;
     final allOf = this.allOf;
-    if (allOf != null && !granted.containsAll(allOf)) return false;
+    if (allOf != null && !allOf.every(has)) return false;
     return true;
   }
 }
@@ -105,48 +114,84 @@ List<String>? _permissions(JsonObject metadata, String field) {
 /// }
 /// ```
 ///
+/// How a requirement is matched is the app's choice too. By default a
+/// permission is held when it is in the granted set, and a declaration holds
+/// with one of its `anyOf` and all of its `allOf`. Override [hasPermission]
+/// for wildcards or permissions that imply others, or [allows] to decide a
+/// whole declaration, for example from the principal's tenant. For a policy
+/// that isn't about permission names, extend [MetadataPolicyGuard] with
+/// your own annotation instead.
+///
 /// List it after the authentication guard: `@UseGuards([AppJwtGuard,
 /// AppPermissionGuard])`. A procedure without declarations passes. With
 /// declarations, it fails closed: no bound principal is `UNAUTHORIZED`, a
 /// requirement the principal doesn't meet is `FORBIDDEN`, and malformed
-/// metadata is `INTERNAL_ERROR`.
-abstract base class PermissionGuard<P extends Object> implements RpcGuard {
+/// metadata is `INTERNAL_ERROR`. [permissionsOf] is called once per call,
+/// however many declarations apply.
+abstract base class PermissionGuard<P extends Object>
+    extends MetadataPolicyGuard<P, PermissionRequirement> {
   const PermissionGuard();
-
-  /// The key the authentication guard binds the principal under.
-  RpcContextKey<P> get principalKey;
 
   /// The permissions [principal] has.
   FutureOr<Set<String>> permissionsOf(P principal, RpcContext context);
 
+  /// Whether the [granted] permissions include [permission].
+  ///
+  /// Exact membership by default. Override it to give `order.*` every
+  /// `order.` permission, or to let `order.manage` imply `order.read`.
+  bool hasPermission(Set<String> granted, String permission) =>
+      granted.contains(permission);
+
+  /// Whether [principal], with the [granted] permissions, meets
+  /// [requirement].
+  ///
+  /// By default: one of its `anyOf` and all of its `allOf`, by
+  /// [hasPermission].
+  FutureOr<bool> allows(
+    P principal,
+    Set<String> granted,
+    PermissionRequirement requirement,
+    RpcGuardContext context,
+  ) => requirement.isSatisfiedBy(
+    (permission) => hasPermission(granted, permission),
+  );
+
   @override
-  Future<void> canActivate(RpcGuardContext context) async {
-    final requirements = <PermissionRequirement>[];
-    for (final metadata in context.procedure.metadataValues(
-      requirePermissionsMetadataKey,
-    )) {
-      try {
-        requirements.add(PermissionRequirement.fromMetadata(metadata));
-      } on ArgumentError catch (error) {
-        throw RpcException(
-          code: RpcErrorCode.internalError,
-          message: 'Internal server error.',
-          diagnostic:
-              'Invalid permission metadata on '
-              '"${context.procedure.rpcMethod}": ${error.message}',
-        );
-      }
-    }
-    if (requirements.isEmpty) return;
-    final principal = context.rpcContext.binding(principalKey);
-    if (principal == null) {
-      throw RpcException.unauthorized('Authentication is required.');
-    }
+  String get metadataKey => requirePermissionsMetadataKey;
+
+  @override
+  PermissionRequirement parse(JsonObject metadata) =>
+      PermissionRequirement.fromMetadata(metadata);
+
+  @override
+  Future<bool> check(
+    P principal,
+    PermissionRequirement requirement,
+    RpcGuardContext context,
+  ) async => allows(
+    principal,
+    await permissionsOf(principal, context.rpcContext),
+    requirement,
+    context,
+  );
+
+  @override
+  Future<void> enforce(
+    P principal,
+    List<PermissionRequirement> requirements,
+    RpcGuardContext context,
+  ) async {
     final granted = await permissionsOf(principal, context.rpcContext);
     for (final requirement in requirements) {
-      if (!requirement.isMetBy(granted)) {
-        throw RpcException.forbidden('Missing required permission.');
+      if (!await allows(principal, granted, requirement, context)) {
+        throw deny(requirement, context);
       }
     }
   }
+
+  @override
+  RpcException deny(
+    PermissionRequirement requirement,
+    RpcGuardContext context,
+  ) => RpcException.forbidden('Missing required permission.');
 }

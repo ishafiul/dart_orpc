@@ -48,6 +48,57 @@ Future<RpcContext> _run(
   procedure: _procedure(requirements),
 );
 
+/// `admin` grants everything; `order.*` grants every `order.` permission.
+final class _WildcardGuard extends _PermissionGuard {
+  @override
+  bool hasPermission(Set<String> granted, String permission) =>
+      granted.contains('admin') ||
+      granted.contains(permission) ||
+      granted.contains('${permission.split('.').first}.*');
+}
+
+final class _TenantUser extends _User {
+  const _TenantUser(super.permissions, {required this.suspended});
+
+  final bool suspended;
+}
+
+/// A suspended tenant's users keep their permissions but can't use them.
+final class _TenantGuard extends _PermissionGuard {
+  @override
+  bool allows(
+    _User principal,
+    Set<String> granted,
+    PermissionRequirement requirement,
+    RpcGuardContext context,
+  ) =>
+      !(principal is _TenantUser && principal.suspended) &&
+      requirement.isMetBy(granted);
+}
+
+final class _CountingGuard extends _PermissionGuard {
+  int lookups = 0;
+
+  @override
+  Future<Set<String>> permissionsOf(_User user, RpcContext context) async {
+    lookups++;
+    return user.permissions;
+  }
+}
+
+Future<RpcContext> _runWith(
+  RpcGuard guard,
+  List<JsonObject> requirements,
+  _User user,
+) => runRpcGuards(
+  [guard],
+  rpcContext: RpcContext(
+    headers: const {},
+    bindings: const RpcContextBindings.empty().withValue(_userKey, user),
+  ),
+  procedure: _procedure(requirements),
+);
+
 Matcher _throwsRpc(RpcErrorCode code) =>
     throwsA(isA<RpcException>().having((error) => error.code, 'code', code));
 
@@ -183,5 +234,107 @@ void main() {
       expect(requirement.isMetBy({'b', 'c'}), isTrue);
       expect(requirement.isMetBy({'a'}), isFalse);
     });
+  });
+
+  group('Given a guard that matches wildcards', () {
+    const requirements = <JsonObject>[
+      {
+        'allOf': ['order.read', 'order.cancel'],
+      },
+    ];
+
+    test(
+      'When the principal has order.* Then every order. permission holds',
+      () async {
+        await expectLater(
+          _runWith(_WildcardGuard(), requirements, const _User({'order.*'})),
+          completes,
+        );
+      },
+    );
+
+    test('When the principal has admin Then the call passes', () async {
+      await expectLater(
+        _runWith(_WildcardGuard(), requirements, const _User({'admin'})),
+        completes,
+      );
+    });
+
+    test(
+      'When the principal has another area\'s wildcard Then it is FORBIDDEN',
+      () {
+        expect(
+          _runWith(_WildcardGuard(), requirements, const _User({'cart.*'})),
+          _throwsRpc(RpcErrorCode.forbidden),
+        );
+      },
+    );
+  });
+
+  group('Given a guard that decides from the principal', () {
+    const requirements = <JsonObject>[
+      {
+        'anyOf': ['order.read'],
+      },
+    ];
+
+    test('When the tenant is active Then the permission counts', () async {
+      await expectLater(
+        _runWith(
+          _TenantGuard(),
+          requirements,
+          const _TenantUser({'order.read'}, suspended: false),
+        ),
+        completes,
+      );
+    });
+
+    test('When the tenant is suspended Then it is FORBIDDEN', () {
+      expect(
+        _runWith(
+          _TenantGuard(),
+          requirements,
+          const _TenantUser({'order.read'}, suspended: true),
+        ),
+        _throwsRpc(RpcErrorCode.forbidden),
+      );
+    });
+  });
+
+  group('Given several declarations on one procedure', () {
+    test('When the call is checked Then permissions are loaded once', () async {
+      final guard = _CountingGuard();
+
+      await _runWith(guard, const [
+        {
+          'anyOf': ['a'],
+        },
+        {
+          'allOf': ['b'],
+        },
+      ], const _User({'a', 'b'}));
+
+      expect(guard.lookups, 1);
+    });
+  });
+
+  group('Given a requirement and a custom membership test', () {
+    test(
+      'When isSatisfiedBy is used Then the test decides each permission',
+      () {
+        const requirement = PermissionRequirement(
+          anyOf: ['x.read'],
+          allOf: ['y.write'],
+        );
+
+        expect(
+          requirement.isSatisfiedBy(
+            (p) => p.startsWith('x.') || p == 'y.write',
+          ),
+          isTrue,
+        );
+        expect(requirement.isSatisfiedBy((p) => p.startsWith('x.')), isFalse);
+      },
+    );
   });
 }
