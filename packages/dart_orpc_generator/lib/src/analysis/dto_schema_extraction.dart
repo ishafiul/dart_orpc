@@ -222,8 +222,27 @@ bool isMetadataDtoType(DartType type) {
   if (type is! InterfaceType) return false;
   final element = type.element;
   return (type.typeArguments.isNotEmpty && isGenericDtoClass(element)) ||
-      (type.typeArguments.isEmpty && readDtoUnion(element) != null);
+      (type.typeArguments.isEmpty &&
+          (readDtoUnion(element) != null || hasRpcFileFields(element)));
 }
+
+/// Whether [type] is `RpcFile` from dart_orpc_core.
+bool isRpcFileType(DartType type) =>
+    type is InterfaceType &&
+    type.element.displayName == 'RpcFile' &&
+    type.element.library.uri.toString().startsWith('package:dart_orpc_core/');
+
+/// Whether a constructor parameter of [element] is an `RpcFile`, or a list
+/// of them. luthor_generator cannot describe files, so such DTOs are
+/// validated from their schema metadata.
+bool hasRpcFileFields(InterfaceElement element) =>
+    discoverDtoConstructorParameters(element).any(
+      (candidate) => switch (candidate.type) {
+        InterfaceType(isDartCoreList: true, typeArguments: [final item]) =>
+          isRpcFileType(item),
+        final type => isRpcFileType(type),
+      },
+    );
 
 /// The schema name of the DTO type [type]: the class name, followed by the
 /// name of each type argument of a generic DTO instance, such as
@@ -552,6 +571,37 @@ final class _DtoSchemaExtractor {
     );
   }
 
+  DtoFileType _fileType(Element field) {
+    final limits = _firstAnnotation([
+      field,
+      if (field is FormalParameterElement) ?_declaredField(field),
+    ], 'dart_orpc_annotations', 'FileLimits');
+    if (limits == null) return const DtoFileType();
+    final reader = ConstantReader(limits);
+    final maxBytes = reader.peek('maxBytes')?.intValue;
+    if (maxBytes != null && maxBytes < 1) {
+      _fail(
+        'DTO "$_dtoName" field "${field.displayName}" has FileLimits maxBytes '
+        '$maxBytes; it must be positive',
+        field,
+      );
+    }
+    final contentTypes = [
+      for (final value in reader.read('contentTypes').listValue)
+        value.toStringValue()!.toLowerCase(),
+    ];
+    for (final contentType in contentTypes) {
+      if (!_mediaRange.hasMatch(contentType)) {
+        _fail(
+          'DTO "$_dtoName" field "${field.displayName}" lists "$contentType" '
+          'in FileLimits; use a media type such as "image/png" or "image/*"',
+          field,
+        );
+      }
+    }
+    return DtoFileType(maxBytes: maxBytes, contentTypes: contentTypes);
+  }
+
   /// The instance field a constructor parameter initializes: the target of
   /// `this.x`, or the same-named field for parameters assigned elsewhere.
   FieldElement? _declaredField(FormalParameterElement parameter) {
@@ -609,6 +659,7 @@ final class _DtoSchemaExtractor {
         );
       }
       final element = type.element;
+      if (isRpcFileType(type)) return _fileType(field);
       if (element is EnumElement)
         return DtoEnumType(_enumValues(element, field));
       if (isMetadataDtoType(type) ||
@@ -856,3 +907,5 @@ Iterable<(String, DartObject)> _annotationsFrom(
     }
   }
 }
+
+final _mediaRange = RegExp(r'^[a-z0-9!#$&^_.+-]+/([a-z0-9!#$&^_.+-]+|\*)$');

@@ -124,6 +124,13 @@ _ResolvedProcedure _buildMethodBinding(
   final declaredReturnType = method.returnType;
   final streamType = _streamEventType(declaredReturnType);
   final isStream = streamType != null;
+  if (_containsRpcFile(streamType ?? _unwrapFuture(declaredReturnType), {})) {
+    throw InvalidGenerationSourceError(
+      'RPC method "$methodName" returns files, which responses cannot carry. '
+      'RpcFile is for inputs; return a URL or an ID the client can fetch.',
+      element: method,
+    );
+  }
   if (_isFutureOfStream(declaredReturnType)) {
     throw InvalidGenerationSourceError(
       'RPC method "$methodName" must return Stream<T> directly, not Future<Stream<T>>.',
@@ -637,6 +644,21 @@ List<String> _readTags(ConstantReader annotationReader) {
   return tagsReader.listValue
       .map((tag) => ConstantReader(tag).stringValue)
       .toList(growable: false);
+}
+
+/// Whether [type] is or holds an `RpcFile`, through lists, maps and DTO
+/// fields.
+bool _containsRpcFile(DartType type, Set<InterfaceElement> visited) {
+  if (isRpcFileType(type)) return true;
+  if (type is! InterfaceType) return false;
+  if (type.typeArguments.any((argument) => _containsRpcFile(argument, visited))) {
+    return true;
+  }
+  final element = type.element;
+  if (element.library.isInSdk || !visited.add(element)) return false;
+  return discoverDtoConstructorParameters(
+    element,
+  ).any((candidate) => _containsRpcFile(candidate.type, visited));
 }
 
 /// Fails for input types that generated code cannot validate from their

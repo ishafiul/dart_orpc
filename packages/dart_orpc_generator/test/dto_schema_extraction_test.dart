@@ -696,4 +696,6 @@ String _describe(DtoFieldType type) => switch (type) {
   DtoMapType(:final value, :final valueNullable) =>
     'map of ${_describe(value)}${valueNullable ? ' (nullable values)' : ''}',
   DtoEnumType(:final values) => 'enum ${values.join(', ')}',
+  DtoFileType(:final maxBytes, :final contentTypes) =>
+    'file max $maxBytes types ${contentTypes.join(', ')}',
 };

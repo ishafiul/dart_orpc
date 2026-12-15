@@ -237,6 +237,18 @@ final class ResumableStream {
   final String cursor;
 }
 
+/// Limits an `RpcFile` input field: its size in bytes and the media types it
+/// may declare. `image/*` accepts any image type.
+///
+/// Validation checks the declared `Content-Type`, which the client chooses;
+/// inspect the bytes when the real format matters.
+final class FileLimits {
+  const FileLimits({this.maxBytes, this.contentTypes = const []});
+
+  final int? maxBytes;
+  final List<String> contentTypes;
+}
+
 final class RpcMetadata {
   const RpcMetadata(this.key);
 

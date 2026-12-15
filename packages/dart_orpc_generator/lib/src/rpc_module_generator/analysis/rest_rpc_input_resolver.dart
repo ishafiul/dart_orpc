@@ -6,7 +6,8 @@ _ResolvedRestRpcInput _resolveRestRpcInput(
   required String methodName,
   _ResolvedRpcInputDetails? binding,
 }) {
-  if (_metadataDtoType(inputParameter.type) != null) {
+  final metadataDto = _metadataDtoType(inputParameter.type);
+  if (metadataDto != null && !hasRpcFileFields(metadataDto.element)) {
     return _resolveWholeBodyRestRpcInput(
       inputParameter,
       path: path,
@@ -35,6 +36,13 @@ _ResolvedRestRpcInput _resolveRestRpcInput(
     effectiveDetails,
     fieldByName: fieldByName,
     routeParameters: routeParameters,
+    methodName: methodName,
+    element: inputParameter,
+  );
+  _validateFileFieldSources(
+    effectiveDetails,
+    fieldByName: fieldByName,
+    path: path,
     methodName: methodName,
     element: inputParameter,
   );
@@ -101,6 +109,48 @@ _ResolvedRestRpcInput _resolveRestRpcInput(
     explicitBodyFields: explicitBodyFields,
     remainingFields: remainingFields,
   );
+}
+
+/// Fails when a file field would come from anywhere but the multipart body.
+void _validateFileFieldSources(
+  _ResolvedRpcInputDetails details, {
+  required Map<String, _ResolvedDtoField> fieldByName,
+  required _ResolvedPathMapping path,
+  required String methodName,
+  required Element element,
+}) {
+  bool isFile(String fieldName) => switch (fieldByName[fieldName]?.type) {
+    InterfaceType(isDartCoreList: true, typeArguments: [final item]) =>
+      isRpcFileType(item),
+    final type? => isRpcFileType(type),
+    null => false,
+  };
+
+  final httpMethod = path.method.toUpperCase();
+  if ((httpMethod == 'GET' || httpMethod == 'DELETE') &&
+      fieldByName.keys.any(isFile)) {
+    throw InvalidGenerationSourceError(
+      'RPC method "$methodName" takes files, so its REST mapping needs a body: '
+      'use POST, PUT or PATCH instead of ${path.method}.',
+      element: element,
+    );
+  }
+  final routeParameters = path.route.parameterNames.toSet();
+  for (final (source, fieldNames) in [
+    ('path', [...routeParameters, for (final b in details.path) b.fieldName]),
+    ('query', [for (final binding in details.query) binding.fieldName]),
+    ('headers', [for (final binding in details.headers) binding.fieldName]),
+  ]) {
+    for (final fieldName in fieldNames) {
+      if (isFile(fieldName)) {
+        throw InvalidGenerationSourceError(
+          'REST-enabled RPC method "$methodName" binds file field "$fieldName" '
+          'to $source; files can only be in the body.',
+          element: element,
+        );
+      }
+    }
+  }
 }
 
 List<_ResolvedRestInputField> _resolveRestPathFields(
