@@ -121,9 +121,9 @@ void main() {
         request.headers.add('x-many', 'one');
         request.headers.add('x-many', 'two');
         final response = await request.close();
-        final headers =
-            jsonDecode(await utf8.decodeStream(response))
-                as Map<String, Object?>;
+        final headers = jsonDecode(
+          await utf8.decodeStream(response),
+        ) as Map<String, Object?>;
         expect(headers['x-single'], 'one');
         expect(
           (headers['x-many']! as String)
@@ -189,9 +189,8 @@ void main() {
         final http = client();
         final held = (await http.getUrl(uri.resolve('/hold'))).close();
         await entered.future;
-        final rejected = await (await http.getUrl(
-          uri.resolve('/other'),
-        )).close();
+        final rejected = await (await http.getUrl(uri.resolve('/other')))
+            .close();
         expect(rejected.statusCode, HttpStatus.serviceUnavailable);
         expect(jsonDecode(await utf8.decodeStream(rejected)), {
           'error': {
@@ -264,9 +263,8 @@ void main() {
         ),
       );
       final http = client();
-      final response = await (await http.getUrl(
-        uri.resolve('/large.bin'),
-      )).close();
+      final response = await (await http.getUrl(uri.resolve('/large.bin')))
+          .close();
       expect(response.statusCode, HttpStatus.ok);
       expect(response.contentLength, bytes.length);
       expect(response.headers.chunkedTransferEncoding, isFalse);

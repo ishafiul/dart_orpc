@@ -161,65 +161,59 @@ void main() {
       },
     );
 
-    test(
-      'When a guard rejects before streaming starts then it returns the normal JSON RPC error',
-      () async {
-        final guardedHandler = createRpcHttpHandler(
-          procedures: RpcProcedureRegistry(const []),
-          restRoutes: RestRouteRegistry([
-            RestStreamRoute(
-              path: '/guarded',
-              handler: (_, _, _) => const Stream.empty(),
-              metadata: const ProcedureMetadata(
-                rpcMethod: 'events.guarded',
-                controllerNamespace: 'events',
-                methodName: 'guarded',
-                outputTypeCode: 'JsonObject',
-                kind: RpcProcedureKind.serverStream,
-              ),
-              guards: const [_RejectingGuard()],
+    test('When a guard rejects before streaming starts then it returns the normal JSON RPC error', () async {
+      final guardedHandler = createRpcHttpHandler(
+        procedures: RpcProcedureRegistry(const []),
+        restRoutes: RestRouteRegistry([
+          RestStreamRoute(
+            path: '/guarded',
+            handler: (_, _, _) => const Stream.empty(),
+            metadata: const ProcedureMetadata(
+              rpcMethod: 'events.guarded',
+              controllerNamespace: 'events',
+              methodName: 'guarded',
+              outputTypeCode: 'JsonObject',
+              kind: RpcProcedureKind.serverStream,
             ),
-          ]),
-        );
+            guards: const [_RejectingGuard()],
+          ),
+        ]),
+      );
 
-        final response = await guardedHandler(
-          const RpcHttpRequest(method: 'GET', path: '/guarded'),
-        );
+      final response = await guardedHandler(
+        const RpcHttpRequest(method: 'GET', path: '/guarded'),
+      );
 
-        expect(response.statusCode, HttpStatus.forbidden);
-        expect(response.isStreaming, isFalse);
-        expect(jsonDecode(response.body! as String), {
-          'error': {'code': 'FORBIDDEN', 'message': 'denied'},
-        });
-      },
-    );
+      expect(response.statusCode, HttpStatus.forbidden);
+      expect(response.isStreaming, isFalse);
+      expect(jsonDecode(response.body! as String), {
+        'error': {'code': 'FORBIDDEN', 'message': 'denied'},
+      });
+    });
 
-    test(
-      'When input decoding fails before returning a stream then it returns a JSON error',
-      () async {
-        final invalidInputHandler = createRpcHttpHandler(
-          procedures: RpcProcedureRegistry(const []),
-          restRoutes: RestRouteRegistry([
-            RestStreamRoute(
-              path: '/invalid',
-              handler: (_, _, _) {
-                throw RpcException.badRequest('invalid stream input');
-              },
-            ),
-          ]),
-        );
+    test('When input decoding fails before returning a stream then it returns a JSON error', () async {
+      final invalidInputHandler = createRpcHttpHandler(
+        procedures: RpcProcedureRegistry(const []),
+        restRoutes: RestRouteRegistry([
+          RestStreamRoute(
+            path: '/invalid',
+            handler: (_, _, _) {
+              throw RpcException.badRequest('invalid stream input');
+            },
+          ),
+        ]),
+      );
 
-        final response = await invalidInputHandler(
-          const RpcHttpRequest(method: 'GET', path: '/invalid'),
-        );
+      final response = await invalidInputHandler(
+        const RpcHttpRequest(method: 'GET', path: '/invalid'),
+      );
 
-        expect(response.statusCode, HttpStatus.badRequest);
-        expect(response.isStreaming, isFalse);
-        expect(jsonDecode(response.body! as String), {
-          'error': {'code': 'BAD_REQUEST', 'message': 'invalid stream input'},
-        });
-      },
-    );
+      expect(response.statusCode, HttpStatus.badRequest);
+      expect(response.isStreaming, isFalse);
+      expect(jsonDecode(response.body! as String), {
+        'error': {'code': 'BAD_REQUEST', 'message': 'invalid stream input'},
+      });
+    });
   });
 
   group('Given a resumable SSE stream', () {
@@ -254,14 +248,11 @@ void main() {
       );
     });
 
-    test(
-      'When the client reconnects with Last-Event-ID then the context exposes it',
-      () {
-        final context = RpcContext(headers: const {'Last-Event-ID': '7'});
+    test('When the client reconnects with Last-Event-ID then the context exposes it', () {
+      final context = RpcContext(headers: const {'Last-Event-ID': '7'});
 
-        expect(context.resumeCursor, '7');
-      },
-    );
+      expect(context.resumeCursor, '7');
+    });
   });
 
   group('Given an SSE stream that fails after starting', () {
@@ -406,114 +397,102 @@ void main() {
   });
 
   group('Given an SSE route on a real loopback server', () {
-    test(
-      'When the first event is produced then it is flushed before the source completes',
-      () async {
-        final source = StreamController<Object?>();
-        final app = RpcHttpApp(
-          procedures: RpcProcedureRegistry(const []),
-          restRoutes: RestRouteRegistry([
-            RestStreamRoute(
-              path: '/events',
-              handler: (_, _, _) => source.stream,
-            ),
-          ]),
-          sseHeartbeatInterval: Duration.zero,
-        );
-        final server = await app.listen(
-          0,
-          hostname: InternetAddress.loopbackIPv4.address,
-        );
-        addTearDown(() => server.close(force: true));
-        addTearDown(source.close);
-        final client = HttpClient();
-        addTearDown(() => client.close(force: true));
-        final request = await client.getUrl(
-          Uri.parse('http://${server.address.address}:${server.port}/events'),
-        );
-        final responseFuture = request.close();
-        source.add(const {'text': 'ready'});
-        final response = await responseFuture;
-        final firstEvent = Completer<String>();
-        final completedBody = Completer<String>();
-        final buffer = StringBuffer();
-        final subscription = response
-            .transform(utf8.decoder)
-            .listen(
-              (chunk) {
-                buffer.write(chunk);
-                final body = buffer.toString();
-                if (!firstEvent.isCompleted && body.contains('héllo\\nworld')) {
-                  firstEvent.complete(body);
-                }
-              },
-              onError: completedBody.completeError,
-              onDone: () => completedBody.complete(buffer.toString()),
-            );
-        addTearDown(subscription.cancel);
-        source.add({'text': 'héllo\nworld'});
+    test('When the first event is produced then it is flushed before the source completes', () async {
+      final source = StreamController<Object?>();
+      final app = RpcHttpApp(
+        procedures: RpcProcedureRegistry(const []),
+        restRoutes: RestRouteRegistry([
+          RestStreamRoute(path: '/events', handler: (_, _, _) => source.stream),
+        ]),
+        sseHeartbeatInterval: Duration.zero,
+      );
+      final server = await app.listen(
+        0,
+        hostname: InternetAddress.loopbackIPv4.address,
+      );
+      addTearDown(() => server.close(force: true));
+      addTearDown(source.close);
+      final client = HttpClient();
+      addTearDown(() => client.close(force: true));
+      final request = await client.getUrl(
+        Uri.parse('http://${server.address.address}:${server.port}/events'),
+      );
+      final responseFuture = request.close();
+      source.add(const {'text': 'ready'});
+      final response = await responseFuture;
+      final firstEvent = Completer<String>();
+      final completedBody = Completer<String>();
+      final buffer = StringBuffer();
+      final subscription = response
+          .transform(utf8.decoder)
+          .listen(
+            (chunk) {
+              buffer.write(chunk);
+              final body = buffer.toString();
+              if (!firstEvent.isCompleted && body.contains('héllo\\nworld')) {
+                firstEvent.complete(body);
+              }
+            },
+            onError: completedBody.completeError,
+            onDone: () => completedBody.complete(buffer.toString()),
+          );
+      addTearDown(subscription.cancel);
+      source.add({'text': 'héllo\nworld'});
 
-        final partial = await firstEvent.future.timeout(
-          const Duration(seconds: 2),
-        );
+      final partial = await firstEvent.future.timeout(
+        const Duration(seconds: 2),
+      );
 
-        expect(partial, contains('data: {"text":"héllo\\nworld"}\n\n'));
-        expect(source.isClosed, isFalse);
+      expect(partial, contains('data: {"text":"héllo\\nworld"}\n\n'));
+      expect(source.isClosed, isFalse);
 
-        source.add(const {'text': 'second'});
-        await source.close();
-        final fullBody = await completedBody.future.timeout(
-          const Duration(seconds: 2),
-        );
-        expect(fullBody, endsWith('event: dart-orpc-complete\ndata: {}\n\n'));
-      },
-    );
+      source.add(const {'text': 'second'});
+      await source.close();
+      final fullBody = await completedBody.future.timeout(
+        const Duration(seconds: 2),
+      );
+      expect(fullBody, endsWith('event: dart-orpc-complete\ndata: {}\n\n'));
+    });
 
-    test(
-      'When graceful shutdown reaches its deadline then the source is cancelled',
-      () async {
-        final cancelled = Completer<void>();
-        late StreamController<Object?> source;
-        source = StreamController<Object?>(onCancel: cancelled.complete);
-        final app = RpcHttpApp(
-          procedures: RpcProcedureRegistry(const []),
-          restRoutes: RestRouteRegistry([
-            RestStreamRoute(
-              path: '/events',
-              handler: (_, _, _) => source.stream,
-            ),
-          ]),
-          sseHeartbeatInterval: Duration.zero,
-        );
-        final server = await app.listen(
-          0,
-          hostname: InternetAddress.loopbackIPv4.address,
-        );
-        addTearDown(() => server.close(force: true));
-        final client = HttpClient();
-        addTearDown(() => client.close(force: true));
-        final request = await client.getUrl(
-          Uri.parse('http://${server.address.address}:${server.port}/events'),
-        );
-        final responseFuture = request.close();
-        source.add(const {'value': 0});
-        final response = await responseFuture;
-        final firstChunk = Completer<void>();
-        final subscription = response.listen((_) {
-          if (!firstChunk.isCompleted) {
-            firstChunk.complete();
-          }
-        });
-        addTearDown(subscription.cancel);
-        source.add(const {'value': 1});
-        await firstChunk.future.timeout(const Duration(seconds: 2));
+    test('When graceful shutdown reaches its deadline then the source is cancelled', () async {
+      final cancelled = Completer<void>();
+      late StreamController<Object?> source;
+      source = StreamController<Object?>(onCancel: cancelled.complete);
+      final app = RpcHttpApp(
+        procedures: RpcProcedureRegistry(const []),
+        restRoutes: RestRouteRegistry([
+          RestStreamRoute(path: '/events', handler: (_, _, _) => source.stream),
+        ]),
+        sseHeartbeatInterval: Duration.zero,
+      );
+      final server = await app.listen(
+        0,
+        hostname: InternetAddress.loopbackIPv4.address,
+      );
+      addTearDown(() => server.close(force: true));
+      final client = HttpClient();
+      addTearDown(() => client.close(force: true));
+      final request = await client.getUrl(
+        Uri.parse('http://${server.address.address}:${server.port}/events'),
+      );
+      final responseFuture = request.close();
+      source.add(const {'value': 0});
+      final response = await responseFuture;
+      final firstChunk = Completer<void>();
+      final subscription = response.listen((_) {
+        if (!firstChunk.isCompleted) {
+          firstChunk.complete();
+        }
+      });
+      addTearDown(subscription.cancel);
+      source.add(const {'value': 1});
+      await firstChunk.future.timeout(const Duration(seconds: 2));
 
-        await server.close(gracePeriod: Duration.zero);
+      await server.close(gracePeriod: Duration.zero);
 
-        await cancelled.future.timeout(const Duration(seconds: 2));
-        expect(source.hasListener, isFalse);
-      },
-    );
+      await cancelled.future.timeout(const Duration(seconds: 2));
+      expect(source.hasListener, isFalse);
+    });
   });
 }
 

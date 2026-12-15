@@ -21,85 +21,79 @@ void main() {
 
   RpcProcedureRegistry empty() => RpcProcedureRegistry(const []);
 
-  test(
-    'adapter errors have typed codes, final CORS headers, request IDs and completion events',
-    () async {
-      final errors = <RpcHttpErrorEvent>[];
-      final completions = <RpcHttpCompletion>[];
-      final base = await serve(
-        RpcHttpApp(
-          procedures: empty(),
-          maxRequestBodyBytes: 2,
-          serverOptions: RpcHttpServerOptions(
-            cors: const CorsOptions(),
-            requestIdFactory: () => 'request-1',
-            onError: errors.add,
-            onComplete: completions.add,
-          ),
+  test('adapter errors have typed codes, final CORS headers, request IDs and completion events', () async {
+    final errors = <RpcHttpErrorEvent>[];
+    final completions = <RpcHttpCompletion>[];
+    final base = await serve(
+      RpcHttpApp(
+        procedures: empty(),
+        maxRequestBodyBytes: 2,
+        serverOptions: RpcHttpServerOptions(
+          cors: const CorsOptions(),
+          requestIdFactory: () => 'request-1',
+          onError: errors.add,
+          onComplete: completions.add,
         ),
-      );
-      final request = await client().postUrl(base.resolve('/rpc'));
-      request.headers.contentType = ContentType.json;
-      request.write('long body');
-      final response = await request.close();
-      expect(response.statusCode, 413);
-      expect(response.headers.value('access-control-allow-origin'), '*');
-      expect(response.headers.value('x-request-id'), 'request-1');
-      expect(
-        jsonDecode(await utf8.decodeStream(response)),
-        containsPair('error', containsPair('code', 'PAYLOAD_TOO_LARGE')),
-      );
-      expect(errors, hasLength(1));
-      expect(
-        (errors.single.error as RpcException).code,
-        RpcErrorCode.payloadTooLarge,
-      );
-      expect(completions, hasLength(1));
-      expect(completions.single.statusCode, 413);
-      expect(completions.single.failed, isTrue);
-    },
-  );
+      ),
+    );
+    final request = await client().postUrl(base.resolve('/rpc'));
+    request.headers.contentType = ContentType.json;
+    request.write('long body');
+    final response = await request.close();
+    expect(response.statusCode, 413);
+    expect(response.headers.value('access-control-allow-origin'), '*');
+    expect(response.headers.value('x-request-id'), 'request-1');
+    expect(
+      jsonDecode(await utf8.decodeStream(response)),
+      containsPair('error', containsPair('code', 'PAYLOAD_TOO_LARGE')),
+    );
+    expect(errors, hasLength(1));
+    expect(
+      (errors.single.error as RpcException).code,
+      RpcErrorCode.payloadTooLarge,
+    );
+    expect(completions, hasLength(1));
+    expect(completions.single.statusCode, 413);
+    expect(completions.single.failed, isTrue);
+  });
 
-  test(
-    'RPC hooks report original exception once and context contains correlation ID',
-    () async {
-      final errors = <RpcHttpErrorEvent>[];
-      final failure = StateError('private details');
-      final base = await serve(
-        RpcHttpApp(
-          procedures: RpcProcedureRegistry([
-            RpcUnaryProcedure<Null, String>(
-              method: 'test.fail',
-              metadata: const ProcedureMetadata(
-                rpcMethod: 'test.fail',
-                controllerNamespace: 'test',
-                methodName: 'fail',
-                outputTypeCode: 'String',
-              ),
-              decodeInput: (_) => null,
-              encodeOutput: (value) => value,
-              handler: (context, _) {
-                expect(context.requireBinding(rpcRequestIdKey), 'trace');
-                throw failure;
-              },
+  test('RPC hooks report original exception once and context contains correlation ID', () async {
+    final errors = <RpcHttpErrorEvent>[];
+    final failure = StateError('private details');
+    final base = await serve(
+      RpcHttpApp(
+        procedures: RpcProcedureRegistry([
+          RpcUnaryProcedure<Null, String>(
+            method: 'test.fail',
+            metadata: const ProcedureMetadata(
+              rpcMethod: 'test.fail',
+              controllerNamespace: 'test',
+              methodName: 'fail',
+              outputTypeCode: 'String',
             ),
-          ]),
-          serverOptions: RpcHttpServerOptions(
-            onError: errors.add,
-            requestIdFactory: () => 'trace',
+            decodeInput: (_) => null,
+            encodeOutput: (value) => value,
+            handler: (context, _) {
+              expect(context.requireBinding(rpcRequestIdKey), 'trace');
+              throw failure;
+            },
           ),
+        ]),
+        serverOptions: RpcHttpServerOptions(
+          onError: errors.add,
+          requestIdFactory: () => 'trace',
         ),
-      );
-      final request = await client().postUrl(base.resolve('/rpc'));
-      request.write('{"method":"test.fail"}');
-      final response = await request.close();
-      expect(response.statusCode, 500);
-      final body = await utf8.decodeStream(response);
-      expect(body, isNot(contains('private details')));
-      expect(errors.single.error, same(failure));
-      expect(errors.single.stackTrace.toString(), isNotEmpty);
-    },
-  );
+      ),
+    );
+    final request = await client().postUrl(base.resolve('/rpc'));
+    request.write('{"method":"test.fail"}');
+    final response = await request.close();
+    expect(response.statusCode, 500);
+    final body = await utf8.decodeStream(response);
+    expect(body, isNot(contains('private details')));
+    expect(errors.single.error, same(failure));
+    expect(errors.single.stackTrace.toString(), isNotEmpty);
+  });
 
   test('hook failures cannot break responses and are counted', () async {
     final base = await serve(
@@ -131,53 +125,45 @@ void main() {
     );
   });
 
-  test(
-    'handler deadline signals cooperative cancellation and releases admission capacity',
-    () async {
-      final cancelled = Completer<void>();
-      final completions = <RpcHttpCompletion>[];
-      final base = await serve(
-        RpcHttpApp(
-          procedures: empty(),
-          maxConcurrentRequests: 1,
-          serverOptions: RpcHttpServerOptions(
-            handlerTimeout: const Duration(milliseconds: 50),
-            onComplete: completions.add,
-          ),
-          restRoutes: RestRouteRegistry([
-            RestUnaryRoute(
-              method: 'GET',
-              path: '/slow',
-              handler: (context, _, _) async {
-                await context.cancellation.cancelled;
-                cancelled.complete();
-                return 'late result';
-              },
-            ),
-            RestUnaryRoute(
-              method: 'GET',
-              path: '/fast',
-              handler: (_, _, _) => 'ok',
-            ),
-          ]),
+  test('handler deadline signals cooperative cancellation and releases admission capacity', () async {
+    final cancelled = Completer<void>();
+    final completions = <RpcHttpCompletion>[];
+    final base = await serve(
+      RpcHttpApp(
+        procedures: empty(),
+        maxConcurrentRequests: 1,
+        serverOptions: RpcHttpServerOptions(
+          handlerTimeout: const Duration(milliseconds: 50),
+          onComplete: completions.add,
         ),
-      );
-      final http = client();
-      final response = await (await http.getUrl(base.resolve('/slow'))).close();
-      expect(response.statusCode, 504);
-      expect(await utf8.decodeStream(response), contains('DEADLINE_EXCEEDED'));
-      await cancelled.future.timeout(const Duration(seconds: 2));
-      final recovered = await (await http.getUrl(
-        base.resolve('/fast'),
-      )).close();
-      expect(recovered.statusCode, 200);
-      await recovered.drain<void>();
-      expect(
-        completions.where((value) => value.route == '/slow'),
-        hasLength(1),
-      );
-    },
-  );
+        restRoutes: RestRouteRegistry([
+          RestUnaryRoute(
+            method: 'GET',
+            path: '/slow',
+            handler: (context, _, _) async {
+              await context.cancellation.cancelled;
+              cancelled.complete();
+              return 'late result';
+            },
+          ),
+          RestUnaryRoute(
+            method: 'GET',
+            path: '/fast',
+            handler: (_, _, _) => 'ok',
+          ),
+        ]),
+      ),
+    );
+    final http = client();
+    final response = await (await http.getUrl(base.resolve('/slow'))).close();
+    expect(response.statusCode, 504);
+    expect(await utf8.decodeStream(response), contains('DEADLINE_EXCEEDED'));
+    await cancelled.future.timeout(const Duration(seconds: 2));
+    final recovered = await (await http.getUrl(base.resolve('/fast'))).close();
+    expect(recovered.statusCode, 200);
+    await recovered.drain<void>();
+    expect(completions.where((value) => value.route == '/slow'), hasLength(1));
+  });
 
   test('total upload deadline is distinct from body idle timeout', () async {
     final base = await serve(
@@ -220,41 +206,36 @@ void main() {
     expect(await utf8.decodeStream(response), contains('HEADERS_TOO_LARGE'));
   });
 
-  test(
-    'raw bytes, repeated query values, original URI, cookies and peer address survive conversion',
-    () async {
-      final base = await serve(
-        RpcHttpApp(
-          procedures: empty(),
-          middleware: [
-            (next) => (request) async {
-              expect(request.bodyBytes, [0xff, 0x00, 0x01]);
-              expect(request.queryParametersAll['tag'], ['a', 'b']);
-              expect(request.uri?.query, 'tag=a&tag=b');
-              expect(request.remoteAddress, '127.0.0.1');
-              expect(request.cookies, {'session': 'one', 'preference': 'dark'});
-              expect(
-                () => request.queryParametersAll['tag']!.add('c'),
-                throwsUnsupportedError,
-              );
-              return const RpcHttpResponse(
-                statusCode: 200,
-                body: 'binary accepted',
-              );
-            },
-          ],
-        ),
-      );
-      final request = await client().postUrl(
-        base.resolve('/binary?tag=a&tag=b'),
-      );
-      request.headers.set('cookie', 'session=one; preference=dark');
-      request.add([0xff, 0, 1]);
-      final response = await request.close();
-      expect(response.statusCode, 200);
-      expect(await utf8.decodeStream(response), 'binary accepted');
-    },
-  );
+  test('raw bytes, repeated query values, original URI, cookies and peer address survive conversion', () async {
+    final base = await serve(
+      RpcHttpApp(
+        procedures: empty(),
+        middleware: [
+          (next) => (request) async {
+            expect(request.bodyBytes, [0xff, 0x00, 0x01]);
+            expect(request.queryParametersAll['tag'], ['a', 'b']);
+            expect(request.uri?.query, 'tag=a&tag=b');
+            expect(request.remoteAddress, '127.0.0.1');
+            expect(request.cookies, {'session': 'one', 'preference': 'dark'});
+            expect(
+              () => request.queryParametersAll['tag']!.add('c'),
+              throwsUnsupportedError,
+            );
+            return const RpcHttpResponse(
+              statusCode: 200,
+              body: 'binary accepted',
+            );
+          },
+        ],
+      ),
+    );
+    final request = await client().postUrl(base.resolve('/binary?tag=a&tag=b'));
+    request.headers.set('cookie', 'session=one; preference=dark');
+    request.add([0xff, 0, 1]);
+    final response = await request.close();
+    expect(response.statusCode, 200);
+    expect(await utf8.decodeStream(response), 'binary accepted');
+  });
 
   test(
     'invalid UTF-8 and unsupported RPC content types are client errors',
@@ -302,9 +283,8 @@ void main() {
           base.resolve(path),
         )).close()).drain<void>();
       }
-      final response = await (await http.getUrl(
-        base.resolve('/metrics'),
-      )).close();
+      final response = await (await http.getUrl(base.resolve('/metrics')))
+          .close();
       final stats = jsonDecode(await utf8.decodeStream(response)) as Map;
       final routes = stats['routes'] as Map;
       expect(
@@ -396,9 +376,8 @@ void main() {
       final live = await (await http.getUrl(base.resolve('/live'))).close();
       expect(live.statusCode, 200);
       await live.drain<void>();
-      final notReady = await (await http.getUrl(
-        base.resolve('/ready'),
-      )).close();
+      final notReady = await (await http.getUrl(base.resolve('/ready')))
+          .close();
       expect(notReady.statusCode, 503);
       await notReady.drain<void>();
       ready.complete(true);
@@ -479,9 +458,8 @@ void main() {
         ),
       );
       final http = client();
-      final responseFuture = (await http.getUrl(
-        base.resolve('/events'),
-      )).close();
+      final responseFuture = (await http.getUrl(base.resolve('/events')))
+          .close();
       source.add({'first': true});
       final response = await responseFuture;
       final first = Completer<void>();
@@ -524,53 +502,50 @@ void main() {
     },
   );
 
-  test(
-    'stream failures after first bytes are reported once without rewriting headers',
-    () async {
-      final errors = <RpcHttpErrorEvent>[];
-      final completed = Completer<RpcHttpCompletion>();
-      final source = StreamController<List<int>>();
-      final base = await serve(
-        RpcHttpApp(
-          procedures: empty(),
-          serverOptions: RpcHttpServerOptions(
-            onError: errors.add,
-            onComplete: completed.complete,
-          ),
-          middleware: [
-            (next) =>
-                (_) async => RpcHttpResponse.streaming(
-                  statusCode: 200,
-                  body: source.stream,
-                ),
-          ],
+  test('stream failures after first bytes are reported once without rewriting headers', () async {
+    final errors = <RpcHttpErrorEvent>[];
+    final completed = Completer<RpcHttpCompletion>();
+    final source = StreamController<List<int>>();
+    final base = await serve(
+      RpcHttpApp(
+        procedures: empty(),
+        serverOptions: RpcHttpServerOptions(
+          onError: errors.add,
+          onComplete: completed.complete,
         ),
-      );
-      final responseFuture = (await client().getUrl(base)).close();
-      source.add(utf8.encode('first'));
-      final response = await responseFuture;
-      final first = Completer<void>();
-      final done = Completer<void>();
-      final subscription = response.listen(
-        (_) {
-          if (!first.isCompleted) first.complete();
-        },
-        onError: (Object _) {
-          if (!done.isCompleted) done.complete();
-        },
-        onDone: () {
-          if (!done.isCompleted) done.complete();
-        },
-      );
-      addTearDown(subscription.cancel);
-      await first.future.timeout(const Duration(seconds: 2));
-      source.addError(StateError('stream failure'));
-      await done.future.timeout(const Duration(seconds: 2));
-      final event = await completed.future.timeout(const Duration(seconds: 2));
-      expect(errors, hasLength(1));
-      expect(event.failed, isTrue);
-      expect(event.streaming, isTrue);
-      await source.close();
-    },
-  );
+        middleware: [
+          (next) =>
+              (_) async => RpcHttpResponse.streaming(
+                statusCode: 200,
+                body: source.stream,
+              ),
+        ],
+      ),
+    );
+    final responseFuture = (await client().getUrl(base)).close();
+    source.add(utf8.encode('first'));
+    final response = await responseFuture;
+    final first = Completer<void>();
+    final done = Completer<void>();
+    final subscription = response.listen(
+      (_) {
+        if (!first.isCompleted) first.complete();
+      },
+      onError: (Object _) {
+        if (!done.isCompleted) done.complete();
+      },
+      onDone: () {
+        if (!done.isCompleted) done.complete();
+      },
+    );
+    addTearDown(subscription.cancel);
+    await first.future.timeout(const Duration(seconds: 2));
+    source.addError(StateError('stream failure'));
+    await done.future.timeout(const Duration(seconds: 2));
+    final event = await completed.future.timeout(const Duration(seconds: 2));
+    expect(errors, hasLength(1));
+    expect(event.failed, isTrue);
+    expect(event.streaming, isTrue);
+    await source.close();
+  });
 }
