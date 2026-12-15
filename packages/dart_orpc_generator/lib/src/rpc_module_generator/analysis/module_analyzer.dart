@@ -59,8 +59,18 @@ final class _ModuleAnalyzer {
       composedRpcClientGetters: composedRpcClientGetters,
       generatedNames: _GeneratedModuleNames.forModule(
         element.displayName,
+        // The root client is a public class of the generated library, which
+        // apps import next to the libraries of the module's types. It must not
+        // reuse a name the module works with: a `LlmModule` providing
+        // `LlmClient` would otherwise generate a second `LlmClient`, and any
+        // library importing both fails with an ambiguous import.
         reservedRootClientNames: {
           for (final getter in composedRpcClientGetters) getter.clientClassName,
+          for (final instantiation in allProviderInstantiations)
+            instantiation.typeName,
+          for (final requirement in externalProviderRequirements)
+            requirement.typeName,
+          ..._topLevelNamesOf(element.library),
         },
       ),
       openApiTitle: _openApiTitleFor(element.displayName),

@@ -280,3 +280,36 @@ void _recordComposedRpcClientGetter(
     element: moduleElement,
   );
 }
+
+/// Names visible without a prefix in [library]: its own top-level
+/// declarations and everything its unprefixed imports bring in.
+///
+/// The generated library imports these libraries and is imported next to
+/// them, so a public class it declares must not reuse one of these names.
+Set<String> _topLevelNamesOf(LibraryElement library) {
+  final names = <String>{
+    for (final MapEntry(:key, :value)
+        in library.exportNamespace.definedNames2.entries)
+      // Skip this generator's own earlier output, or the name would change
+      // on every rebuild.
+      if (!_isGeneratedOrpcLibrary(value)) key,
+  };
+  for (
+    LibraryFragment? fragment = library.firstFragment;
+    fragment != null;
+    fragment = fragment.nextFragment
+  ) {
+    for (final import in fragment.libraryImports) {
+      if (import.prefix == null) {
+        names.addAll(import.namespace.definedNames2.keys);
+      }
+    }
+  }
+  return names;
+}
+
+bool _isGeneratedOrpcLibrary(Element element) =>
+    element.firstFragment.libraryFragment?.source.uri.path.endsWith(
+      '.orpc.dart',
+    ) ??
+    false;

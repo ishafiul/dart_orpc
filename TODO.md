@@ -12,6 +12,12 @@ on dart_orpc. Ordered by dependency: each item builds on the ones above it.
 
 ## Backlog
 
+- [ ] **GEN-007 · P2 · DX:** Generated `.orpc.dart` libraries import a
+  provider type from the library that declares it, even when that is under
+  another package's `lib/src/` (ShopChat's `LlmClient` comes in as
+  `package:agent_harness/src/llm/llm_client.dart`). Prefer the public
+  library the module itself imported the type through, so generated code
+  doesn't depend on another package's private layout.
 - [ ] **HTTP-006 · P2 · Feature:** Finish HTTP/2: stream request bodies to Dart,
   gzip on the helper thread, and WebSockets over HTTP/2 (RFC 8441).
 - [ ] **CLIENT-003 · P1 · Feature:** Add RPC batching.
@@ -59,6 +65,14 @@ No items in progress.
 No blocked items.
 
 ## Done
+
+- [x] **GEN-006 · P1 · Bug:** A module's generated root client no longer
+  takes the name of a type the module works with. `LlmModule` providing
+  `LlmClient` used to generate its own empty `LlmClient` root client, so every
+  library importing both (the app's `.orpc.dart`) failed with an ambiguous
+  import. Names visible in the module's library (its declarations and
+  unprefixed imports) and every provider type in its graph are now reserved,
+  and the root client falls back to `LlmClientRoot`.
 
 - [x] **CORE-006 · P1 · DX:** Handlers can read what the app serves with
   `context.appMetadata`: an `RpcAppMetadata` holding the app's
