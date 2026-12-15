@@ -4,7 +4,20 @@ import 'rpc_error_code.dart';
 
 enum ProcedureParameterSourceKind { rpcInput, path, query, header, body }
 
-enum RpcProcedureKind { unary, serverStream }
+enum RpcProcedureKind {
+  unary,
+  serverStream,
+
+  /// The client sends a stream of inputs; the server answers once.
+  clientStream,
+
+  /// Both sides stream.
+  bidiStream;
+
+  /// Whether the client sends a stream of inputs, which only a transport
+  /// with client-to-server messages, such as WebSocket, can carry.
+  bool get hasInputStream => this == clientStream || this == bidiStream;
+}
 
 enum RestResponseKind { json, sse }
 

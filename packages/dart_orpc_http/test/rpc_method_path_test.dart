@@ -116,7 +116,7 @@ void main() {
         expect(status, HttpStatus.badRequest);
         expect(
           ((body! as Map)['error'] as Map)['message'],
-          'RPC procedure "user.count" is a server stream.',
+          'RPC procedure "user.count" is a server stream, not a unary call.',
         );
       },
     );

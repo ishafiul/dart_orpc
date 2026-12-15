@@ -1,4 +1,5 @@
 import 'rpc_context.dart';
+import 'rpc_input_stream_procedure.dart';
 import 'rpc_exception.dart';
 import 'procedure_metadata.dart';
 import 'rpc_procedure.dart';
@@ -25,9 +26,7 @@ final class RpcProcedureRegistry {
     }
     final procedure = compiled.procedure;
     if (procedure is! RpcCallableProcedure) {
-      throw RpcException.badRequest(
-        'RPC procedure "${request.method}" is a server stream.',
-      );
+      throw _wrongKind(request.method, procedure.kind, 'unary');
     }
 
     return procedure.invoke(
@@ -46,9 +45,7 @@ final class RpcProcedureRegistry {
     }
     final procedure = compiled.procedure;
     if (procedure is! RpcCallableStreamProcedure) {
-      throw RpcException.badRequest(
-        'RPC procedure "${request.method}" is unary.',
-      );
+      throw _wrongKind(request.method, procedure.kind, 'server stream');
     }
 
     yield* procedure.invokeStream(
@@ -56,6 +53,40 @@ final class RpcProcedureRegistry {
       _bindHeaders(context, compiled.headerBindings, request.input),
     );
   }
+
+  /// Calls the client-stream or bidirectional procedure [method] with
+  /// [inputs], the raw JSON inputs the client sends, and returns its encoded
+  /// outputs: one event for a client stream.
+  ///
+  /// Header-bound fields do not apply: each input is a whole message.
+  Stream<Object?> dispatchInputStream(
+    RpcContext context,
+    String method,
+    Stream<Object?> inputs,
+  ) {
+    final compiled = _procedures[method];
+    if (compiled == null) return Stream.error(_notFound(method));
+    final procedure = compiled.procedure;
+    if (procedure is! RpcCallableInputStreamProcedure) {
+      return Stream.error(
+        _wrongKind(method, procedure.kind, 'client or bidirectional stream'),
+      );
+    }
+    return procedure.invokeInputStream(context, inputs);
+  }
+
+  static RpcException _wrongKind(
+    String method,
+    RpcProcedureKind kind,
+    String called,
+  ) => RpcException.badRequest(
+    'RPC procedure "$method" is ${switch (kind) {
+      RpcProcedureKind.unary => 'unary',
+      RpcProcedureKind.serverStream => 'a server stream',
+      RpcProcedureKind.clientStream => 'a client stream',
+      RpcProcedureKind.bidiStream => 'a bidirectional stream',
+    }}, not a $called call.',
+  );
 
   Future<Object?> dispatch(RpcContext context, RpcRequest request) {
     return dispatchUnary(context, request);
