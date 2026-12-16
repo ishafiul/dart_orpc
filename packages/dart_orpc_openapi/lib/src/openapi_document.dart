@@ -630,9 +630,7 @@ JsonObject _buildParameter(
   return <String, Object?>{
     'name': parameter.wireName,
     'in': location,
-    'required': parameter.source == ProcedureParameterSourceKind.path
-        ? true
-        : !_isNullableTypeCode(parameter.typeCode),
+    'required': parameter.required,
     'schema': schemas.parameter(parameter),
     'x-rpc-parameter': parameter.parameterName,
     'x-rpc-method': procedure.rpcMethod,

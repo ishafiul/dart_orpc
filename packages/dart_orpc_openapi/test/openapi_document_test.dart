@@ -839,6 +839,81 @@ void main() {
     );
   });
 
+  group('Given parameters bound from DTO fields', () {
+    late List<Object?> parameters;
+
+    setUp(() {
+      final document = createOpenApiDocument(
+        title: 'Example API',
+        procedures: ProcedureMetadataRegistry([
+          const ProcedureMetadata(
+            rpcMethod: 'todo.page',
+            controllerNamespace: 'todo',
+            methodName: 'page',
+            path: RestProcedureMetadata(method: 'GET', path: '/todos/:list'),
+            inputTypeCode: 'TodoPageQueryDto',
+            outputTypeCode: 'int',
+            parameters: [
+              ProcedureParameterMetadata(
+                parameterName: 'list',
+                wireName: 'list',
+                source: ProcedureParameterSourceKind.path,
+                typeCode: 'String',
+                required: false,
+              ),
+              ProcedureParameterMetadata(
+                parameterName: 'limit',
+                wireName: 'limit',
+                source: ProcedureParameterSourceKind.query,
+                typeCode: 'int',
+                required: false,
+                constraints: DtoFieldConstraints(min: 1, max: 100),
+                defaultValue: 20,
+              ),
+              ProcedureParameterMetadata(
+                parameterName: 'tenant',
+                wireName: 'x-tenant',
+                source: ProcedureParameterSourceKind.header,
+                typeCode: 'String?',
+                required: true,
+              ),
+            ],
+          ),
+        ]),
+        schemas: DtoSchemaRegistry(const []),
+      );
+      final paths = document['paths'] as Map<String, Object?>;
+      final operation =
+          (paths['/todos/{list}'] as Map<String, Object?>)['get']
+              as Map<String, Object?>;
+      parameters = operation['parameters'] as List<Object?>;
+    });
+
+    test('When a field has a default Then it is optional and documented', () {
+      expect(parameters[1], {
+        'name': 'limit',
+        'in': 'query',
+        'required': false,
+        'schema': {
+          'type': 'integer',
+          'minimum': 1,
+          'maximum': 100,
+          'default': 20,
+        },
+        'x-rpc-parameter': 'limit',
+        'x-rpc-method': 'todo.page',
+      });
+    });
+
+    test('When the DTO requires a nullable field Then it is required', () {
+      expect((parameters[2] as Map<String, Object?>)['required'], isTrue);
+    });
+
+    test('When a path parameter is marked optional Then it stays required', () {
+      expect((parameters[0] as Map<String, Object?>)['required'], isTrue);
+    });
+  });
+
   group('Given REST metadata paths and the core route grammar', () {
     ProcedureMetadataRegistry restAt(String path) => ProcedureMetadataRegistry([
       ProcedureMetadata(
