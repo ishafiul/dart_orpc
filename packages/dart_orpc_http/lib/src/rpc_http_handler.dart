@@ -508,7 +508,9 @@ typedef RestRoute = RestUnaryRoute;
 /// metrics, `onError` and `mapError` apply as to any request; an error the
 /// handler throws becomes the RPC error envelope. It is not a procedure: it
 /// has no guards, no OpenAPI entry and no client method, so authenticate in
-/// the handler or in middleware.
+/// the handler or in middleware. Its path follows the same
+/// [RestRouteTemplate] grammar as generated routes, so an invalid path throws
+/// a [RestRouteTemplateException] when the app is built.
 final class RpcHttpRoute extends RegisteredRestRoute {
   const RpcHttpRoute({
     required super.method,
@@ -626,25 +628,42 @@ final class _ResolvedRestRequest {
 /// compared left to right and the first literal segment beats a `:parameter`
 /// in the same position, so `/users/me` answers before `/users/:id` and
 /// `/users/:id` before `/:group/list`. Registration order does not matter.
+///
+/// Route paths follow the [RestRouteTemplate] grammar from `dart_orpc_core`:
+/// a leading `/`, whole-segment `:name` parameters with unique identifier
+/// names, and unencoded literals. Construction throws a
+/// [RestRouteTemplateException] naming the method and path of a route that
+/// breaks it, and a [StateError] for two routes with the same method and
+/// shape.
 final class RestRouteRegistry {
   RestRouteRegistry(Iterable<RegisteredRestRoute> routes)
     : _routes = List<RegisteredRestRoute>.unmodifiable(routes) {
+    final templates = [
+      for (final route in _routes)
+        RestRouteTemplate.parse(
+          route.path,
+          context: 'REST route ${route.method.toUpperCase()} ${route.path}',
+        ),
+    ];
     _ensureUniqueRoutes(_routes);
 
-    for (final route in _routes) {
+    for (var routeIndex = 0; routeIndex < _routes.length; routeIndex++) {
+      final route = _routes[routeIndex];
       final method = route.method.toUpperCase();
-      final segments = _splitPathSegments(route.path);
+      final segments = templates[routeIndex].segments;
       final indexedRoute = _IndexedRestRoute(
         route: route,
         parameterSlots: [
           for (var index = 0; index < segments.length; index++)
-            if (segments[index].startsWith(':'))
-              (index: index, name: segments[index].substring(1)),
+            if (segments[index] case RestParameterSegment(:final name))
+              (index: index, name: name),
         ],
       );
 
       if (!indexedRoute.hasPathParameters) {
-        final canonicalPath = _canonicalPathForSegments(segments);
+        final canonicalPath = _canonicalPathForSegments([
+          for (final segment in segments) (segment as RestLiteralSegment).value,
+        ]);
         _exactRoutes.putIfAbsent(method, () => {})[canonicalPath] =
             indexedRoute;
         _exactMethodsByPath.putIfAbsent(canonicalPath, () => {}).add(method);
@@ -654,14 +673,14 @@ final class RestRouteRegistry {
       var node = _parameterizedRouteRoot;
       node.methods.add(method);
       for (final segment in segments) {
-        if (segment.startsWith(':')) {
-          final parameterChild = node.parameterChild ??= _RestRouteTrieNode();
-          node = parameterChild;
-        } else {
-          node = node.literalChildren.putIfAbsent(
-            segment,
-            _RestRouteTrieNode.new,
-          );
+        switch (segment) {
+          case RestParameterSegment():
+            node = node.parameterChild ??= _RestRouteTrieNode();
+          case RestLiteralSegment(:final value):
+            node = node.literalChildren.putIfAbsent(
+              value,
+              _RestRouteTrieNode.new,
+            );
         }
         node.methods.add(method);
       }

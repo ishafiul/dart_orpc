@@ -108,25 +108,31 @@ JsonObject _buildPaths(
   ProcedureMetadataRegistry procedures,
   JsonSchemaGenerator schemas,
 ) {
-  final restProcedures =
-      procedures.procedures
-          .where((procedure) => procedure.path != null)
-          .toList(growable: false)
-        ..sort((left, right) {
-          final leftPath = _toOpenApiPath(left.path!.path);
-          final rightPath = _toOpenApiPath(right.path!.path);
-          final pathCompare = leftPath.compareTo(rightPath);
-          if (pathCompare != 0) {
-            return pathCompare;
-          }
+  final restProcedures = procedures.procedures
+      .where((procedure) => procedure.path != null)
+      .toList(growable: false);
+  final openApiPaths = {
+    for (final procedure in restProcedures)
+      procedure: RestRouteTemplate.parse(
+        procedure.path!.path,
+        context: 'procedure "${procedure.rpcMethod}"',
+      ).openApiPath,
+  };
+  restProcedures.sort((left, right) {
+    final leftPath = openApiPaths[left]!;
+    final rightPath = openApiPaths[right]!;
+    final pathCompare = leftPath.compareTo(rightPath);
+    if (pathCompare != 0) {
+      return pathCompare;
+    }
 
-          return left.path!.method.compareTo(right.path!.method);
-        });
+    return left.path!.method.compareTo(right.path!.method);
+  });
 
   final paths = <String, Object?>{};
 
   for (final procedure in restProcedures) {
-    final path = _toOpenApiPath(procedure.path!.path);
+    final path = openApiPaths[procedure]!;
     final pathItem = paths.putIfAbsent(
       path,
       () => <String, Object?>{},
@@ -207,8 +213,7 @@ JsonObject _buildOperation(
       ..._errorResponses(
         procedure,
         hasBody: procedure.parameters.any(
-          (parameter) =>
-              parameter.source == ProcedureParameterSourceKind.body,
+          (parameter) => parameter.source == ProcedureParameterSourceKind.body,
         ),
       ),
     },
@@ -305,10 +310,7 @@ JsonObject _buildRpcOperation(
           },
         },
       },
-      ..._errorResponses(
-        procedure,
-        hasBody: procedure.inputTypeCode != null,
-      ),
+      ..._errorResponses(procedure, hasBody: procedure.inputTypeCode != null),
     },
   };
   _describeOperation(operation, procedure);
@@ -366,7 +368,8 @@ JsonObject _requestContent(
   };
   final variableParts = <String>[];
   for (final field in input.fields) {
-    final pointer = '/${field.wireName.replaceAll('~', '~0').replaceAll('/', '~1')}';
+    final pointer =
+        '/${field.wireName.replaceAll('~', '~0').replaceAll('/', '~1')}';
     switch (field.type) {
       case final DtoFileType file:
         properties[pointer] = {'type': 'string', 'format': 'binary'};
@@ -409,7 +412,8 @@ JsonObject _jsonPartSchema(JsonObject schema, DtoSchemaMetadata input) {
     'description': 'The input as JSON, with null in place of each file.',
     'properties': {
       for (final MapEntry(:key, :value) in properties.entries)
-        key: input.fields.any(
+        key:
+            input.fields.any(
               (field) => field.wireName == key && field.type is DtoFileType,
             )
             ? {
@@ -765,13 +769,6 @@ JsonObject _withoutObjectProperties(
   }
 
   return stripped;
-}
-
-String _toOpenApiPath(String path) {
-  return path.replaceAllMapped(
-    RegExp(r':([A-Za-z_][A-Za-z0-9_]*)'),
-    (match) => '{${match.group(1)!}}',
-  );
 }
 
 String _nonNullableTypeCode(String typeCode) {

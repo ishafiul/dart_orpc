@@ -38,3 +38,8 @@ Dependencies point down to `core` and `annotations`; no cycles.
   diverge it is a bug.
 - Controllers orchestrate; services hold business logic.
 - `core` has no transport or server specifics.
+- REST route templates follow one grammar, `RestRouteTemplate` in
+  `dart_orpc_core` (pure Dart): whole-segment `:name` parameters with unique
+  identifier names, a leading `/`, unencoded literals. The generator (as a
+  build error), `RestRouteRegistry` (at construction) and OpenAPI path
+  conversion all parse through it.

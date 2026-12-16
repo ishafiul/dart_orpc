@@ -838,6 +838,46 @@ void main() {
       },
     );
   });
+
+  group('Given REST metadata paths and the core route grammar', () {
+    ProcedureMetadataRegistry restAt(String path) => ProcedureMetadataRegistry([
+      ProcedureMetadata(
+        rpcMethod: 'item.get',
+        controllerNamespace: 'item',
+        methodName: 'get',
+        path: RestProcedureMetadata(method: 'GET', path: path),
+        outputTypeCode: 'String',
+      ),
+    ]);
+
+    test('When a path keeps a trailing slash then the key keeps it', () {
+      final document = createOpenApiDocument(
+        title: 'API',
+        procedures: restAt('/teams/:teamId/items/:id/'),
+        schemas: DtoSchemaRegistry(const []),
+      );
+
+      expect((document['paths'] as Map<String, Object?>).keys, [
+        '/teams/{teamId}/items/{id}/',
+      ]);
+    });
+
+    test('When a path breaks the grammar then building throws the core '
+        'error naming the procedure', () {
+      expect(
+        () => createOpenApiDocument(
+          title: 'API',
+          procedures: restAt('/a/:id?'),
+          schemas: DtoSchemaRegistry(const []),
+        ),
+        throwsA(
+          isA<RestRouteTemplateException>()
+              .having((e) => e.template, 'template', '/a/:id?')
+              .having((e) => e.message, 'message', contains('item.get')),
+        ),
+      );
+    });
+  });
 }
 
 const _userResponseDto = DtoSchemaMetadata(
