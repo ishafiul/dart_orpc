@@ -98,6 +98,33 @@ class UserDto {
 }
 
 @luthor
+class DefaultsDto {
+  const DefaultsDto({
+    this.role = Role.member,
+    this.level = Level.high,
+    this.status = Status.inProgress,
+    this.tags = const ['a', 'b'],
+    this.counts = const {'a': 1},
+    this.ratio = 0.5,
+    this.enabled = true,
+    this.address = const AddressDto(city: 'x'),
+    @JsonKey(defaultValue: 7) this.preferred = 1,
+    this.nothing,
+  });
+
+  final Role role;
+  final Level level;
+  final Status status;
+  final List<String> tags;
+  final Map<String, int> counts;
+  final double ratio;
+  final bool enabled;
+  final AddressDto address;
+  final int preferred;
+  final String? nothing;
+}
+
+@luthor
 abstract class FreezedDto {
   const factory FreezedDto({
     @Default(3) int count,
@@ -487,6 +514,44 @@ void main() {
         expect(fields['count']!.required, isFalse);
         expect(fields['full_name']!.required, isTrue);
         expect(fields['full_name']!.constraints.max, 40);
+      });
+    });
+  });
+
+  group('Given DTO fields with defaults', () {
+    test('When extracted then each JSON default is recorded', () {
+      return _extract('DefaultsDto', (extraction) {
+        final fields = _byName(extraction);
+
+        expect(fields['role']!.defaultValue, 'member');
+        expect(fields['level']!.defaultValue, 2);
+        expect(fields['status']!.defaultValue, 'in_progress');
+        expect(fields['tags']!.defaultValue, ['a', 'b']);
+        expect(fields['counts']!.defaultValue, {'a': 1});
+        expect(fields['ratio']!.defaultValue, 0.5);
+        expect(fields['enabled']!.defaultValue, isTrue);
+      });
+    });
+
+    test('When JsonKey sets a default too then JsonKey wins', () {
+      return _extract('DefaultsDto', (extraction) {
+        expect(_byName(extraction)['preferred']!.defaultValue, 7);
+      });
+    });
+
+    test('When the default is not a JSON literal then none is recorded', () {
+      return _extract('DefaultsDto', (extraction) {
+        final fields = _byName(extraction);
+
+        expect(fields['address']!.defaultValue, isNull);
+        expect(fields['address']!.required, isFalse);
+        expect(fields['nothing']!.defaultValue, isNull);
+      });
+    });
+
+    test('When a freezed field has @Default then its value is recorded', () {
+      return _extract('FreezedDto', (extraction) {
+        expect(_byName(extraction)['count']!.defaultValue, 3);
       });
     });
   });

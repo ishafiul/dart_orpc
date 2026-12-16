@@ -243,6 +243,37 @@ void _writeProcedureMetadata(
           buffer.writeln('          format: DtoStringFormat.${format.name},');
         }
       }
+      if (parameter.schema case final field?) {
+        final typeRequired = !parameter.typeCode.trim().endsWith('?');
+        // A path parameter is always required.
+        if (parameter.source != ProcedureParameterSourceKind.path &&
+            field.required != typeRequired) {
+          buffer.writeln('          required: ${field.required},');
+        }
+        // The value's format is already written as `format`.
+        final constraints = switch (field.constraints) {
+          final constraints
+              when constraints.format != null &&
+                  constraints.format == parameter.restValue?.format =>
+            DtoFieldConstraints(
+              min: constraints.min,
+              max: constraints.max,
+              length: constraints.length,
+              pattern: constraints.pattern,
+            ),
+          final constraints => constraints,
+        };
+        if (!constraints.isEmpty) {
+          buffer.writeln(
+            '          constraints: ${_dtoConstraintsLiteral(constraints)},',
+          );
+        }
+        if (field.defaultValue case final value?) {
+          buffer.writeln(
+            '          defaultValue: ${_metadataValueExpression(value)},',
+          );
+        }
+      }
       buffer.writeln('        ),');
     }
     buffer.writeln('      ],');

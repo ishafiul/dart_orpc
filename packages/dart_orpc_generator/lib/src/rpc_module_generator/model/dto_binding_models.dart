@@ -8,6 +8,7 @@ final class _ResolvedDtoField {
     required this.type,
     this.defaultSource,
     this.defaultWireName,
+    this.schema,
   });
 
   final String name;
@@ -18,6 +19,10 @@ final class _ResolvedDtoField {
   final DartType type;
   final String? defaultSource;
   final String? defaultWireName;
+
+  /// The field's schema metadata: whether input must carry it, its
+  /// constraints and default. `null` when the DTO has no schema.
+  final DtoFieldMetadata? schema;
 }
 
 final class _ResolvedDtoFieldBinding {
@@ -33,12 +38,14 @@ final class _ResolvedDtoFieldBuilder {
     required this.jsonKey,
     required this.typeCode,
     required this.type,
+    this.schema,
   });
 
   final String name;
   final String jsonKey;
   final String typeCode;
   final DartType type;
+  final DtoFieldMetadata? schema;
   String? defaultSource;
   String? defaultWireName;
 
@@ -69,6 +76,7 @@ final class _ResolvedDtoFieldBuilder {
       type: type,
       defaultSource: defaultSource,
       defaultWireName: defaultWireName,
+      schema: schema,
     );
   }
 }
@@ -80,12 +88,16 @@ final class _ResolvedRestInputField {
     required this.typeCode,
     required this.wireName,
     this.value,
+    this.schema,
   });
 
   final String name;
   final String jsonKey;
   final String typeCode;
   final String wireName;
+
+  /// The DTO field's schema metadata, when it has one.
+  final DtoFieldMetadata? schema;
 
   /// What a path, query or header value decodes into; `null` for a body
   /// field, which arrives as JSON.

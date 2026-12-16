@@ -369,6 +369,108 @@ void main() {
     });
   });
 
+  group('Given REST parameter metadata from a DTO field', () {
+    JsonObject schemaOf(
+      String typeCode, {
+      DtoFieldType? valueType,
+      DtoFieldConstraints constraints = const DtoFieldConstraints(),
+      Object? defaultValue,
+    }) => JsonSchemaGenerator(registry).parameter(
+      ProcedureParameterMetadata(
+        parameterName: 'value',
+        wireName: 'value',
+        source: ProcedureParameterSourceKind.query,
+        typeCode: typeCode,
+        valueType: valueType,
+        required: false,
+        constraints: constraints,
+        defaultValue: defaultValue,
+      ),
+    );
+
+    test('When it has constraints and a default Then the schema has both', () {
+      expect(
+        schemaOf(
+          'int',
+          constraints: const DtoFieldConstraints(min: 1, max: 100),
+          defaultValue: 20,
+        ),
+        {'type': 'integer', 'minimum': 1, 'maximum': 100, 'default': 20},
+      );
+    });
+
+    test('When a string has a pattern Then the schema keeps it', () {
+      expect(
+        schemaOf(
+          'String',
+          constraints: const DtoFieldConstraints(max: 8, pattern: '^[a-z]+\$'),
+        ),
+        {'type': 'string', 'maxLength': 8, 'pattern': '^[a-z]+\$'},
+      );
+    });
+
+    test('When it is a list Then its size limits apply to the array', () {
+      expect(
+        schemaOf(
+          'List<String>',
+          valueType: const DtoListType(DtoStringType()),
+          constraints: const DtoFieldConstraints(min: 1),
+          defaultValue: const ['a'],
+        ),
+        {
+          'type': 'array',
+          'items': {'type': 'string'},
+          'minItems': 1,
+          'default': ['a'],
+        },
+      );
+    });
+  });
+
+  group('Given a DTO field with a default', () {
+    test('When its schema is written Then it documents the default', () {
+      final generator = JsonSchemaGenerator(
+        DtoSchemaRegistry(const [
+          DtoSchemaMetadata(
+            name: 'PageDto',
+            fields: [
+              DtoFieldMetadata(
+                wireName: 'limit',
+                type: DtoIntegerType(),
+                required: false,
+                constraints: DtoFieldConstraints(min: 1, max: 100),
+                defaultValue: 20,
+              ),
+              DtoFieldMetadata(
+                wireName: 'sort',
+                type: DtoEnumType(['asc', 'desc']),
+                required: false,
+                defaultValue: 'asc',
+              ),
+            ],
+          ),
+        ]),
+      );
+
+      expect(generator.dto('PageDto'), {
+        'type': 'object',
+        'properties': {
+          'limit': {
+            'type': 'integer',
+            'minimum': 1,
+            'maximum': 100,
+            'default': 20,
+          },
+          'sort': {
+            'type': 'string',
+            'enum': ['asc', 'desc'],
+            'default': 'asc',
+          },
+        },
+      });
+    });
+  });
+
   group('Given procedure metadata', () {
     late JsonSchemaGenerator generator;
 

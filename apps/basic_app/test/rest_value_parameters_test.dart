@@ -110,8 +110,30 @@ void main() {
         'tags': ['x', 'y'],
         'status': 'on_hold',
         'since': '2026-02-01T00:00:00.000Z',
+        'limit': 10,
       });
     });
+
+    test('When a defaulted field is sent Then the DTO receives it', () async {
+      final (status, body) = await get(
+        '/search/filter?createdBefore=2026-02-01T00:00:00Z&tags=x&limit=25',
+      );
+
+      expect(status, HttpStatus.ok, reason: '$body');
+      expect(body, containsPair('limit', 25));
+    });
+
+    test(
+      'When a defaulted field breaks its constraints Then it is BAD_REQUEST',
+      () async {
+        final (status, body) = await get(
+          '/search/filter?createdBefore=2026-02-01T00:00:00Z&tags=x&limit=0',
+        );
+
+        expect(status, HttpStatus.badRequest);
+        expect(_issues(body), contains(containsPair('path', ['limit'])));
+      },
+    );
 
     test(
       'When a date-time field is invalid Then the issue names the field',
@@ -170,6 +192,30 @@ void main() {
         'items': {'type': 'integer'},
       });
     });
+
+    test(
+      'When a DTO field has a default Then it is optional with its '
+      'constraints and default',
+      () {
+        final document = const SearchModule().openApiDocument();
+        final operation =
+            ((document['paths']! as Map)['/search/filter']! as Map)['get']!
+                as Map;
+        final limit = (operation['parameters']! as List)
+            .cast<Map<Object?, Object?>>()
+            .singleWhere(
+              (parameter) => parameter['name'] == 'limit',
+            );
+
+        expect(limit['required'], isFalse);
+        expect(limit['schema'], {
+          'type': 'integer',
+          'minimum': 1,
+          'maximum': 50,
+          'default': 10,
+        });
+      },
+    );
   });
 }
 

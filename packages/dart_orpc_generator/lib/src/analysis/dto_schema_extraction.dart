@@ -546,10 +546,23 @@ final class _DtoSchemaExtractor {
       final type => type,
     };
     final nullable = _isNullable(parameter.type) || _isNullable(type);
+    final freezedDefault = _firstAnnotation(
+      sources,
+      'freezed_annotation',
+      'Default',
+    );
+    final jsonKeyDefault = jsonKeyReader?.peek('defaultValue');
     final hasDefault =
         parameter.hasDefaultValue ||
-        _firstAnnotation(sources, 'freezed_annotation', 'Default') != null ||
-        !(jsonKeyReader?.peek('defaultValue')?.isNull ?? true);
+        freezedDefault != null ||
+        !(jsonKeyDefault?.isNull ?? true);
+    // json_serializable prefers JsonKey's default to the constructor's.
+    final defaultValue = switch ((jsonKeyDefault, freezedDefault)) {
+      (final ConstantReader reader, _) when !reader.isNull =>
+        reader.objectValue,
+      (_, final DartObject annotation?) => annotation.getField('defaultValue'),
+      _ => parameter.hasDefaultValue ? parameter.computeConstantValue() : null,
+    };
     final required =
         _isTrue(jsonKeyReader, 'required') || (!nullable && !hasDefault);
 
@@ -568,7 +581,51 @@ final class _DtoSchemaExtractor {
           _firstAnnotation(sources, 'luthor', 'WithCustomValidator') != null ||
           _firstAnnotation(sources, 'luthor', 'WithSchemaCustomValidator') !=
               null,
+      defaultValue: defaultValue == null ? null : _jsonDefault(defaultValue),
     );
+  }
+
+  /// [value] as a JSON value: a scalar, an enum's JSON value, or a list or
+  /// String-keyed map of them. `null` for `null` and for anything else, such
+  /// as a const DTO instance, which the schema then leaves undocumented.
+  Object? _jsonDefault(DartObject value) {
+    if (value.isNull) return null;
+    final type = value.type;
+    if (type is InterfaceType && type.element is EnumElement) {
+      final element = type.element as EnumElement;
+      final name = value.variable?.displayName;
+      final index = element.constants.indexWhere(
+        (constant) => constant.displayName == name,
+      );
+      if (index < 0) return null;
+      try {
+        return jsonEnumValues(
+          element,
+          fail: (problem) => throw ArgumentError(problem),
+        )[index];
+      } on ArgumentError {
+        return null;
+      }
+    }
+    if (value.toBoolValue() case final bool literal) return literal;
+    if (value.toIntValue() case final int literal) return literal;
+    if (value.toDoubleValue() case final double literal) return literal;
+    if (value.toStringValue() case final String literal) return literal;
+    if (value.toListValue() ?? value.toSetValue()?.toList() case final list?) {
+      final items = list.map(_jsonDefault).toList();
+      return items.contains(null) ? null : List<Object>.unmodifiable(items);
+    }
+    if (value.toMapValue() case final map?) {
+      final entries = <String, Object>{};
+      for (final MapEntry(:key, :value) in map.entries) {
+        final name = key?.toStringValue();
+        final item = value == null ? null : _jsonDefault(value);
+        if (name == null || item == null) return null;
+        entries[name] = item;
+      }
+      return Map<String, Object>.unmodifiable(entries);
+    }
+    return null;
   }
 
   DtoFileType _fileType(Element field) {

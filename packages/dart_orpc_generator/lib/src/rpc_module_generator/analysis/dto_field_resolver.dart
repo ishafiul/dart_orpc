@@ -11,7 +11,7 @@ List<_ResolvedDtoField> _resolveDtoFields(
     );
   }
 
-  final jsonKeys = _dtoJsonKeys(element);
+  final (:jsonKeys, :schemaFields) = _dtoSchemaFields(element);
   final fieldsByName = <String, _ResolvedDtoFieldBuilder>{};
   for (final candidate in [
     ...discoverDtoMembers(element),
@@ -24,6 +24,7 @@ List<_ResolvedDtoField> _resolveDtoFields(
         jsonKey: jsonKeys[candidate.name] ?? candidate.name,
         typeCode: candidate.type.getDisplayString(),
         type: candidate.type,
+        schema: schemaFields[jsonKeys[candidate.name] ?? candidate.name],
       ),
     );
     final binding = _readResolvedDtoFieldBinding(
@@ -40,15 +41,23 @@ List<_ResolvedDtoField> _resolveDtoFields(
       .toList(growable: false);
 }
 
-/// The JSON key of each of [dto]'s serialized fields, by Dart name.
+/// The JSON key of each of [dto]'s serialized fields, by Dart name, and
+/// each field's schema metadata, by JSON key.
 ///
-/// DTOs the schema extractor rejects yield no keys here; DTO schema
+/// DTOs the schema extractor rejects yield nothing here; DTO schema
 /// resolution reports that error for the module.
-Map<String, String> _dtoJsonKeys(InterfaceElement dto) {
+({Map<String, String> jsonKeys, Map<String, DtoFieldMetadata> schemaFields})
+_dtoSchemaFields(InterfaceElement dto) {
   try {
-    return extractDtoSchema(dto).jsonKeys;
+    final extraction = extractDtoSchema(dto);
+    return (
+      jsonKeys: extraction.jsonKeys,
+      schemaFields: {
+        for (final field in extraction.schema.fields) field.wireName: field,
+      },
+    );
   } on InvalidGenerationSourceError {
-    return const {};
+    return (jsonKeys: const {}, schemaFields: const {});
   }
 }
 

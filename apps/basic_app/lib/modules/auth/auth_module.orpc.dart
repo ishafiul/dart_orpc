@@ -436,6 +436,7 @@ DtoSchemaRegistry _$createAuthModuleLocalDtoSchemaRegistry() {
           wireName: 'tokenType',
           type: DtoStringType(),
           required: false,
+          defaultValue: 'Bearer',
         ),
       ],
     ),

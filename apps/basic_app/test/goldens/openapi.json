@@ -26,6 +26,7 @@
             "type": "integer"
           },
           "tokenType": {
+            "default": "Bearer",
             "type": "string"
           },
           "user": {
@@ -92,6 +93,7 @@
       "DeleteTodoResponseDto": {
         "properties": {
           "deleted": {
+            "default": true,
             "type": "boolean"
           }
         },
@@ -349,6 +351,7 @@
             "type": "string"
           },
           "limit": {
+            "default": 20,
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
@@ -1000,8 +1003,11 @@
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
               "type": "integer"
             },
             "x-rpc-method": "todo.page",

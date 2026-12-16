@@ -116,6 +116,40 @@ void main() {
       },
     );
 
+    test('When a field has a default Then it may be absent', () {
+      expect(
+        run.compactOutput,
+        contains(
+          "rawInput['limit'] = decodeOptionalRestValue("
+          "rawValue: request.queryParameters['limit'], "
+          'codec: RestValueCodec.integer,',
+        ),
+      );
+    });
+
+    test('When a field has a default Then the metadata carries it, its '
+        'constraints and that it is optional', () {
+      expect(
+        run.compactOutput,
+        contains(
+          "wireName: 'limit', source: ProcedureParameterSourceKind.query, "
+          "typeCode: 'int', required: false, "
+          'constraints: DtoFieldConstraints(min: 1, max: 100), '
+          'defaultValue: 20)',
+        ),
+      );
+    });
+
+    test('When a field is required Then the metadata leaves it implied', () {
+      expect(
+        run.compactOutput,
+        contains(
+          "wireName: 'tags', source: ProcedureParameterSourceKind.query, "
+          "typeCode: 'List<String>', valueType: DtoListType(DtoStringType())),",
+        ),
+      );
+    });
+
     test('When the builder runs Then list fields read repeated values', () {
       expect(
         run.compactOutput,
@@ -196,6 +230,7 @@ library example;
 import 'package:dart_orpc_annotations/dart_orpc_annotations.dart';
 import 'package:dart_orpc_core/dart_orpc_core.dart';
 import 'package:json_annotation/json_annotation.dart';
+import 'package:luthor/luthor.dart';
 
 part 'example.g.dart';
 
@@ -222,6 +257,7 @@ final class SearchTasksDto {
     required this.dueBefore,
     required this.tags,
     this.priority,
+    @HasMin(1) @HasMax(100) this.limit = 20,
   });
 
   factory SearchTasksDto.fromJson(Object? json) {
@@ -235,6 +271,7 @@ final class SearchTasksDto {
   final DateTime dueBefore;
   final List<String> tags;
   final Priority? priority;
+  final int limit;
 
   JsonObject toJson() => {
     'dueBefore': dueBefore.toIso8601String(),

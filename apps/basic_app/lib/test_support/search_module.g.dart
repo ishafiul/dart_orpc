@@ -8,12 +8,14 @@ part of 'search_module.dart';
 
 abstract final class SearchFilterDtoFields {
   static const createdBefore = RpcInputField<SearchFilterDto>('createdBefore');
+  static const limit = RpcInputField<SearchFilterDto>('limit');
   static const status = RpcInputField<SearchFilterDto>('status');
   static const tags = RpcInputField<SearchFilterDto>('tags');
 }
 
 abstract final class SearchEchoDtoFields {
   static const ids = RpcInputField<SearchEchoDto>('ids');
+  static const limit = RpcInputField<SearchEchoDto>('limit');
   static const since = RpcInputField<SearchEchoDto>('since');
   static const status = RpcInputField<SearchEchoDto>('status');
   static const tags = RpcInputField<SearchEchoDto>('tags');
@@ -28,6 +30,7 @@ SearchFilterDto _$SearchFilterDtoFromJson(Map<String, dynamic> json) =>
       createdBefore: DateTime.parse(json['createdBefore'] as String),
       tags: (json['tags'] as List<dynamic>).map((e) => e as String).toList(),
       status: $enumDecodeNullable(_$SearchStatusEnumMap, json['status']),
+      limit: (json['limit'] as num?)?.toInt() ?? 10,
     );
 
 Map<String, dynamic> _$SearchFilterDtoToJson(SearchFilterDto instance) =>
@@ -35,6 +38,7 @@ Map<String, dynamic> _$SearchFilterDtoToJson(SearchFilterDto instance) =>
       'createdBefore': instance.createdBefore.toIso8601String(),
       'tags': instance.tags,
       'status': _$SearchStatusEnumMap[instance.status],
+      'limit': instance.limit,
     };
 
 const _$SearchStatusEnumMap = {
@@ -49,6 +53,7 @@ SearchEchoDto _$SearchEchoDtoFromJson(
   tags: (json['tags'] as List<dynamic>).map((e) => e as String).toList(),
   status: $enumDecodeNullable(_$SearchStatusEnumMap, json['status']),
   since: json['since'] == null ? null : DateTime.parse(json['since'] as String),
+  limit: (json['limit'] as num?)?.toInt(),
 );
 
 Map<String, dynamic> _$SearchEchoDtoToJson(SearchEchoDto instance) =>
@@ -57,6 +62,7 @@ Map<String, dynamic> _$SearchEchoDtoToJson(SearchEchoDto instance) =>
       'tags': instance.tags,
       'status': _$SearchStatusEnumMap[instance.status],
       'since': instance.since?.toIso8601String(),
+      'limit': ?instance.limit,
     };
 
 // **************************************************************************
@@ -68,6 +74,7 @@ const SearchFilterDtoSchemaKeys = (
   createdBefore: "createdBefore",
   tags: "tags",
   status: "status",
+  limit: "limit",
 );
 
 final SchemaValidator $SearchFilterDtoSchema = l
@@ -75,6 +82,7 @@ final SchemaValidator $SearchFilterDtoSchema = l
       SearchFilterDtoSchemaKeys.createdBefore: l.string().dateTime().required(),
       SearchFilterDtoSchemaKeys.tags: l.list(l.string().required()).required(),
       SearchFilterDtoSchemaKeys.status: l.oneOf(["open", "on_hold"]),
+      SearchFilterDtoSchemaKeys.limit: l.int().min(1).max(50),
     })
     .withName("SearchFilterDto");
 
@@ -94,6 +102,7 @@ const SearchFilterDtoErrorKeys = (
   createdBefore: "createdBefore",
   tags: "tags",
   status: "status",
+  limit: "limit",
 );
 
 // ignore: constant_identifier_names
@@ -102,6 +111,7 @@ const SearchEchoDtoSchemaKeys = (
   tags: "tags",
   status: "status",
   since: "since",
+  limit: "limit",
 );
 
 final SchemaValidator $SearchEchoDtoSchema = l
@@ -110,6 +120,7 @@ final SchemaValidator $SearchEchoDtoSchema = l
       SearchEchoDtoSchemaKeys.tags: l.list(l.string().required()).required(),
       SearchEchoDtoSchemaKeys.status: l.oneOf(["open", "on_hold"]),
       SearchEchoDtoSchemaKeys.since: l.string().dateTime(),
+      SearchEchoDtoSchemaKeys.limit: l.int(),
     })
     .withName("SearchEchoDto");
 
@@ -127,6 +138,7 @@ const SearchEchoDtoErrorKeys = (
   tags: "tags",
   status: "status",
   since: "since",
+  limit: "limit",
 );
 
 Map<String, Object?> _$luthorJsonMap(Map<Object?, Object?> map) => {

@@ -471,7 +471,7 @@ RestRouteRegistry _$createTodoModuleRestRouteRegistryFromContainer(
           name: 'cursor',
           route: 'GET /todos/page',
         );
-        rawInput['limit'] = decodeRestValue(
+        rawInput['limit'] = decodeOptionalRestValue(
           rawValue: request.queryParameters['limit'],
           codec: RestValueCodec.integer,
           source: 'query parameter',
@@ -832,6 +832,9 @@ final ProcedureMetadataRegistry _$todoModuleProcedureMetadata =
             wireName: 'limit',
             source: ProcedureParameterSourceKind.query,
             typeCode: 'int',
+            required: false,
+            constraints: DtoFieldConstraints(min: 1, max: 100),
+            defaultValue: 20,
           ),
         ],
       ),
@@ -1375,6 +1378,7 @@ DtoSchemaRegistry _$createTodoModuleLocalDtoSchemaRegistry() {
           wireName: 'deleted',
           type: DtoBooleanType(),
           required: false,
+          defaultValue: true,
         ),
       ],
     ),
@@ -1442,6 +1446,7 @@ DtoSchemaRegistry _$createTodoModuleLocalDtoSchemaRegistry() {
           type: DtoIntegerType(),
           required: false,
           constraints: DtoFieldConstraints(min: 1, max: 100),
+          defaultValue: 20,
         ),
       ],
       unknownKeys: DtoUnknownKeys.strict,

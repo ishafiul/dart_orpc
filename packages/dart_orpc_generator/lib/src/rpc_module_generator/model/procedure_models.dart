@@ -13,6 +13,7 @@ final class _ControllerBinding {
 
   final String typeName;
   final String instanceName;
+
   /// Builds the controller, for example `TodoController(todoService)`.
   final String creationExpression;
   final InterfaceElement controllerElement;
@@ -228,6 +229,7 @@ final class _ResolvedParameter {
     required this.source,
     required this.typeCode,
     this.restValue,
+    this.schema,
   });
 
   final String parameterName;
@@ -237,4 +239,9 @@ final class _ResolvedParameter {
 
   /// What a path, query or header value decodes into, for OpenAPI.
   final _RestValue? restValue;
+
+  /// The schema metadata of the DTO field the value fills, for OpenAPI:
+  /// whether it is required, its constraints and default. `null` for a
+  /// method parameter.
+  final DtoFieldMetadata? schema;
 }

@@ -98,13 +98,16 @@ String _jsonLiteral(Object value) =>
 /// What [type] decodes into as a REST value, or `null` when it has no text
 /// form. A list is described only when [allowList] is set; its elements must
 /// not be nullable. [fail] reports an enum whose JSON values cannot be
-/// described.
+/// described. With [optional], the value may be absent even when [type] is
+/// not nullable.
 _RestValue? _restValueOf(
   DartType type, {
   required bool allowList,
   required Never Function(String problem) fail,
+  bool optional = false,
 }) {
-  final nullable = type.nullabilitySuffix == NullabilitySuffix.question;
+  final nullable =
+      optional || type.nullabilitySuffix == NullabilitySuffix.question;
   if (type is InterfaceType && type.isDartCoreList) {
     final element = type.typeArguments.single;
     if (!allowList ||

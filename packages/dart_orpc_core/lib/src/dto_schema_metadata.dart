@@ -111,6 +111,7 @@ final class DtoFieldMetadata {
     this.required = true,
     this.constraints = const DtoFieldConstraints(),
     this.customValidation = false,
+    this.defaultValue,
   });
 
   /// The JSON key, after `@JsonKey(name:)` and field renaming.
@@ -129,6 +130,11 @@ final class DtoFieldMetadata {
   /// Whether the field has validation rules that can't be described
   /// statically, such as a custom validator.
   final bool customValidation;
+
+  /// The JSON value the DTO takes when input omits the key, from
+  /// `@Default`, `JsonKey(defaultValue:)` or a constructor default; `null`
+  /// when it has none or the default isn't a JSON literal.
+  final Object? defaultValue;
 }
 
 /// The JSON type of a DTO field.

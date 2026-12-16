@@ -34,14 +34,16 @@ complete; fix these first. Highest priority first.
   `RpcHttpCsrfOptions(protectAllUnsafeMethods: true)`. Exact CORS origins and
   `trustedOrigins` are trusted, `*` is not. OpenAPI lists `403` on multipart
   operations.
-- [ ] **OAPI-005 · P2 · Bug:** Query and header parameters bound from DTO
-  fields are documented from their Dart type alone, so a field with a
-  default, such as `@Default(20) int limit`, is listed as required. Its
-  constraints and default are also lost: `TodoPageQueryDto.limit`
-  (`@HasMin(1) @HasMax(100) @Default(20)`) is documented as a bare
-  `{"type": "integer"}`. DTO schemas never document `default` either. Carry
-  whether the field is required, its `DtoFieldConstraints` and its default
-  value into `ProcedureParameterMetadata` and `DtoFieldMetadata`.
+- [x] **OAPI-005 · P2 · Bug:** Query and header parameters bound from DTO
+  fields were documented from their Dart type alone, so `TodoPageQueryDto`'s
+  `@HasMin(1) @HasMax(100) @Default(20) int limit` was a required bare
+  `{"type": "integer"}`, and REST rejected a request without it. Now
+  `ProcedureParameterMetadata` carries `required`, the field's
+  `DtoFieldConstraints` and its `defaultValue`, and `DtoFieldMetadata` its
+  `defaultValue` (from `@Default`, `JsonKey(defaultValue:)` or a constructor
+  default, when it is a JSON literal). OpenAPI parameters and DTO schemas
+  document them, and a DTO field the DTO lets input omit may be absent from
+  the query or headers.
 - [ ] **OAPI-006 · P2 · DX:** `JsonSchemaGenerator` turns a type code it
   doesn't know (a DTO missing from the registry) into `{"type": "object"}`
   without a word. That hid GEN-008. Fail, or at least offer a strict mode,
