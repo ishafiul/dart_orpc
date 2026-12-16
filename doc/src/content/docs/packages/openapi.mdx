@@ -19,6 +19,8 @@ When upgrading a manual `createOpenApiDocument` call from the pre-Luthor 1.1 API
 
 Nullable fields, list elements and map values carry `nullable: true`. A nullable DTO reference is wrapped as `allOf: [{$ref}]` with `nullable: true`, because OpenAPI 3.0 ignores keywords next to `$ref`.
 
+Field constraints map to JSON Schema keywords (`minLength`, `maximum`, `minItems`, `pattern`, `format`, ...), and a field with a JSON default, from `@Default`, `JsonKey(defaultValue:)` or a constructor default, documents it as `default`. A default that is not a JSON literal, such as a const DTO instance, is left out. Path, query and header parameters bound from DTO fields carry the same constraints and default, and are `required` only when the DTO requires the field; path parameters are always required.
+
 DTO enum fields use their serialized values in OpenAPI, including `@JsonValue` overrides. DTO schemas marked strict emit `additionalProperties: false`. A field annotated with `@WithCustomValidator` or `@WithSchemaCustomValidator` gets `x-dart-orpc-custom-validation: true`. The marker signals that the server enforces an additional rule.
 
 Use [Scalar and OpenAPI](/dart-orpc/guides/scalar-openapi) for route configuration, auth, static export, CDN/offline behavior, and schema caveats.
@@ -38,6 +40,7 @@ final inputSchema = generator.procedureInput(procedure) ?? {'type': 'object'};
 | --- | --- |
 | `dto(name)` | the DTO's object schema; throws `ArgumentError` for an unknown name |
 | `type(typeCode)` | the schema of a type code from procedure metadata: a DTO name, `String`, `int`, `double`, `num`, `bool`, `JsonObject`, `List<T>`, `Map<String, T>` or `Object`, with `?` for nullable |
+| `parameter(parameter)` | the schema of a REST path, query or header parameter's value, with its DTO field's constraints and default; never nullable, since `required` says whether it may be absent |
 | `procedureInput(procedure)` | the input schema, or `null` when the procedure takes no input |
 | `procedureOutput(procedure)` | the output schema (each event's, for a stream), or `null` for `void` |
 
