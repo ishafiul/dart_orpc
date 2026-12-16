@@ -41,7 +41,7 @@ Application-wide bindings hold configuration and shared state. Per-request value
 contextFactory: (request) => RpcContext(
   headers: request.headers,
   httpMethod: request.method,
-  path: request.path,
+  path: request.decodedPath,
   attributes: {'clientAddress': request.remoteAddress},
 ),
 ```

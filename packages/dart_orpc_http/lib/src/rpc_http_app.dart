@@ -1078,7 +1078,7 @@ final class RpcHttpApp {
         ? RpcContext(
             headers: request.headers,
             httpMethod: request.method,
-            path: request.path,
+            path: request.decodedPath,
             bindings: effectiveBindings,
             cancellation: request.cancellation,
           )

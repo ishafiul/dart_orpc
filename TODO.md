@@ -11,13 +11,6 @@ Polish: gaps in the basics (routing, request decoding, errors, OpenAPI)
 found in an audit of the request path on 2026-12-16. Feature work is
 complete; fix these first. Highest priority first.
 
-- [ ] **BUG-009 · P1 · Bug:** REST path parameters are never
-  percent-decoded. The router matches the raw `uri.path`, so
-  `GET /users/john%20doe` gives the handler `id: "john%20doe"` and
-  `/users/%E2%9C%93` gives `"%E2%9C%93"`; `RpcContext.path` is raw too.
-  Split the raw path into segments first, then decode each one, so `%2F`
-  stays inside its segment, and answer a malformed escape (`/users/%E2`)
-  with `BAD_REQUEST`. Covers `RpcHttpRoute` and both server backends.
 - [ ] **GEN-009 · P1 · Bug:** The generator and the runtime parse route
   templates differently. The generator finds parameters with
   `:([A-Za-z_][A-Za-z0-9_]*)` anywhere in the path; `RestRouteRegistry`
@@ -28,7 +21,8 @@ complete; fix these first. Highest priority first.
   literal). Define one template grammar in core and enforce it in the
   generator (as a build error with a hint), `RestRouteRegistry` and the
   OpenAPI path conversion: one parameter per whole segment, a valid
-  identifier, unique names, a leading `/`.
+  identifier, unique names, a leading `/`, and no percent escapes in literal
+  segments (request paths are matched decoded).
 - [ ] **SEC-003 · P1 · Security:** REST routes never check `Content-Type`.
   A `POST`/`PATCH`/`DELETE` route parses any body as JSON, including
   `text/plain`, which browsers send cross-site without a CORS preflight. So
@@ -203,6 +197,14 @@ No item in progress.
 No blocked items.
 
 ## Done
+- [x] **BUG-009 · P1 · Bug:** REST path parameters are percent-decoded. The
+  path is split into segments before decoding, so `%2F` stays inside its
+  parameter, and an escape that is not UTF-8 is a `BAD_REQUEST`.
+  `RpcContext.path` and the new `RpcHttpRequest.decodedPath` are decoded too,
+  keeping `/`, `%` and control characters encoded. Breaking: handlers that
+  decoded values themselves now decode twice. A non-hex escape such as `%zz`
+  stays literal, because Dart's `Uri` rewrites it before the router sees it.
+
 - [x] **HTTP-013 · P1 · Bug:** The REST router picked the first registered
   of several matching routes, so `GET /admin/products/low-stock` reached
   an earlier `/admin/products/:id` and failed with `400`. The most specific
