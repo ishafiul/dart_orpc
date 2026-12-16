@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:dart_orpc_core/dart_orpc_core.dart';
 
+import 'media_type.dart';
 import 'rest_values.dart';
 import 'rpc_http_metrics.dart';
 import 'rpc_observer.dart';
@@ -266,6 +267,11 @@ final class RpcHttpRequest {
 
   List<int> get bodyBytes =>
       _bodyBytes ?? Uint8List.fromList(utf8.encode(_body)).asUnmodifiableView();
+
+  /// Whether the request carries at least one body byte, whitespace
+  /// included, without the copy [bodyBytes] can make.
+  bool get _hasBody =>
+      _bodyBytes != null ? _bodyBytes.isNotEmpty : _body.isNotEmpty;
   final Map<String, List<String>> queryParametersAll;
   final Uri? uri;
 
@@ -1167,16 +1173,12 @@ Future<RpcHttpResponse> _handleRpcRequest(
 
   try {
     final contentTypeHeader = lookupRestHeader(request.headers, 'content-type');
-    final contentType = contentTypeHeader
-        ?.split(';')
-        .first
-        .trim()
-        .toLowerCase();
-    final multipart = RpcMultipart.matches(contentTypeHeader);
-    if (contentType != null &&
-        !multipart &&
-        contentType != 'application/json' &&
-        !contentType.endsWith('+json')) {
+    final multipart = isMultipartMediaType(contentTypeHeader);
+    // A body needs a type: a cross-site `fetch` of an untyped Blob sends
+    // none, without a CORS preflight.
+    if (contentTypeHeader == null
+        ? request._hasBody
+        : !multipart && !isJsonMediaType(contentTypeHeader)) {
       throw const RpcException(
         code: RpcErrorCode.unsupportedMediaType,
         message:
@@ -1370,6 +1372,9 @@ FutureOr<RpcHttpResponse> _handleRestRequest(
   }
 
   try {
+    if (_restContentTypeError(match.route, request) case final error?) {
+      throw error;
+    }
     final context = _buildContext(
       request,
       path: path,
@@ -1385,6 +1390,39 @@ FutureOr<RpcHttpResponse> _handleRestRequest(
   } catch (error, stack) {
     return _restFailure(error, stack, request, mapError);
   }
+}
+
+/// Why [route] refuses [request]'s `Content-Type`, or null when it takes
+/// it, checked before guards and decoding.
+///
+/// A REST body route (its procedure metadata has a `body` parameter) takes
+/// a JSON media type, and `multipart/form-data` only for an `@RpcInput`
+/// body. A body with no `Content-Type` is refused; a request with neither
+/// passes, so an optional body can be left out. Routes without a body, and
+/// hand-written routes without metadata, are not checked.
+RpcException? _restContentTypeError(
+  RegisteredRestRoute route,
+  RpcHttpRequest request,
+) {
+  final header = lookupRestHeader(request.headers, 'content-type');
+  if (header == null && !request._hasBody) return null;
+  if (isJsonMediaType(header)) return null;
+  final metadata = route.metadata;
+  if (metadata == null ||
+      !metadata.parameters.any(
+        (parameter) => parameter.source == ProcedureParameterSourceKind.body,
+      )) {
+    return null;
+  }
+  final multipartAllowed = metadata.inputTypeCode != null;
+  if (multipartAllowed && isMultipartMediaType(header)) return null;
+  return RpcException(
+    code: RpcErrorCode.unsupportedMediaType,
+    message: multipartAllowed
+        ? 'REST request bodies require an application/json or '
+              'multipart/form-data content type.'
+        : 'REST request bodies require an application/json content type.',
+  );
 }
 
 /// [response], with a failure answered like [_restFailure].

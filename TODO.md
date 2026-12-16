@@ -23,18 +23,17 @@ complete; fix these first. Highest priority first.
   OpenAPI path conversion: one parameter per whole segment, a valid
   identifier, unique names, a leading `/`, and no percent escapes in literal
   segments (request paths are matched decoded).
-- [ ] **SEC-003 · P1 · Security:** REST routes never check `Content-Type`.
-  A `POST`/`PATCH`/`DELETE` route parses any body as JSON, including
-  `text/plain`, which browsers send cross-site without a CORS preflight. So
-  a cookie-authenticated app is open to CSRF, and the `415` that OpenAPI
-  documents for every REST body route is never sent. `POST /rpc` checks the
-  type, but it also accepts a request with no `Content-Type` (a `fetch` with
-  an untyped `Blob` body sends none, without a preflight) and
-  `multipart/form-data`, which a plain HTML form can post cross-site.
-  Require `application/json` (or `+json`) on REST body routes, require a
-  content type whenever there is a body, and give multipart and cookie-auth
-  apps a CSRF defense: a required custom header or an `Origin`/`Sec-Fetch-Site`
-  check.
+- [x] **SEC-003 · P1 · Security:** REST routes never checked `Content-Type`,
+  and `POST /rpc` accepted a body with no `Content-Type` and cross-site
+  multipart, so cookie-authenticated apps were open to CSRF. Now a REST body
+  route (from procedure metadata) takes a JSON media type, and multipart only
+  for an `@RpcInput` body; every body needs a `Content-Type`; anything else is
+  `415`, before guards and decoding. `RpcHttpApp` rejects cross-site browser
+  requests (`Sec-Fetch-Site`, else `Origin` against `Host`) with `403` before
+  reading the body: multipart only by default, every unsafe method with
+  `RpcHttpCsrfOptions(protectAllUnsafeMethods: true)`. Exact CORS origins and
+  `trustedOrigins` are trusted, `*` is not. OpenAPI lists `403` on multipart
+  operations.
 - [ ] **OAPI-005 · P2 · Bug:** Query and header parameters bound from DTO
   fields are documented from their Dart type alone, so a field with a
   default, such as `@Default(20) int limit`, is listed as required. Its
@@ -152,6 +151,16 @@ prebuilt binaries are pinned by SHA-256.
   LF line endings while chunk lines refuse them; refuse both. The HTTP/2
   path gives the multipart body limit to any type that starts with
   `multipart/form-data`, where HTTP/1.1 compares the whole type.
+- [ ] **SEC-013 · P2 · Security:** WebSocket upgrades have no `Origin`
+  check, so a page on another site can open a WebSocket with the user's
+  cookies (cross-site WebSocket hijacking). Check the upgrade's `Origin`
+  against the same trusted origins as the HTTP CSRF check
+  (`RpcHttpCsrfOptions`, exact CORS origins). Found in SEC-003.
+- [ ] **OAPI-009 · P3 · Bug:** The runtime accepts `multipart/form-data` for
+  any `@RpcInput` REST body route and any RPC call, but OpenAPI documents
+  multipart (and the CSRF `403`) only for inputs that hold files. Either limit
+  multipart to procedures whose input has files, or document it everywhere it
+  is accepted. Found in SEC-003.
 
 ## Backlog
 

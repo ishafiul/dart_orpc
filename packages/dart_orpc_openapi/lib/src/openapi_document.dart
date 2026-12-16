@@ -172,6 +172,11 @@ JsonObject _buildOperation(
       .map((parameter) => _buildParameter(parameter, procedure, schemas))
       .toList();
 
+  final bodyParameter = procedure.parameters
+      .where(
+        (parameter) => parameter.source == ProcedureParameterSourceKind.body,
+      )
+      .firstOrNull;
   final successStatus =
       procedure.path?.statusCode ??
       (procedure.outputTypeCode == 'void' ? 204 : 200);
@@ -212,9 +217,13 @@ JsonObject _buildOperation(
       },
       ..._errorResponses(
         procedure,
-        hasBody: procedure.parameters.any(
-          (parameter) => parameter.source == ProcedureParameterSourceKind.body,
-        ),
+        hasBody: bodyParameter != null,
+        multipart:
+            bodyParameter != null &&
+            _isMultipartInput(
+              schemas.schemas[_nonNullableTypeCode(bodyParameter.typeCode)],
+              schemas,
+            ),
       ),
     },
   };
@@ -248,11 +257,6 @@ JsonObject _buildOperation(
     operation['parameters'] = parameters;
   }
 
-  final bodyParameter = procedure.parameters
-      .where(
-        (parameter) => parameter.source == ProcedureParameterSourceKind.body,
-      )
-      .firstOrNull;
   if (bodyParameter != null) {
     final requestBodySchema = _requestBodySchema(
       procedure,
@@ -310,7 +314,16 @@ JsonObject _buildRpcOperation(
           },
         },
       },
-      ..._errorResponses(procedure, hasBody: procedure.inputTypeCode != null),
+      ..._errorResponses(
+        procedure,
+        hasBody: procedure.inputTypeCode != null,
+        multipart:
+            procedure.inputTypeCode != null &&
+            _isMultipartInput(
+              schemas.schemas[_nonNullableTypeCode(procedure.inputTypeCode!)],
+              schemas,
+            ),
+      ),
     },
   };
   _describeOperation(operation, procedure);
@@ -428,6 +441,11 @@ JsonObject _jsonPartSchema(JsonObject schema, DtoSchemaMetadata input) {
   };
 }
 
+/// Whether [input] is sent as multipart form data: the test
+/// [_requestContent] uses, so documented errors and content agree.
+bool _isMultipartInput(DtoSchemaMetadata? input, JsonSchemaGenerator schemas) =>
+    input != null && _containsFile(input, schemas.schemas, {});
+
 bool _containsFile(
   DtoSchemaMetadata schema,
   DtoSchemaRegistry registry,
@@ -485,12 +503,15 @@ void _describeOperation(JsonObject operation, ProcedureMetadata procedure) {
 /// Every procedure can fail with `INTERNAL_ERROR`; one with input or
 /// parameters with `BAD_REQUEST`; one with guards or security with
 /// `UNAUTHORIZED` and `FORBIDDEN`; and one with a request body
-/// ([hasBody]) with `PAYLOAD_TOO_LARGE` and `UNSUPPORTED_MEDIA_TYPE`. Errors
-/// any call can meet, such as `RESOURCE_EXHAUSTED` from rate limiting, are
-/// the `default` response.
+/// ([hasBody]) with `PAYLOAD_TOO_LARGE` and `UNSUPPORTED_MEDIA_TYPE`; one
+/// with a multipart body ([multipart]) with `FORBIDDEN`, which the server's
+/// CSRF check answers to cross-site browser uploads. Errors any call can
+/// meet, such as `RESOURCE_EXHAUSTED` from rate limiting, are the `default`
+/// response.
 JsonObject _errorResponses(
   ProcedureMetadata procedure, {
   required bool hasBody,
+  bool multipart = false,
 }) {
   final hasGuards =
       procedure.guardTypes.isNotEmpty ||
@@ -504,6 +525,7 @@ JsonObject _errorResponses(
         RpcErrorCode.payloadTooLarge,
         RpcErrorCode.unsupportedMediaType,
       ],
+      if (multipart) RpcErrorCode.forbidden,
       RpcErrorCode.internalError,
     ])
       code.wireName: ProcedureErrorMetadata(code),

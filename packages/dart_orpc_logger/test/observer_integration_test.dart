@@ -62,6 +62,7 @@ void main() {
     final request = await client.postUrl(
       Uri.parse('http://127.0.0.1:${server.port}/rpc'),
     );
+    request.headers.contentType = ContentType.json;
     headers.forEach(request.headers.set);
     request.write(jsonEncode({'method': method}));
     final response = await request.close();

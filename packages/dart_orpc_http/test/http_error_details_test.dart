@@ -53,6 +53,7 @@ RpcHttpRequest _rpc(
   return RpcHttpRequest(
     method: 'POST',
     path: '/rpc',
+    headers: const {'content-type': 'application/json'},
     body: jsonEncode({
       'method': 'item.fail',
       'input': {'kind': kind},

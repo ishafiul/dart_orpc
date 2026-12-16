@@ -48,7 +48,7 @@ void main() {
     Future<(int, Object?)> post(
       String path, {
       String body = '',
-      Map<String, String> headers = const {},
+      Map<String, String> headers = const {'content-type': 'application/json'},
     }) async {
       final response = await handler(
         RpcHttpRequest(

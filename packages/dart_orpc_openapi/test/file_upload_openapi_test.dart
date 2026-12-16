@@ -104,4 +104,91 @@ void main() {
       },
     );
   });
+
+  group('Given unguarded operations with and without files', () {
+    late Map<String, Object?> paths;
+
+    setUp(() {
+      const note = DtoSchemaMetadata(
+        name: 'NoteDto',
+        fields: [DtoFieldMetadata(wireName: 'title', type: DtoStringType())],
+      );
+      final document = createOpenApiDocument(
+        title: 'Uploads',
+        procedures: ProcedureMetadataRegistry([
+          const ProcedureMetadata(
+            rpcMethod: 'files.upload',
+            controllerNamespace: 'files',
+            methodName: 'upload',
+            path: RestProcedureMetadata(method: 'POST', path: '/files'),
+            inputTypeCode: 'UploadDto',
+            outputTypeCode: 'String',
+            parameters: [
+              ProcedureParameterMetadata(
+                parameterName: 'input',
+                wireName: 'input',
+                source: ProcedureParameterSourceKind.body,
+                typeCode: 'UploadDto',
+              ),
+            ],
+          ),
+          const ProcedureMetadata(
+            rpcMethod: 'files.uploadRpc',
+            controllerNamespace: 'files',
+            methodName: 'uploadRpc',
+            inputTypeCode: 'UploadDto?',
+            outputTypeCode: 'String',
+          ),
+          const ProcedureMetadata(
+            rpcMethod: 'notes.create',
+            controllerNamespace: 'notes',
+            methodName: 'create',
+            path: RestProcedureMetadata(method: 'POST', path: '/notes'),
+            inputTypeCode: 'NoteDto',
+            outputTypeCode: 'String',
+            parameters: [
+              ProcedureParameterMetadata(
+                parameterName: 'input',
+                wireName: 'input',
+                source: ProcedureParameterSourceKind.body,
+                typeCode: 'NoteDto',
+              ),
+            ],
+          ),
+          const ProcedureMetadata(
+            rpcMethod: 'notes.createRpc',
+            controllerNamespace: 'notes',
+            methodName: 'createRpc',
+            inputTypeCode: 'NoteDto',
+            outputTypeCode: 'String',
+          ),
+        ]),
+        schemas: DtoSchemaRegistry(const [_upload, note]),
+      );
+      paths = document['paths']! as Map<String, Object?>;
+    });
+
+    Map<String, Object?> responses(String path) =>
+        ((paths[path]! as Map<String, Object?>)['post']!
+                as Map<String, Object?>)['responses']!
+            as Map<String, Object?>;
+
+    for (final path in ['/files', '/rpc/files.uploadRpc']) {
+      test('When $path takes multipart then it lists 403 FORBIDDEN', () {
+        expect(responses(path), contains('403'));
+        expect(
+          (responses(path)['403']! as Map<String, Object?>)['description'],
+          'FORBIDDEN',
+        );
+        expect(responses(path), contains('415'));
+      });
+    }
+
+    for (final path in ['/notes', '/rpc/notes.createRpc']) {
+      test('When $path takes JSON then it lists no 403 but keeps 415', () {
+        expect(responses(path), isNot(contains('403')));
+        expect(responses(path), contains('415'));
+      });
+    }
+  });
 }

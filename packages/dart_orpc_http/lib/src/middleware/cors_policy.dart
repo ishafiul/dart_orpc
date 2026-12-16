@@ -122,6 +122,14 @@ final class CompiledCorsPolicy {
     return response.copyWith(headers: Map.unmodifiable(headers));
   }
 
+  /// Whether [origin] is allowed by name: exactly, through `allowOrigin` or
+  /// `allowedOrigins`, or by `allowOriginPredicate`. Unlike the CORS check,
+  /// the wildcard `*` trusts no origin. The CSRF check uses it.
+  bool trustsOrigin(String origin) =>
+      _origins.contains(origin) ||
+      _originPredicate?.call(origin) == true ||
+      (_allowOrigin != '*' && _allowOrigin == origin);
+
   bool _allowsOrigin(String origin) =>
       _origins.contains(origin) ||
       _originPredicate?.call(origin) == true ||

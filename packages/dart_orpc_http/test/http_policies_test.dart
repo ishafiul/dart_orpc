@@ -86,6 +86,7 @@ void main() {
       ),
     );
     final request = await client().postUrl(base.resolve('/rpc'));
+    request.headers.contentType = ContentType.json;
     request.write('{"method":"test.fail"}');
     final response = await request.close();
     expect(response.statusCode, 500);

@@ -56,6 +56,7 @@ void main() {
       const RpcHttpRequest(
         method: 'POST',
         path: '/rpc',
+        headers: {'content-type': 'application/json'},
         body: '{"method":"test.fail"}',
       ),
     );
@@ -216,6 +217,7 @@ void main() {
       const RpcHttpRequest(
         method: 'POST',
         path: '/rpc',
+        headers: {'content-type': 'application/json'},
         body: '{"method":"items.create"}',
       ),
     );

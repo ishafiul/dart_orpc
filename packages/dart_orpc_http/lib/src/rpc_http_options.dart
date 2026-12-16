@@ -22,6 +22,7 @@ final class RpcHttpServerOptions {
     this.idleTimeout,
     this.maxConnections,
     this.mapError,
+    this.csrf,
   });
 
   /// Applies to all responses, including failures before request middleware.
@@ -54,6 +55,58 @@ final class RpcHttpServerOptions {
   /// HTTP RPC, REST, SSE and WebSocket calls alike. Errors it returns null
   /// for become `INTERNAL_ERROR`. See [RpcErrorMapper].
   final RpcErrorMapper? mapError;
+
+  /// The cross-site request (CSRF) check [RpcHttpApp] runs before it reads
+  /// a request body. Null means the default protection: a cross-site
+  /// browser request that sends `multipart/form-data` gets `403 FORBIDDEN`.
+  /// [RpcHttpCsrfOptions.disabled] turns the check off. See
+  /// [RpcHttpCsrfOptions].
+  final RpcHttpCsrfOptions? csrf;
+}
+
+/// The cross-site request forgery (CSRF) defense of [RpcHttpApp].
+///
+/// A browser request with an unsafe method (`POST`, `PUT`, `PATCH` or
+/// `DELETE`) is cross-site when its `Sec-Fetch-Site` header is `cross-site`
+/// or `same-site`; without that header, when its `Origin` is `null` or
+/// names another host or port than the request's `Host`. Such a request
+/// gets `403 FORBIDDEN` before its body is read, unless its `Origin` is
+/// trusted. Requests with neither header, such as those from curl or a
+/// Dart VM client, are not browser requests and pass.
+///
+/// An origin is trusted when [trustedOrigins] lists it, or when the CORS
+/// options allow it exactly (`allowOrigin`, `allowedOrigins`) or their
+/// `allowOriginPredicate` accepts it. The wildcard `allowOrigin: '*'`
+/// trusts no origin.
+final class RpcHttpCsrfOptions {
+  /// The check, on. By default it covers `multipart/form-data` requests
+  /// only, the one body type a browser can still send cross-site without a
+  /// CORS preflight once JSON is required elsewhere.
+  const RpcHttpCsrfOptions({
+    this.protectAllUnsafeMethods = false,
+    this.trustedOrigins = const [],
+  }) : enabled = true;
+
+  const RpcHttpCsrfOptions._disabled()
+    : enabled = false,
+      protectAllUnsafeMethods = false,
+      trustedOrigins = const [];
+
+  /// Turns the check off. The `Content-Type` rules still apply.
+  static const disabled = RpcHttpCsrfOptions._disabled();
+
+  /// Whether the check runs.
+  final bool enabled;
+
+  /// Checks every cross-site request with an unsafe method, whatever its
+  /// content type, not just multipart ones. Turn it on when browsers
+  /// authenticate with cookies.
+  final bool protectAllUnsafeMethods;
+
+  /// Extra trusted origins, each an exact serialized origin such as
+  /// `https://app.example`: a scheme, host and optional port, with no path
+  /// or trailing `/`. `*` and `null` are refused.
+  final List<String> trustedOrigins;
 }
 
 /// The transport that produced an [RpcHttpErrorEvent].

@@ -87,6 +87,7 @@ void main() {
         RpcHttpRequest(
           method: 'POST',
           path: '/rpc',
+          headers: const {'content-type': 'application/json'},
           body: jsonEncode({'method': 'item.get'}),
           onError: report,
         ),
