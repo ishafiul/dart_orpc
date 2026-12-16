@@ -29,8 +29,10 @@ product rules.
 - Never edit generated files (`.orpc.dart`, `.g.dart`, `.freezed.dart`) by
   hand.
 - `packages/dart_orpc_client` and `dart_orpc_contract` must stay browser-safe.
-- A pull request more than 10% slower than the last release fails the HTTP
-  benchmark, so keep request hot paths cheap.
+- The HTTP benchmark runs only on a pull request labelled `benchmark` (or by
+  hand); it fails when the change is more than 10% slower than the last
+  release, so keep request hot paths cheap. Pull requests run lint and the
+  Linux x64 tests of `rust_http`; every target and the fuzzers run on main.
 
 ## Commands
 - Resolve: `dart pub get`

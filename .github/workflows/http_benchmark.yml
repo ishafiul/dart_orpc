@@ -14,40 +14,16 @@ name: HTTP benchmark
 # job fails when either is more than max_regression percent slower than its
 # release on any workload, or answers with errors.
 #
-# A pull request that changes the servers or the benchmark runs it with the
-# defaults; the results go to the run page and to a comment on the pull
-# request. A push to main runs it too and adds the means to the history
-# (the http-benchmark-history artifact), carried from one main run to the
-# next.
+# It runs only on request: a pull request gets it when it carries the
+# `benchmark` label (adding the label starts it, and each new push to a
+# labelled pull request runs it again), and anyone can start it by hand. The
+# results go to the run page and to a comment on the pull request. A run
+# started by hand on main adds the means to the history (the
+# http-benchmark-history artifact), carried from one main run to the next.
 
 on:
   pull_request:
-    paths:
-      - packages/rust_http/**
-      - packages/dart_orpc/**
-      - packages/dart_orpc_core/**
-      - packages/dart_orpc_generator/**
-      - packages/dart_orpc_http/**
-      - packages/dart_orpc_luthor/**
-      - benchmarks/http_servers/**
-      - benchmarks/packages/benchmark_workloads/**
-      - benchmarks/payloads/**
-      - benchmarks/apps/serverpod_benchmark/**
-      - .github/workflows/http_benchmark.yml
-  push:
-    branches: [main]
-    paths:
-      - packages/rust_http/**
-      - packages/dart_orpc/**
-      - packages/dart_orpc_core/**
-      - packages/dart_orpc_generator/**
-      - packages/dart_orpc_http/**
-      - packages/dart_orpc_luthor/**
-      - benchmarks/http_servers/**
-      - benchmarks/packages/benchmark_workloads/**
-      - benchmarks/payloads/**
-      - benchmarks/apps/serverpod_benchmark/**
-      - .github/workflows/http_benchmark.yml
+    types: [opened, reopened, synchronize, labeled]
   workflow_dispatch:
     inputs:
       servers:
@@ -77,6 +53,13 @@ concurrency:
 
 jobs:
   benchmark:
+    # Only a labelled pull request, or a run started by hand. Adding some
+    # other label does not start it again.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'benchmark') ||
+      (github.event.action != 'labeled' &&
+        contains(github.event.pull_request.labels.*.name, 'benchmark'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -162,14 +145,14 @@ jobs:
             gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/benchmark.md"
           fi
       - name: Add to the history
-        if: always() && github.event_name == 'push' && steps.run.outcome == 'success'
+        if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && steps.run.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           results=benchmarks/http_servers/results
           # The newest earlier main run that kept a history; none starts it.
           for id in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow http_benchmark.yml \
-            --branch main --event push --status completed --limit 20 --json databaseId --jq '.[].databaseId'); do
+            --branch main --status completed --limit 20 --json databaseId --jq '.[].databaseId'); do
             if gh run download "$id" --repo "$GITHUB_REPOSITORY" --name http-benchmark-history \
               --dir "$RUNNER_TEMP/history" 2>/dev/null; then
               cp "$RUNNER_TEMP/history/history.tsv" "$results/history.tsv"
@@ -180,7 +163,7 @@ jobs:
             "$results/runs.tsv" "$results/history.tsv" "${GITHUB_SHA::7}" "$(date -u +%F)"
           tail -n +2 "$results/history.tsv" | wc -l | xargs echo "history rows:"
       - uses: actions/upload-artifact@v4
-        if: always() && github.event_name == 'push' && steps.run.outcome == 'success'
+        if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && steps.run.outcome == 'success'
         with:
           name: http-benchmark-history
           path: benchmarks/http_servers/results/history.tsv
