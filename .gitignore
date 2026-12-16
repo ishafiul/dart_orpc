@@ -23,9 +23,3 @@ tools
 
 # Third-party reference sources (not part of the build)
 resources/
-
-# Software factory (local tooling, not committed for now)
-factory/
-.agents/skills/factory/
-.claude/agents/
-.claude/settings.json
