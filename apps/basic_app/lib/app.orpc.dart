@@ -633,6 +633,7 @@ RestRouteRegistry _$createAppModuleRestRouteRegistryFromContainer(
       ],
     ),
     RestStreamRoute(
+      method: 'GET',
       path: '/todos/events',
       handler: (context, request, pathParameters) {
         final output = container.todoController.watch(context);
@@ -653,6 +654,7 @@ RestRouteRegistry _$createAppModuleRestRouteRegistryFromContainer(
       ],
     ),
     RestStreamRoute(
+      method: 'GET',
       path: '/todos/live-events',
       handler: (context, request, pathParameters) {
         final output = container.todoController.watchLive(context);
@@ -705,6 +707,7 @@ RestRouteRegistry _$createAppModuleRestRouteRegistryFromContainer(
       ],
     ),
     RestStreamRoute(
+      method: 'GET',
       path: '/todos/:id/events',
       handler: (context, request, pathParameters) {
         final rawInput = <String, Object?>{};
