@@ -47,7 +47,10 @@ final class ProcedureParameterMetadata {
     required this.typeCode,
     this.valueType,
     this.format,
-  });
+    bool? required,
+    this.constraints = const DtoFieldConstraints(),
+    this.defaultValue,
+  }) : _required = required;
 
   final String parameterName;
   final String wireName;
@@ -62,6 +65,25 @@ final class ProcedureParameterMetadata {
   /// The string format of the value, or of each element of a list, such as
   /// [DtoStringFormat.dateTime] for a `DateTime`.
   final DtoStringFormat? format;
+
+  final bool? _required;
+
+  /// Whether the request must carry the value. A path parameter always
+  /// must. Otherwise, when the constructor was not told, it must unless
+  /// [typeCode] is nullable; a DTO field bound to a query parameter or
+  /// header must unless the DTO lets it be absent, such as a field with a
+  /// default.
+  bool get required =>
+      source == ProcedureParameterSourceKind.path ||
+      (_required ?? !typeCode.trim().endsWith('?'));
+
+  /// The constraints of the DTO field the value fills, such as `@HasMin(1)`;
+  /// empty for a method parameter.
+  final DtoFieldConstraints constraints;
+
+  /// The JSON value used when the request omits the parameter, from the DTO
+  /// field's default; `null` when it has none.
+  final Object? defaultValue;
 }
 
 final class RestProcedureMetadata {
