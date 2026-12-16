@@ -66,4 +66,20 @@ void main() {
       });
     }
   });
+
+  group('Given a header token compared ignoring case', () {
+    for (final (value, expected) in [
+      ('cross-site', true),
+      ('Cross-Site', true),
+      (' CROSS-SITE\t', true),
+      ('cross-sitex', false),
+      ('cross', false),
+      ('', false),
+    ]) {
+      test('When it is "$value" then it is '
+          '${expected ? '' : 'not '}cross-site', () {
+        expect(equalsTokenIgnoringCase(value, 'cross-site'), expected);
+      });
+    }
+  });
 }

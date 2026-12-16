@@ -22,6 +22,21 @@ bool isMultipartMediaType(String? header) {
   return _equalsIgnoringCase(header, start, end, RpcMultipart.mediaType);
 }
 
+/// Whether [value], without surrounding spaces and tabs, equals
+/// [lowercase], an ASCII lowercase token, ignoring ASCII case. Allocates
+/// nothing.
+bool equalsTokenIgnoringCase(String value, String lowercase) {
+  var start = 0;
+  var end = value.length;
+  while (start < end && _isSpace(value.codeUnitAt(start))) {
+    start++;
+  }
+  while (end > start && _isSpace(value.codeUnitAt(end - 1))) {
+    end--;
+  }
+  return _equalsIgnoringCase(value, start, end, lowercase);
+}
+
 /// The range of the type and subtype in [header]: the part before any `;`,
 /// without surrounding spaces and tabs.
 (int, int) _essence(String header) {

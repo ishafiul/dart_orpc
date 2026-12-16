@@ -2374,7 +2374,7 @@ JsonObject decodeRestRpcInputBody(
   }
 
   final contentType = lookupRestHeader(request.headers, 'content-type');
-  if (RpcMultipart.matches(contentType)) {
+  if (isMultipartMediaType(contentType)) {
     final input = _decodeMultipartBody(request, contentType!);
     if (input is! Map<String, Object?>) {
       throw restDecodingError(

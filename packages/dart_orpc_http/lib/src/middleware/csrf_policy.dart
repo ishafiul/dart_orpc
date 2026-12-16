@@ -58,10 +58,9 @@ final class CompiledCsrfPolicy {
     return crossSite && !_trusted(origin);
   }
 
-  static bool _isCrossSiteValue(String site) {
-    final value = site.trim().toLowerCase();
-    return value == 'cross-site' || value == 'same-site';
-  }
+  static bool _isCrossSiteValue(String site) =>
+      equalsTokenIgnoringCase(site, 'cross-site') ||
+      equalsTokenIgnoringCase(site, 'same-site');
 
   /// Whether [origin] names the host and port of [host], the `Host` header.
   /// A `Host` without a port stands for the default port of the origin's
