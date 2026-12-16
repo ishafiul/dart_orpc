@@ -171,6 +171,8 @@ Rules the generator checks:
 - Outputs and stream events cannot hold files. Return a URL or an ID instead.
 - WebSocket frames carry only JSON, so a call with files fails on `WebSocketRpcTransport` with an `encoding` error that names `HttpRpcTransport`.
 
+A browser can post `multipart/form-data` from another site without a CORS preflight, so `RpcHttpApp` checks where an upload comes from. A browser request that its `Sec-Fetch-Site` header (or, without it, its `Origin`) marks as cross-site gets `403 FORBIDDEN` before its body is read, unless the origin is trusted. curl, native apps and `HttpRpcTransport` on the Dart VM send neither header and pass. A browser app on another origin needs that origin allowed exactly in the CORS options, or listed in `RpcHttpCsrfOptions.trustedOrigins`; see [CSRF](/dart-orpc/handbook/cors#cross-site-request-forgery-csrf). OpenAPI lists the `403` on every multipart operation.
+
 `@FileLimits` checks the declared `Content-Type`, which the client chooses. Inspect the bytes when the real format matters. The whole body is still bounded by the app's `maxRequestBodyBytes` (1 MiB by default), and a body may have at most 64 parts.
 
 ## REST input defaults

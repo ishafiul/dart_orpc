@@ -13,6 +13,7 @@ import 'rpc_http_options.dart';
 import 'rpc_observer.dart';
 import 'rpc_http_metrics.dart';
 import 'middleware/cors_policy.dart';
+import 'middleware/csrf_policy.dart';
 
 const int _defaultMaxRequestBodyBytes = 1024 * 1024;
 const int _unlimitedNativeBodyBytes = 0x7fffffffffffffff;
@@ -188,6 +189,8 @@ final class RpcHttpApp {
     _metrics = metrics == null ? null : RpcHttpMetricsCollector();
     final cors = serverOptions.cors;
     _cors = cors == null ? null : CompiledCorsPolicy(cors);
+    final csrf = serverOptions.csrf ?? const RpcHttpCsrfOptions();
+    _csrf = csrf.enabled ? CompiledCsrfPolicy(csrf, cors: _cors) : null;
     invoker = createHttpRpcInvoker(
       procedures,
       mapError: serverOptions.mapError,
@@ -276,6 +279,9 @@ final class RpcHttpApp {
   late final RpcHttpRateLimiter? _rateLimiter;
   late final RpcHttpMetricsCollector? _metrics;
   late final CompiledCorsPolicy? _cors;
+
+  /// Null when [RpcHttpServerOptions.csrf] turns the check off.
+  late final CompiledCsrfPolicy? _csrf;
   final _requests = _RpcRequestTracker();
 
   /// Request IDs are this random per-app prefix plus a counter: unique within
@@ -746,6 +752,17 @@ final class RpcHttpApp {
           });
           return;
         }
+      }
+      // After upgrades, which are GET, and before the body is read and
+      // middleware runs, so a refused body is never decoded.
+      if (_csrf?.rejects(exchange.request) ?? false) {
+        final error = RpcException.forbidden(
+          'Request rejected as cross-site: its origin is not trusted.',
+        );
+        report(error, StackTrace.current);
+        request.response.persistentConnection = false; // body left unread
+        await _writeResponse(request, rpcHttpErrorResponse(error), exchange);
+        return;
       }
       // HTTP/1.1: no Content-Length and no chunked encoding means no body, so
       // most GETs skip the body stream entirely.

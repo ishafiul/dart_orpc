@@ -98,6 +98,7 @@ void main() {
         RpcHttpRequest(
           method: 'POST',
           path: '/rpc',
+          headers: const {'content-type': 'application/json'},
           body: jsonEncode({
             'method': 'user.getById',
             'input': {'id': '123'},
@@ -116,6 +117,7 @@ void main() {
         RpcHttpRequest(
           method: 'POST',
           path: '/rpc',
+          headers: const {'content-type': 'application/json'},
           body: jsonEncode({
             'method': 'user.missing',
             'input': {'id': '123'},
@@ -134,7 +136,12 @@ void main() {
 
     test('returns bad request for invalid json', () async {
       final response = await handler(
-        const RpcHttpRequest(method: 'POST', path: '/rpc', body: '{'),
+        const RpcHttpRequest(
+          method: 'POST',
+          path: '/rpc',
+          headers: {'content-type': 'application/json'},
+          body: '{',
+        ),
       );
 
       expect(response.statusCode, HttpStatus.badRequest);

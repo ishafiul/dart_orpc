@@ -118,6 +118,7 @@ final ids = decodeRestValues(
 | --- | --- | --- |
 | `cors` | null | Browser policy across adapter responses |
 | `rateLimit` | null | Bound request counts by identity/window |
+| `csrf` | null (multipart only) | Reject cross-site browser requests with `403`; see [CSRF](/dart-orpc/handbook/cors#cross-site-request-forgery-csrf) |
 | `bodyTimeout` | null | Deadline for total body reading |
 | `handlerTimeout` | null | Deadline for response construction |
 | `maxHeaderBytes` | null | Bound total application header bytes |

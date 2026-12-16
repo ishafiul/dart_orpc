@@ -43,3 +43,11 @@ Dependencies point down to `core` and `annotations`; no cycles.
   identifier names, a leading `/`, unencoded literals. The generator (as a
   build error), `RestRouteRegistry` (at construction) and OpenAPI path
   conversion all parse through it.
+- Request bodies are checked in `dart_orpc_http` before decoding. A body
+  needs a `Content-Type`. REST body routes (from procedure metadata) take JSON,
+  and multipart only for an `@RpcInput` body. `/rpc` takes JSON or multipart.
+  Anything else gets `415`. `RpcHttpApp` rejects cross-site browser requests
+  (`Sec-Fetch-Site`, else `Origin` vs `Host`) with `403` before reading the
+  body. By default this covers multipart only; `RpcHttpCsrfOptions` can cover
+  every unsafe method. Exact CORS origins and `trustedOrigins` are trusted,
+  `*` is not. OpenAPI lists `403` on multipart operations.

@@ -44,6 +44,17 @@ curl -X PATCH http://127.0.0.1:3000/todos/1 \
 
 Use typed DTOs rather than manually rebuilding maps in controllers. Type conversion failures become API errors before service execution.
 
+### Request body content types
+
+A REST route that takes a body checks the request's `Content-Type` before guards, decoding and validation run:
+
+- JSON is accepted: `application/json` or any `+json` type, such as `application/merge-patch+json`, in any case and with parameters like `charset`.
+- `multipart/form-data` is accepted only on routes whose body is an `@RpcInput` DTO, which is how files are sent. An `@Body` parameter takes JSON only.
+- Anything else, such as `text/plain` or `application/x-www-form-urlencoded`, answers `415 UNSUPPORTED_MEDIA_TYPE`, the error OpenAPI lists for every operation with a body.
+- A body with no `Content-Type` at all, even whitespace, answers `415` too. A request with no body and no `Content-Type` is accepted, so an optional body can be left out.
+
+Routes without a body, such as `GET` routes, and hand-written `RpcHttpRoute`s are not checked. `POST /rpc` and `POST /rpc/{method}` accept JSON or `multipart/form-data`, and also need a `Content-Type` whenever there is a body. `HttpRpcTransport` and the generated clients always send one. A cross-site browser upload can also get `403`; see [CSRF](/dart-orpc/handbook/cors#cross-site-request-forgery-csrf).
+
 ## Encoded paths
 
 A request path is split into segments, then each segment is percent-decoded. `GET /todos/john%20doe` gives `id` as `john doe`, and an encoded slash stays inside its parameter: `/todos/a%2Fb` gives `a/b`. Write the literal segments of a route unencoded. An escape that does not decode to UTF-8, such as `/todos/%E2`, answers `BAD_REQUEST`.

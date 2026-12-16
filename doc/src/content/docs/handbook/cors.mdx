@@ -73,9 +73,51 @@ cors: const CorsOptions(
 ),
 ```
 
-The browser request must also opt into credentials where its API requires that. Cookie Secure/SameSite policy and CSRF protections belong to your application's authentication design. Wildcard-only credentialed origin reflection is not supported by the framework.
+The browser request must also opt into credentials where its API requires that. Cookie Secure/SameSite policy belongs to your application's authentication design; read the next section to turn on the framework's CSRF check for cookie-authenticated apps. Wildcard-only credentialed origin reflection is not supported by the framework.
 
 Bearer Authorization headers do not automatically require enabling cookie credentials; they do need an appropriate allowed-header policy and valid guard verification.
+
+## Cross-site request forgery (CSRF)
+
+CORS controls which pages may *read* responses. It does not stop a page on another site from *sending* a request: a browser posts `text/plain`, an untyped body, or a plain HTML `multipart/form-data` form cross-site without a preflight, with the user's cookies attached.
+
+dart_orpc closes most of this with two checks:
+
+- **Content types.** REST body routes accept only JSON (and multipart for `@RpcInput` bodies), and every body needs a `Content-Type`; anything else answers `415`. A JSON request from another site always needs a preflight, which CORS already controls. See [request body content types](/dart-orpc/guides/rest-and-sse#request-body-content-types).
+- **Origin check.** `RpcHttpApp` rejects a cross-site browser request with `403 FORBIDDEN` before it reads the body or runs middleware.
+
+A request with an unsafe method (`POST`, `PUT`, `PATCH` or `DELETE`) is cross-site when:
+
+- its `Sec-Fetch-Site` header is `cross-site` or `same-site` (`same-origin` and `none` pass). `same-site` counts because sibling subdomains are a common CSRF source.
+- without `Sec-Fetch-Site`, its `Origin` is `null`, or names another host or port than the request's `Host`. A `Host` without a port stands for the default port of the origin's scheme, so this fallback does not tell http from https on the same host; current browsers send `Sec-Fetch-Site` and never reach it.
+
+A request with neither header is not from a browser, so curl, native apps and `HttpRpcTransport` on the Dart VM pass. `GET` requests and WebSocket upgrades are not checked.
+
+By default the check covers `multipart/form-data` only: once JSON is required everywhere else, it is the one body a browser can still send cross-site without a preflight. An app whose browsers sign in with cookies should cover every unsafe method:
+
+```dart
+serverOptions: const RpcHttpServerOptions(
+  cors: CorsOptions(
+    allowedOrigins: ['https://app.example.com'],
+    allowCredentials: true,
+  ),
+  csrf: RpcHttpCsrfOptions(
+    protectAllUnsafeMethods: true,
+    trustedOrigins: ['https://admin.example.com'],
+  ),
+),
+```
+
+A cross-site request still passes when its `Origin` is trusted:
+
+- an origin the CORS options allow exactly, through `allowOrigin` or `allowedOrigins`, or that `allowOriginPredicate` accepts. The predicate is never asked about `Origin: null`.
+- an origin in `RpcHttpCsrfOptions.trustedOrigins`: exact serialized origins such as `https://app.example`, with no path or trailing `/`. `*` and `null` are refused when the app is built.
+
+The wildcard `allowOrigin: '*'` trusts no origin: a public API may let any page read it, but not upload into it as the user.
+
+The rejection is the normal error envelope, with CORS headers, the request id, `onError` and `onComplete`. Its message says the request was rejected as cross-site and never echoes the `Origin`. To turn the check off, pass `csrf: RpcHttpCsrfOptions.disabled`; the content-type rules still apply.
+
+The origin check lives in `RpcHttpApp`. A handler built with `createRpcHttpHandler` alone, outside the app, gets the content-type rules but no origin check.
 
 ## Read response headers from JavaScript
 
