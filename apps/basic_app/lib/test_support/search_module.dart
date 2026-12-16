@@ -13,6 +13,7 @@ final class SearchFilterDto {
     required this.createdBefore,
     required this.tags,
     this.status,
+    @HasMin(1) @HasMax(50) this.limit = 10,
   });
 
   factory SearchFilterDto.fromJson(Map<String, Object?> json) =>
@@ -21,6 +22,7 @@ final class SearchFilterDto {
   final DateTime createdBefore;
   final List<String> tags;
   final SearchStatus? status;
+  final int limit;
 
   Map<String, Object?> toJson() => _$SearchFilterDtoToJson(this);
 }
@@ -33,6 +35,7 @@ final class SearchEchoDto {
     required this.tags,
     this.status,
     this.since,
+    this.limit,
   });
 
   factory SearchEchoDto.fromJson(Map<String, Object?> json) =>
@@ -42,6 +45,8 @@ final class SearchEchoDto {
   final List<String> tags;
   final SearchStatus? status;
   final DateTime? since;
+  @JsonKey(includeIfNull: false)
+  final int? limit;
 
   Map<String, Object?> toJson() => _$SearchEchoDtoToJson(this);
 }
@@ -67,6 +72,7 @@ final class SearchController {
     tags: input.tags,
     status: input.status,
     since: input.createdBefore,
+    limit: input.limit,
   );
 }
 

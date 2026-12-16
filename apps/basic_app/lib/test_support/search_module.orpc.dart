@@ -173,6 +173,13 @@ RestRouteRegistry _$createSearchModuleRestRouteRegistryFromContainer(
           name: 'status',
           route: 'GET /search/filter',
         );
+        rawInput['limit'] = decodeOptionalRestValue(
+          rawValue: request.queryParameters['limit'],
+          codec: RestValueCodec.integer,
+          source: 'query parameter',
+          name: 'limit',
+          route: 'GET /search/filter',
+        );
         final input = ((rawInput) => decodeRpcInputWithLuthor<SearchFilterDto>(
           rawInput: rawInput,
           method: 'search.byFilter',
@@ -270,6 +277,15 @@ final ProcedureMetadataRegistry _$searchModuleProcedureMetadata =
             source: ProcedureParameterSourceKind.query,
             typeCode: 'SearchStatus?',
             valueType: DtoEnumType(['open', 'on_hold']),
+          ),
+          ProcedureParameterMetadata(
+            parameterName: 'limit',
+            wireName: 'limit',
+            source: ProcedureParameterSourceKind.query,
+            typeCode: 'int',
+            required: false,
+            constraints: DtoFieldConstraints(min: 1, max: 50),
+            defaultValue: 10,
           ),
         ],
       ),
@@ -433,6 +449,12 @@ DtoSchemaRegistry _$createSearchModuleLocalDtoSchemaRegistry() {
           required: false,
           constraints: DtoFieldConstraints(format: DtoStringFormat.dateTime),
         ),
+        DtoFieldMetadata(
+          wireName: 'limit',
+          type: DtoIntegerType(),
+          nullable: true,
+          required: false,
+        ),
       ],
     ),
     DtoSchemaMetadata(
@@ -449,6 +471,13 @@ DtoSchemaRegistry _$createSearchModuleLocalDtoSchemaRegistry() {
           type: DtoEnumType(['open', 'on_hold']),
           nullable: true,
           required: false,
+        ),
+        DtoFieldMetadata(
+          wireName: 'limit',
+          type: DtoIntegerType(),
+          required: false,
+          constraints: DtoFieldConstraints(min: 1, max: 50),
+          defaultValue: 10,
         ),
       ],
     ),

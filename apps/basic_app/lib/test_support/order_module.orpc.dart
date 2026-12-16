@@ -309,6 +309,7 @@ DtoSchemaRegistry _$createOrderModuleLocalDtoSchemaRegistry() {
           wireName: 'retryable',
           type: DtoBooleanType(),
           required: false,
+          defaultValue: false,
         ),
       ],
     ),
