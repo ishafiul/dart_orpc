@@ -156,6 +156,13 @@ prebuilt binaries are pinned by SHA-256.
   cookies (cross-site WebSocket hijacking). Check the upgrade's `Origin`
   against the same trusted origins as the HTTP CSRF check
   (`RpcHttpCsrfOptions`, exact CORS origins). Found in SEC-003.
+- [ ] **TEST-001 · P2 · Test:** `dart test --coverage` of `dart_orpc_http`
+  (as `test:runtime:coverage` runs it) fails about one run in 20, on `main`
+  too: a random test file fails to load with "Connection closed before full
+  header was received, uri = http://127.0.0.1:<port>/<token>=/ws", the test
+  runner's VM-service connection. Find whether rust_http or the runner
+  closes it, and fix it, so the checks stop going RED at random. Found in
+  SEC-003.
 - [ ] **OAPI-009 · P3 · Bug:** The runtime accepts `multipart/form-data` for
   any `@RpcInput` REST body route and any RPC call, but OpenAPI documents
   multipart (and the CSRF `403`) only for inputs that hold files. Either limit
