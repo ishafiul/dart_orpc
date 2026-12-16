@@ -35,7 +35,7 @@ RpcHttpApp _app() => RpcHttpApp(
     _echo('/users/:id/files/:name'),
     _echo('/admin/users'),
     _echo('/café'),
-    _echo('/tools:list'),
+    _echo('/tools@list'),
   ],
 );
 
@@ -78,10 +78,10 @@ void main() {
 
     test('When a literal segment is encoded then it still matches', () async {
       final unicode = await get('/caf%C3%A9');
-      final punctuation = await get('/tools%3Alist');
+      final punctuation = await get('/tools%40list');
 
       expect((_decoded(unicode)! as Map)['route'], '/café');
-      expect((_decoded(punctuation)! as Map)['route'], '/tools:list');
+      expect((_decoded(punctuation)! as Map)['route'], '/tools@list');
     });
 
     test(

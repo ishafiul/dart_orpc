@@ -15,6 +15,7 @@ import 'analysis/dto_field_discovery.dart';
 import 'analysis/dto_schema_extraction.dart';
 import 'analysis/json_serializable_config.dart';
 import 'analysis/luthor_build_config.dart';
+import 'analysis/rest_route_parsing.dart';
 import 'analysis/rpc_error_declaration.dart';
 import 'contract_package/browser_safety.dart';
 import 'contract_package/contract_package_options.dart';

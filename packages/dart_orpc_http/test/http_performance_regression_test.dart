@@ -151,7 +151,7 @@ void main() {
     test('duplicate canonical route shapes still fail at startup', () {
       for (final paths in [
         ['/users/:id', '//users/:name/'],
-        ['/users/list', 'users//list/'],
+        ['/users/list', '/users//list/'],
       ]) {
         expect(
           () => RestRouteRegistry(paths.map((path) => route('GET', path))),

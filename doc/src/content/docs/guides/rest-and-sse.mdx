@@ -18,6 +18,20 @@ Use the `path` argument on `@RpcMethod`:
 
 REST success returns the encoded output directly. RPC success remains `{data: ...}`. GET routes also support HEAD unless an explicit HEAD route exists. Duplicate route shapes are rejected by generation, including parameter-name-only differences.
 
+## Route templates
+
+The generator, the REST router and the OpenAPI document read a route path by the same rules:
+
+- A path starts with `/`. `RestMapping` adds it when it is missing, so `RestMapping.get('users/:id')` is `/users/:id`.
+- A parameter fills a whole segment: `:` followed by an identifier (`[A-Za-z_][A-Za-z0-9_]*`), such as `/teams/:teamId/items/:id`. `/items/prefix-:id` and `/items:batch` are rejected; move the literal into its own segment.
+- Each parameter name is used once in a path.
+- A literal segment is written unencoded, without `%` escapes, `{` or `}`, `*`, `:`, `?`, `#` or whitespace. Request paths are matched decoded, so write `/menu/café`, not `/menu/caf%C3%A9`.
+- There are no optional or wildcard segments: `:id?`, `*` and `{id}` are rejected. Declare a second route without the segment, or use a query parameter.
+
+Trailing slashes and repeated slashes are ignored when matching. OpenAPI writes `:name` as `{name}` and keeps the rest of the spelling.
+
+An invalid template fails the build on the method, with the template, the offending segment and a hint on how to fix it. Hand-built routes follow the same rules: a `RestRouteRegistry` or an app given an `RpcHttpRoute` with an invalid path throws `RestRouteTemplateException` when it is built, and so does building an OpenAPI document from metadata with an invalid path.
+
 ## Input binding
 
 Given `PATCH /todos/:id`, put `id` in the path and update fields in the JSON body. GET/DELETE unbound fields default to the query string; other supported verbs default to body fields. Explicit `@FromPath`, `@FromQuery`, `@FromHeader`, or `RpcInputBinding` override defaults. See [DTO binding rules](/dart-orpc/guides/procedures-and-dtos).

@@ -1,5 +1,6 @@
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:build/build.dart';
+import 'package:dart_orpc_core/dart_orpc_core.dart';
 import 'package:test/test.dart';
 
 import 'support/generator_test_harness.dart';
@@ -113,6 +114,103 @@ final class SharedModule {
       );
 
       expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
+    });
+
+    for (final (template, segment, rule) in [
+      ('/a/:id?', ':id?', RestRouteTemplateRule.optionalParameter),
+      ('/a/:', ':', RestRouteTemplateRule.parameterName),
+      ('/a/:9a', ':9a', RestRouteTemplateRule.parameterName),
+      ('/a/:valid-name', ':valid-name', RestRouteTemplateRule.parameterName),
+      ('/a/{id}', '{id}', RestRouteTemplateRule.braceParameter),
+      ('/a/*', '*', RestRouteTemplateRule.wildcard),
+      ('/a/:*', ':*', RestRouteTemplateRule.wildcard),
+      ('/a/prefix-:id', 'prefix-:id', RestRouteTemplateRule.partialParameter),
+      ('/a/items:batch', 'items:batch', RestRouteTemplateRule.partialParameter),
+      ('/a/:id/b/:id', ':id', RestRouteTemplateRule.duplicateParameter),
+      ('/a/caf%C3%A9', 'caf%C3%A9', RestRouteTemplateRule.percentEncoded),
+      ('/a/%20', '%20', RestRouteTemplateRule.percentEncoded),
+      ('/a/b?c', 'b?c', RestRouteTemplateRule.invalidCharacter),
+      ('/a/b#c', 'b#c', RestRouteTemplateRule.invalidCharacter),
+      ('/a/b c', 'b c', RestRouteTemplateRule.invalidCharacter),
+    ]) {
+      test(
+        'Given a REST mapping at "$template" When the builder runs Then '
+        'it fails with the template, segment and ${rule.name} hint',
+        () async {
+          final run = await runModuleBuilder(
+            _validRpcModuleSource.replaceFirst(
+              "@RpcMethod(name: 'status')",
+              "@RpcMethod(name: 'status', path: RestMapping.get(r'$template'))",
+            ),
+          );
+
+          expect(run.succeeded, isFalse);
+          final errors = run.errors.join('\n');
+          expect(
+            errors,
+            contains('RPC method "status" declares an invalid REST'),
+          );
+          expect(errors, contains('"$template"'));
+          expect(errors, contains('segment "$segment"'));
+          expect(errors, contains(rule.hint));
+          expect(
+            run.outputs,
+            isNot(contains(AssetId('a', 'lib/example.orpc.dart'))),
+          );
+        },
+      );
+    }
+
+    test('Given an SSE mapping at "/events/:id?" When the builder runs Then '
+        'it fails with the optional-parameter hint', () async {
+      final run = await runModuleBuilder(
+        _validStreamingModuleSource.replaceFirst(
+          "RestMapping.sse('/channels/:channelId/messages')",
+          "RestMapping.sse('/events/:id?')",
+        ),
+      );
+
+      expect(run.succeeded, isFalse);
+      final errors = run.errors.join('\n');
+      expect(errors, contains('"/events/:id?"'));
+      expect(errors, contains('segment ":id?"'));
+      expect(errors, contains(RestRouteTemplateRule.optionalParameter.hint));
+    });
+
+    for (final (raw, normalized, parameter) in [
+      ('users/:id', '/users/:id', '@PathParam() String id'),
+      ('', '/', ''),
+    ]) {
+      test(
+        'Given a REST mapping at "$raw" When the builder runs Then the '
+        'path is normalized to "$normalized" and the build succeeds',
+        () async {
+          final run = await runModuleBuilder(
+            _unknownPathBindingSource
+                .replaceFirst(
+                  "RestMapping.get('/users/:id')",
+                  "RestMapping.get('$raw')",
+                )
+                .replaceFirst("@PathParam('slug') String id", parameter),
+          );
+
+          expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
+          expect(run.compactOutput, contains("path: '$normalized'"));
+        },
+      );
+    }
+
+    test('Given a route parameter that is not bound When the builder runs '
+        'Then the binding check names the core parser parameter', () async {
+      final run = await runModuleBuilder(
+        _missingPathBindingSource.replaceAll('/users/:id', '/users/:userId'),
+      );
+
+      expect(run.succeeded, isFalse);
+      expect(
+        run.errors.join('\n'),
+        contains('route "/users/:userId": userId.'),
+      );
     });
 
     test('When the builder runs for a valid module then it emits registry, metadata, app, and client code', () async {

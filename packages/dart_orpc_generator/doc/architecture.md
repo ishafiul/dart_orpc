@@ -29,7 +29,8 @@ through analysis once and emission once.
 Analyzer adapters shared by multiple generators. `dto_field_discovery.dart`
 enumerates public instance fields/getters and unnamed-constructor parameters
 with their types and original source elements. It does not decide field binding
-or emit code.
+or emit code. `rest_route_parsing.dart` builds a `RestRoutePattern` with the
+`dart_orpc_core` route template grammar.
 
 Module analysis merges member and constructor candidates, retaining source
 annotations and reporting conflicts. Field-reference generation deduplicates
@@ -43,8 +44,12 @@ path once and retains its emitted spelling, ordered parameter occurrences, and
 collision path/signature. DTO binding, explicit path-parameter validation,
 collision checks, and generated metadata use that same parsed value.
 
-Parsing preserves existing normalization and parameter-recognition behavior;
-it does not introduce a new route grammar or reject previously accepted paths.
+Parsing keeps the existing leading-slash normalization, then validates the
+normalized path with `RestRouteTemplate` from `dart_orpc_core`. Parameter names
+come from that parser, and an invalid template fails the build on the method.
+The model takes the parser as a function so it stays standalone;
+`analysis/rest_route_parsing.dart` (`parseRestRoutePattern`) passes the core
+parser in.
 Both shared directories are internal libraries imported by the generators,
 not parts of the module-generator library or public runtime exports.
 

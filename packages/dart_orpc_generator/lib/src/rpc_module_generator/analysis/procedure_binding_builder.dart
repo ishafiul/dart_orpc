@@ -19,7 +19,7 @@ _ResolvedProcedure _buildMethodBinding(
 
   final annotationReader = ConstantReader(methodAnnotation);
   final methodName = method.displayName;
-  final path = _readPathMapping(annotationReader);
+  final path = _readPathMapping(annotationReader, method);
   final description = annotationReader.peek('description')?.stringValue;
   final tags = _readTags(annotationReader);
   final errors = _resolveProcedureErrors(method, annotationReader);
@@ -311,9 +311,9 @@ String? _readResumeCursorKey(
     fail('needs DTO stream events, not "${eventType.getDisplayString()}".');
   }
   final cursor = ConstantReader(annotation).read('cursor').stringValue;
-  final candidate = discoverDtoConstructorParameters(
-    eventElement,
-  ).where((candidate) => candidate.name == cursor).firstOrNull;
+  final candidate = discoverDtoConstructorParameters(eventElement)
+      .where((candidate) => candidate.name == cursor)
+      .firstOrNull;
   if (candidate == null) {
     fail(
       'names cursor "$cursor", which is not a field of '
@@ -632,7 +632,10 @@ Object? _resolveCustomMetadataValue(
   );
 }
 
-_ResolvedPathMapping? _readPathMapping(ConstantReader annotationReader) {
+_ResolvedPathMapping? _readPathMapping(
+  ConstantReader annotationReader,
+  MethodElement method,
+) {
   final pathReader = annotationReader.peek('path');
   if (pathReader == null || pathReader.isNull) {
     return null;
@@ -662,8 +665,18 @@ _ResolvedPathMapping? _readPathMapping(ConstantReader annotationReader) {
   if (pathReader.read('isSse').boolValue && status != null && status != 200) {
     throw InvalidGenerationSourceError('SSE response status must be 200.');
   }
-  final route = RestRoutePattern.parse(pathReader.read('rawPath').stringValue);
-  if (route.collisionPath == '/rpc' || route.collisionPath.startsWith('/rpc/')) {
+  final RestRoutePattern route;
+  try {
+    route = parseRestRoutePattern(pathReader.read('rawPath').stringValue);
+  } on RestRouteTemplateException catch (error) {
+    throw InvalidGenerationSourceError(
+      'RPC method "${method.displayName}" declares an invalid REST path. '
+      '${error.message}',
+      element: method,
+    );
+  }
+  if (route.collisionPath == '/rpc' ||
+      route.collisionPath.startsWith('/rpc/')) {
     throw InvalidGenerationSourceError(
       'REST path "${route.path}" is reserved: /rpc and the paths under it '
       'serve RPC calls.',
@@ -693,14 +706,15 @@ List<String> _readTags(ConstantReader annotationReader) {
 bool _containsRpcFile(DartType type, Set<InterfaceElement> visited) {
   if (isRpcFileType(type)) return true;
   if (type is! InterfaceType) return false;
-  if (type.typeArguments.any((argument) => _containsRpcFile(argument, visited))) {
+  if (type.typeArguments.any(
+    (argument) => _containsRpcFile(argument, visited),
+  )) {
     return true;
   }
   final element = type.element;
   if (element.library.isInSdk || !visited.add(element)) return false;
-  return discoverDtoConstructorParameters(
-    element,
-  ).any((candidate) => _containsRpcFile(candidate.type, visited));
+  return discoverDtoConstructorParameters(element)
+      .any((candidate) => _containsRpcFile(candidate.type, visited));
 }
 
 /// Fails for a `Stream<T>` input that cannot be served: streamed inputs only
@@ -729,7 +743,8 @@ void _validateInputStream(
       'replayed after a reconnect.',
     );
   }
-  if (_streamEventType(eventType) != null || _isRawOrNullableStream(eventType)) {
+  if (_streamEventType(eventType) != null ||
+      _isRawOrNullableStream(eventType)) {
     fail('and may not take a nested Stream<Stream<T>>.');
   }
   if (_containsRpcFile(eventType, {})) {

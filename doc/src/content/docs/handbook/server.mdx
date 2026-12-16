@@ -89,7 +89,7 @@ final app = await const AppModule().buildRpcApp(
 
 This fragment assumes an application `webhooks` handler. Routes share the router of the generated REST routes: `:name` segments become path parameters, another method on a known path answers `405` with `Allow`, a GET route also answers HEAD, and a route that repeats another's method and path fails when the app is built. Middleware, CORS, rate limits, metrics, `onError` and `mapError` apply; an exception the handler throws becomes the usual error envelope. The body is read in full first, up to the app's body size limit.
 
-The handler gets a context with the app's bindings and whatever middleware bound, so it can call procedures with `context.invoke`. A route is not a procedure: it has no guards, OpenAPI entry or client method, so authenticate inside the handler or in middleware. Routes cannot use `/rpc` or the paths under it.
+The handler gets a context with the app's bindings and whatever middleware bound, so it can call procedures with `context.invoke`. A route is not a procedure: it has no guards, OpenAPI entry or client method, so authenticate inside the handler or in middleware. Routes cannot use `/rpc` or the paths under it. Their paths follow the same [route template rules](/dart-orpc/guides/rest-and-sse#route-templates) as generated routes, and an invalid one throws `RestRouteTemplateException` when the app is built.
 
 To read typed values from the request, use the decoders generated routes use. They answer a missing or invalid value with the same `BAD_REQUEST` and validation issue:
 
