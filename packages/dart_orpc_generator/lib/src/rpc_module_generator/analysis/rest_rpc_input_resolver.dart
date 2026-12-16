@@ -200,6 +200,7 @@ List<_ResolvedRestInputField> _resolveRestPathFields(
         jsonKey: field.jsonKey,
         typeCode: field.typeCode,
         wireName: routeParameter,
+        schema: field.schema,
         value: _restValueOfField(
           field,
           sourceLabel: 'path parameter',

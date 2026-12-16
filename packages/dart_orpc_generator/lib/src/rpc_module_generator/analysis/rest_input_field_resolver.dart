@@ -45,11 +45,13 @@ _ResolvedRestInputField _resolveRestInputFieldBinding(
     typeCode: field.typeCode,
     wireName: binding.wireName,
     value: value,
+    schema: field.schema,
   );
 }
 
 /// What [field] decodes into when bound to a [sourceLabel]; only query
-/// parameters may be lists.
+/// parameters may be lists. A field the DTO lets input omit, such as one
+/// with a default, may be absent.
 _RestValue _restValueOfField(
   _ResolvedDtoField field, {
   required String sourceLabel,
@@ -62,7 +64,14 @@ _RestValue _restValueOfField(
     element: element,
   );
   final allowList = sourceLabel == 'query parameter';
-  return _restValueOf(field.type, allowList: allowList, fail: fail) ??
+  return _restValueOf(
+        field.type,
+        allowList: allowList,
+        fail: fail,
+        // A route only matches with every path parameter present.
+        optional:
+            sourceLabel != 'path parameter' && field.schema?.required == false,
+      ) ??
       (throw InvalidGenerationSourceError(
         'REST-enabled RPC method "$methodName" only supports '
         '${_supportedRestValueTypes(allowList: allowList)} input DTO fields '

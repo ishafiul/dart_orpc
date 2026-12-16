@@ -328,7 +328,7 @@ String? _readResumeCursorKey(
       '"${type.getDisplayString()}".',
     );
   }
-  final wireName = _dtoJsonKeys(eventElement)[cursor] ?? cursor;
+  final wireName = _dtoSchemaFields(eventElement).jsonKeys[cursor] ?? cursor;
   if (!_httpToken.hasMatch(wireName)) {
     fail('has cursor JSON key "$wireName", which is not a plain name.');
   }

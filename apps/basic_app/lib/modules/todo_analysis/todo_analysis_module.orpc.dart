@@ -515,7 +515,7 @@ RestRouteRegistry _$createTodoAnalysisModuleRestRouteRegistryFromContainer(
           name: 'cursor',
           route: 'GET /todos/page',
         );
-        rawInput['limit'] = decodeRestValue(
+        rawInput['limit'] = decodeOptionalRestValue(
           rawValue: request.queryParameters['limit'],
           codec: RestValueCodec.integer,
           source: 'query parameter',
@@ -888,6 +888,9 @@ _$todoAnalysisModuleProcedureMetadata = ProcedureMetadataRegistry([
         wireName: 'limit',
         source: ProcedureParameterSourceKind.query,
         typeCode: 'int',
+        required: false,
+        constraints: DtoFieldConstraints(min: 1, max: 100),
+        defaultValue: 20,
       ),
     ],
   ),

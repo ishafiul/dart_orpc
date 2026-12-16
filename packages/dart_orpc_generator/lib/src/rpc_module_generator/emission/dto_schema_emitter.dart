@@ -131,6 +131,8 @@ String _dtoFieldLiteral(DtoFieldMetadata field) {
     if (!field.constraints.isEmpty)
       'constraints: ${_dtoConstraintsLiteral(field.constraints)}',
     if (field.customValidation) 'customValidation: true',
+    if (field.defaultValue case final value?)
+      'defaultValue: ${_metadataValueExpression(value)}',
   ];
   return 'DtoFieldMetadata(${arguments.join(', ')})';
 }
