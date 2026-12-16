@@ -7,15 +7,148 @@ Do not add release, package publication, or pub.dev tasks to this tracker.
 
 ## Ready
 
-Framework gaps found while designing ShopChat, an AI shopping assistant built
-on dart_orpc. Ordered by dependency: each item builds on the ones above it.
+Polish: gaps in the basics (routing, request decoding, errors, OpenAPI)
+found in an audit of the request path on 2026-12-16. Feature work is
+complete; fix these first. Highest priority first.
 
-## Backlog
-
+- [ ] **GEN-009 · P1 · Bug:** The generator and the runtime parse route
+  templates differently. The generator finds parameters with
+  `:([A-Za-z_][A-Za-z0-9_]*)` anywhere in the path; `RestRouteRegistry`
+  takes the whole segment after `:` as the name. `RestMapping.get('/a/:id?')`
+  binds `id` at build time but the router hands over `id?`, so every request
+  fails with `required`. The registry also accepts `/a/:id/b/:id` (the last
+  one wins), `/a/:` (an empty name), and `/a/{id}` or `/a/*` (silently
+  literal). Define one template grammar in core and enforce it in the
+  generator (as a build error with a hint), `RestRouteRegistry` and the
+  OpenAPI path conversion: one parameter per whole segment, a valid
+  identifier, unique names, a leading `/`, and no percent escapes in literal
+  segments (request paths are matched decoded).
+- [ ] **SEC-003 · P1 · Security:** REST routes never check `Content-Type`.
+  A `POST`/`PATCH`/`DELETE` route parses any body as JSON, including
+  `text/plain`, which browsers send cross-site without a CORS preflight. So
+  a cookie-authenticated app is open to CSRF, and the `415` that OpenAPI
+  documents for every REST body route is never sent. `POST /rpc` checks the
+  type, but it also accepts a request with no `Content-Type` (a `fetch` with
+  an untyped `Blob` body sends none, without a preflight) and
+  `multipart/form-data`, which a plain HTML form can post cross-site.
+  Require `application/json` (or `+json`) on REST body routes, require a
+  content type whenever there is a body, and give multipart and cookie-auth
+  apps a CSRF defense: a required custom header or an `Origin`/`Sec-Fetch-Site`
+  check.
+- [ ] **OAPI-005 · P2 · Bug:** Query and header parameters bound from DTO
+  fields are documented from their Dart type alone, so a field with a
+  default, such as `@Default(20) int limit`, is listed as required. Its
+  constraints and default are also lost: `TodoPageQueryDto.limit`
+  (`@HasMin(1) @HasMax(100) @Default(20)`) is documented as a bare
+  `{"type": "integer"}`. DTO schemas never document `default` either. Carry
+  whether the field is required, its `DtoFieldConstraints` and its default
+  value into `ProcedureParameterMetadata` and `DtoFieldMetadata`.
 - [ ] **OAPI-006 · P2 · DX:** `JsonSchemaGenerator` turns a type code it
   doesn't know (a DTO missing from the registry) into `{"type": "object"}`
   without a word. That hid GEN-008. Fail, or at least offer a strict mode,
   for DTO-like type codes that aren't in the registry.
+- [ ] **ERR-006 · P2 · Bug:** Error answers aren't all the envelope. An
+  unmatched path answers `404` with `text/plain` `Not Found` while every
+  other error is JSON. Every `405` (RPC, REST, OpenAPI, docs, health,
+  metrics) carries the code `BAD_REQUEST`, so the status and the code
+  disagree and clients see `BAD_REQUEST`. Add
+  `RpcErrorCode.methodNotAllowed` (`METHOD_NOT_ALLOWED`, 405), answer
+  unmatched paths with a `NOT_FOUND` envelope, and cover both in the client
+  and OpenAPI.
+- [ ] **HTTP-010 · P2 · Bug:** REST value codecs are looser than they say.
+  `RestValueCodec.number` accepts `NaN` and `Infinity`, which then fail
+  JSON encoding: `GET /d/NaN` answers `500`. `RestValueCodec.integer` is
+  documented as decimal but uses `int.tryParse`, which accepts `0x1F` (31)
+  and `+42`. A scalar query parameter sent twice (`?limit=1&limit=2`)
+  silently takes the last value. Accept only a finite JSON-number spelling
+  for `double`, a decimal `int` in range, and answer a repeated scalar with
+  `BAD_REQUEST`. This applies to DTO field bindings too.
+- [ ] **HTTP-011 · P2 · Bug:** `DateTime` path, query and header values
+  without an offset are read in the server's local time zone, so the same
+  request means a different instant on another server. `DateTime.tryParse`
+  also accepts forms OpenAPI's `date-time` (RFC 3339) does not:
+  `2026-01-31`, `20260131`, `2026-01-31 09:30`. Accept RFC 3339 with an
+  offset or `Z` only (`dateTime` and `dateTimeText`), and say so in the
+  `BAD_REQUEST` message.
+- [ ] **HTTP-012 · P3 · Bug:** Without CORS, `OPTIONS` on a REST route
+  answers `405` and `Allow` leaves `OPTIONS` out. Answer `OPTIONS` with
+  `204` and the route's `Allow` (RFC 9110 §9.3.7).
+- [ ] **OAPI-007 · P3 · DX:** `int` is documented as `integer` with no
+  `format: int64`, and nothing warns that the browser-safe contract loses
+  precision above 2^53 on Flutter web, where `int` is a JS number. Emit
+  `format: int64` and document the limit next to `dart_orpc_contract`.
+
+Security of the custom HTTP server (`rust_http`), from an audit on
+2026-12-16 that replaces the old catch-all HTTP-003. What held up:
+HTTP/1.1 framing refuses every smuggling vector tried (duplicate or listed
+`Content-Length`, CL with TE, TE twice or on HTTP/1.0, `Transfer-Encoding :`,
+obs-fold, chunk size overflow, NUL or CR in values). Pipelined requests and a
+body followed by a smuggled request are framed correctly. Header values with
+CR/LF can't split a response, the head has a fixed 30 s deadline, the h2,
+rustls and httparse crates are current, TLS uses rustls safe defaults, and
+prebuilt binaries are pinned by SHA-256.
+
+- [ ] **SEC-004 · P1 · Security:** HTTP/2 request bodies have no timeout
+  and are buffered whole. A stream whose body never finishes stays open
+  forever, and so does its connection: `expire` only closes connections
+  with no requests, and `body_timeout` is never applied in `h2.rs`. Each
+  connection may hold 128 streams, each buffering up to the body limit (1 MiB
+  in dart_orpc, 100 MiB in rust_http, no limit with
+  `maxRequestBodyBytes: null`). A few connections can pin gigabytes. Apply
+  the body timeout per stream (`RST_STREAM` or `408`), cap the bytes a
+  connection buffers, and add a test that stalls a stream. Found by reading
+  the code; confirm with the test first.
+- [ ] **SEC-005 · P1 · Security:** Nothing bounds a slow request body or
+  the number of connections. The body timeout restarts on every byte
+  (dart_orpc passes 121 s), so one byte every two minutes holds a connection
+  for as long as the body limit allows (a slow-POST attack). `maxConnections`
+  defaults to unlimited, so a few clients doing this run the process out of
+  file descriptors. Add a total body deadline or a minimum transfer rate,
+  and a default connection cap, and document both.
+- [ ] **SEC-006 · P1 · Security:** A Rust panic kills the whole Dart
+  process. Release builds use `panic = "abort"` and nothing catches a panic
+  per connection, so any reachable panic is a remote crash. Fuzzing covers
+  only head parsing and chunked bodies, for 60 s per pull request. Add fuzz
+  targets for the HTTP/1.1 connection state machine (pipelining, bodies,
+  upgrades), the h2 glue, WebSocket frames and response records, and run
+  them for longer on a schedule. Consider unwinding per connection so a
+  panic drops one connection instead of the server.
+- [ ] **SEC-007 · P2 · Security:** rust_http accepts requests RFC 9112
+  says to refuse. An HTTP/1.1 request without `Host`, or with two, gets
+  `200`; `dart:io` refuses a duplicate `Host`, and any handler calling
+  `headers.value('host')` throws on one. `CONNECT a:443` and `OPTIONS *`
+  reach handlers (the first one as path `443`). Methods aren't checked for
+  case: `get` reaches Dart, and dart_orpc's router uppercases it into a
+  `GET` match, though methods are case-sensitive. Refuse all of these with
+  `400` (or `405`/`501`) in Rust.
+- [ ] **SEC-008 · P2 · Security:** dart_orpc's WebSocket
+  `maxFrameBytes` (1 MiB) never reaches `RustWebSocket.upgrade`, so
+  rust_http accepts and buffers messages up to its own 16 MiB default before
+  Dart refuses them. Pass the limit through as `maxMessageSize`.
+- [ ] **SEC-009 · P2 · Security:** The rate limiter can be used to lock
+  everyone out. It is keyed by peer address, and once `maxKeys` identities
+  are tracked it refuses every new one. One client with an IPv6 /64 can
+  fill the table, and then no new client gets in. Key IPv6 peers by /64,
+  drop keys whose window has passed, and evict idle keys instead of refusing
+  new ones.
+- [ ] **SEC-010 · P2 · Security:** Nothing checks the supply chain: no
+  `cargo audit` or `cargo deny`, and no Dependabot for Cargo, pub or
+  Actions. Add a scheduled RustSec audit, `cargo deny` (advisories,
+  licenses, sources) and Dependabot.
+- [ ] **SEC-011 · P2 · Documentation:** There is no `SECURITY.md` (how to
+  report a vulnerability) and no threat model saying whether rust_http may
+  face the internet directly or belongs behind a reverse proxy. Add both,
+  plus a table of the security-relevant defaults (body, head and connection
+  limits, timeouts).
+- [ ] **SEC-012 · P3 · Security:** Small hardening items. The default
+  response headers include `x-xss-protection: 1; mode=block`, which is
+  deprecated and can cause XS-Leaks (set `0` or drop it). Heads accept bare
+  LF line endings while chunk lines refuse them; refuse both. The HTTP/2
+  path gives the multipart body limit to any type that starts with
+  `multipart/form-data`, where HTTP/1.1 compares the whole type.
+
+## Backlog
+
 - [ ] **GEN-007 · P2 · DX:** Generated `.orpc.dart` libraries import a
   provider type from the library that declares it, even when that is under
   another package's `lib/src/` (ShopChat's `LlmClient` comes in as
@@ -25,12 +158,6 @@ on dart_orpc. Ordered by dependency: each item builds on the ones above it.
 - [ ] **HTTP-006 · P2 · Feature:** Finish HTTP/2: stream request bodies to Dart,
   gzip on the helper thread, and WebSockets over HTTP/2 (RFC 8441).
 - [ ] **CLIENT-003 · P1 · Feature:** Add RPC batching.
-- [ ] **OAPI-005 · P2 · Bug:** Query and header parameters bound from DTO
-  fields are documented as required from their Dart type alone, so a field
-  with a default, such as `@Default(20) int limit`, is listed as required.
-  Carry whether the field is required into `ProcedureParameterMetadata`.
-- [ ] **HTTP-003 · P1 · Security:** Harden the custom HTTP implementation and expand
-  security and edge-case coverage.
 - [ ] **CLIENTGEN-001 · P1 · Feature:** Add non-Dart client generation.
 - [ ] **HTTP-009 · P2 · Fix:** On the `dart:io` backend, an SSE response (REST
   or RPC) notices a client that went away only on its next write, so with
@@ -63,13 +190,29 @@ on dart_orpc. Ordered by dependency: each item builds on the ones above it.
 
 ## In progress
 
-No items in progress.
+No item in progress.
 
 ## Blocked
 
 No blocked items.
 
 ## Done
+- [x] **BUG-009 · P1 · Bug:** REST path parameters are percent-decoded. The
+  path is split into segments before decoding, so `%2F` stays inside its
+  parameter, and an escape that is not UTF-8 is a `BAD_REQUEST`.
+  `RpcContext.path` and the new `RpcHttpRequest.decodedPath` are decoded too,
+  keeping `/`, `%` and control characters encoded. Breaking: handlers that
+  decoded values themselves now decode twice. A non-hex escape such as `%zz`
+  stays literal, because Dart's `Uri` rewrites it before the router sees it.
+
+- [x] **HTTP-013 · P1 · Bug:** The REST router picked the first registered
+  of several matching routes, so `GET /admin/products/low-stock` reached
+  an earlier `/admin/products/:id` and failed with `400`. The most specific
+  route now wins: the first literal segment, read left to right, beats a
+  parameter. Breaking: registration order no longer matters
+  ([#171](https://github.com/ishafiul/dart_orpc/issues/171),
+  [#173](https://github.com/ishafiul/dart_orpc/pull/173)).
+
 - [x] **TRANSPORT-007 · P1 · Feature:** `HttpRpcTransport` subscribes to server
   streams: `POST /rpc` or `/rpc/{method}` with `accept: text/event-stream`
   streams the procedure as SSE, and the transport reads it, so one HTTP
@@ -371,4 +514,5 @@ No blocked items.
 
 ## Pull requests
 
-No open pull requests.
+- [#173](https://github.com/ishafiul/dart_orpc/pull/173): HTTP-013, most
+  specific REST route wins.

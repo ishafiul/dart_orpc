@@ -30,6 +30,12 @@ curl -X PATCH http://127.0.0.1:3000/todos/1 \
 
 Use typed DTOs rather than manually rebuilding maps in controllers. Type conversion failures become API errors before service execution.
 
+## Encoded paths
+
+A request path is split into segments, then each segment is percent-decoded. `GET /todos/john%20doe` gives `id` as `john doe`, and an encoded slash stays inside its parameter: `/todos/a%2Fb` gives `a/b`. Write the literal segments of a route unencoded. An escape that does not decode to UTF-8, such as `/todos/%E2`, answers `BAD_REQUEST`.
+
+`RpcContext.path` and `RpcHttpRequest.decodedPath` are the decoded path, except that a `/`, `%` or control character inside a segment stays encoded. `RpcHttpRequest.path` is the path as received. Middleware that compares paths should use `decodedPath`.
+
 ## Per-request response controls
 
 For HTTP-specific status, headers, or cookies, read `context.binding(rpcHttpResponseKey)`. It may be absent over WebSocket.

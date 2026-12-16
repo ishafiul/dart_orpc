@@ -239,7 +239,16 @@ final class RpcHttpRequest {
   final _ResolvedRestRequest? _restRouting;
 
   final String method;
+
+  /// The request path as received, still percent-encoded. To compare it with
+  /// a route, use [decodedPath].
   final String path;
+
+  /// [path] with each segment percent-decoded, as REST routes match it. A
+  /// `/`, `%` or control character inside a segment stays encoded, so the
+  /// segments are still the ones that were requested. [RpcContext.path] is
+  /// this value.
+  String get decodedPath => _decodedPath(path);
   final Map<String, String> headers;
   final Map<String, String> queryParameters;
   final String _body;
@@ -553,12 +562,40 @@ final class _RestRequestPath {
   _RestRequestPath(String path) : normalized = _normalizePath(path);
 
   final String normalized;
-  late final List<String> segments = _splitPathSegments(normalized);
-  late final String canonical =
-      normalized.contains('//') ||
-          (normalized.length > 1 && normalized.endsWith('/'))
+  late final bool _isEncoded = normalized.contains('%');
+  bool _isMalformed = false;
+
+  /// The decoded segments. The path is split first, so an encoded `/` stays
+  /// inside its segment. A segment that cannot be decoded is kept as sent.
+  late final List<String> segments = _isEncoded
+      ? [
+          for (final segment in _splitPathSegments(normalized))
+            _decodeSegment(segment) ?? _keepMalformed(segment),
+        ]
+      : _splitPathSegments(normalized);
+
+  /// Whether a segment's percent escapes do not decode to UTF-8.
+  bool get isMalformed {
+    if (!_isEncoded) return false;
+    segments;
+    return _isMalformed;
+  }
+
+  /// The key for all-literal routes, or null when a segment holds a `/`,
+  /// which joined would read as two segments.
+  late final String? canonical =
+      _isEncoded && segments.any((segment) => segment.contains('/'))
+      ? null
+      : _isEncoded ||
+            normalized.contains('//') ||
+            (normalized.length > 1 && normalized.endsWith('/'))
       ? _canonicalPathForSegments(segments)
       : normalized;
+
+  String _keepMalformed(String segment) {
+    _isMalformed = true;
+    return segment;
+  }
 }
 
 final class _ResolvedRestRequest {
@@ -578,6 +615,12 @@ final class _ResolvedRestRequest {
 }
 
 /// Matches REST requests to registered routes.
+///
+/// A request path is split into segments and each is percent-decoded, so
+/// path parameters arrive decoded and an encoded `/` stays inside its
+/// parameter. Write the literal segments of a route unencoded. A path with an
+/// escape that is not UTF-8 matches nothing; serving it answers
+/// `BAD_REQUEST` when a route would otherwise take it.
 ///
 /// When several routes match a path, the more specific one wins: segments are
 /// compared left to right and the first literal segment beats a `:parameter`
@@ -644,8 +687,10 @@ final class RestRouteRegistry {
   }
 
   /// Resolves explicit HEAD routes before falling back to GET.
-  RestRouteMatch? matchRequest(RpcHttpRequest request) =>
-      _resolve(request).match;
+  RestRouteMatch? matchRequest(RpcHttpRequest request) {
+    final resolution = _resolve(request);
+    return resolution.path.isMalformed ? null : resolution.match;
+  }
 
   _ResolvedRestRequest _resolve(RpcHttpRequest request) {
     final cached = request._restRouting;
@@ -655,7 +700,8 @@ final class RestRouteRegistry {
   }
 
   RestRouteMatch? match({required String method, required String path}) {
-    return _match(method, _RestRequestPath(path));
+    final requestPath = _RestRequestPath(path);
+    return requestPath.isMalformed ? null : _match(method, requestPath);
   }
 
   RestRouteMatch? _match(String method, _RestRequestPath path) {
@@ -916,6 +962,14 @@ RpcHttpDispatch createRpcHttpDispatch({
     final restResolution = effectiveRestRoutes._resolve(request);
     final restMatch = restResolution.match;
     if (restMatch != null) {
+      if (restResolution.path.isMalformed) {
+        return _rpcErrorResponse(
+          RpcException.badRequest(
+            'Request path has a percent escape that is not valid UTF-8.',
+          ),
+          request,
+        );
+      }
       return _handleRestRequest(
         request,
         path: path,
@@ -1841,7 +1895,7 @@ FutureOr<RpcContext> _buildContext(
   return RpcContext(
     headers: request.headers,
     httpMethod: request.method,
-    path: path,
+    path: _decodedPath(path),
     bindings: localBindings.build(),
     cancellation: request.cancellation,
   );
@@ -2052,6 +2106,39 @@ Map<String, String> _pathParametersFor(
 String _canonicalPathForSegments(List<String> segments) {
   return segments.isEmpty ? '/' : '/${segments.join('/')}';
 }
+
+/// [segment] percent-decoded, or null when its escapes are not UTF-8.
+String? _decodeSegment(String segment) {
+  if (!segment.contains('%')) return segment;
+  try {
+    return Uri.decodeComponent(segment);
+  } on FormatException {
+    return null;
+  } on ArgumentError {
+    // An escape next to an unencoded non-ASCII character.
+    return null;
+  }
+}
+
+/// See [RpcHttpRequest.decodedPath].
+String _decodedPath(String path) {
+  if (!path.contains('%')) return path;
+  return path
+      .split('/')
+      .map(
+        (segment) =>
+            _decodeSegment(segment)?.replaceAllMapped(
+              _keptEncoded,
+              (match) => Uri.encodeComponent(match[0]!),
+            ) ??
+            segment,
+      )
+      .join('/');
+}
+
+/// What [_decodedPath] leaves encoded: the separator, the escape character and
+/// control characters, which would forge log lines.
+final _keptEncoded = RegExp(r'[/%\x00-\x1f\x7f-\x9f]');
 
 /// The non-empty segments of [path], in one fixed-length list. Counts first
 /// so it allocates only the list and the segment strings, not the empty
