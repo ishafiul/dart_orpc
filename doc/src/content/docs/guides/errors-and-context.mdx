@@ -58,7 +58,7 @@ throw RpcException.notFound('Todo not found.');
 throw RpcException.conflict('Version changed; reload and retry.');
 ```
 
-Factories also include `unauthorized`, `forbidden`, `cancelled`, `resourceExhausted`, `internalError`, `requestTimeout`, `payloadTooLarge`, `unavailable`, and `deadlineExceeded`. The general constructor takes any `RpcErrorCode`:
+Factories also include `unauthorized`, `forbidden`, `methodNotAllowed`, `cancelled`, `resourceExhausted`, `internalError`, `requestTimeout`, `payloadTooLarge`, `unavailable`, and `deadlineExceeded`. The general constructor takes any `RpcErrorCode`:
 
 ```dart
 throw const RpcException(
@@ -75,6 +75,7 @@ throw const RpcException(
 | `UNAUTHORIZED` | 401 |
 | `FORBIDDEN` | 403 |
 | `NOT_FOUND` | 404 |
+| `METHOD_NOT_ALLOWED` | 405 |
 | `REQUEST_TIMEOUT` | 408 |
 | `CONFLICT` | 409 |
 | `PAYLOAD_TOO_LARGE` | 413 |
@@ -85,6 +86,8 @@ throw const RpcException(
 | `INTERNAL_ERROR` | 500 |
 | `UNAVAILABLE` | 503 |
 | `DEADLINE_EXCEEDED` | 504 |
+
+The HTTP adapter answers with the same envelope before a request reaches a procedure. A path nothing serves answers 404 `NOT_FOUND`, also when OpenAPI or docs are turned off or a static asset is missing. A known path asked with a method it does not accept answers 405 `METHOD_NOT_ALLOWED`, with an `Allow` header listing the methods it does accept: `POST` for `/rpc`, `GET` for OpenAPI, docs, health and metrics, `GET, HEAD` for static assets, and the route's methods for REST. A generated client pointed at the wrong base URL therefore gets an `RpcException` with `NOT_FOUND`, not a transport error.
 
 Client code can compare `error.code == RpcErrorCode.notFound` and inspect `error.message`. Codes are equal when their wire names are. Unexpected transport/protocol failures use `RpcClientException`. Log original server exceptions through [`serverOptions.onError`](#observing-errors-with-onerror); keep exception text, credentials, and internals out of public errors.
 
