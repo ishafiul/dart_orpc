@@ -372,6 +372,7 @@ List<ToolDeclaration> toolsFor(RpcContext context) {
   final schemas = JsonSchemaGenerator(
     metadata.dtoSchemas,
     style: JsonSchemaStyle.inline, // no $ref, for Gemini function declarations
+    strict: true, // throw for a type without a schema, not an empty tool
   );
   return [
     for (final procedure in metadata.procedures.procedures)

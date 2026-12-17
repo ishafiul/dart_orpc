@@ -7,11 +7,11 @@ The current implementation emits **OpenAPI 3.0.3** from shared procedure metadat
 
 | API | Constructor/function arguments |
 | --- | --- |
-| `OpenApiDocumentOptions` | optional title/description; version defaults to `1.0.0`; servers defaults empty |
+| `OpenApiDocumentOptions` | optional title/description; version defaults to `1.0.0`; servers defaults empty; `strictSchemas` defaults to `false` |
 | `OpenApiServer` | required url, optional description; `.toJson()` |
-| `createOpenApiDocument` | required `title` and `ProcedureMetadataRegistry procedures`. Optional `version`, `description`, `servers`, and `DtoSchemaRegistry schemas` |
+| `createOpenApiDocument` | required `title` and `ProcedureMetadataRegistry procedures`. Optional `version`, `description`, `servers`, `DtoSchemaRegistry schemas`, and `strictSchemas` |
 | `createScalarHtml` | required title; openApiPath defaults to `/openapi.json` |
-| `JsonSchemaGenerator` | required `DtoSchemaRegistry schemas`; `style` defaults to `JsonSchemaStyle.selfContained` |
+| `JsonSchemaGenerator` | required `DtoSchemaRegistry schemas`; `style` defaults to `JsonSchemaStyle.selfContained`; `strict` defaults to `false` |
 
 Generated apps supply registries automatically and serve a startup document snapshot. Paths are the explicit REST/SSE mappings plus `POST /rpc/{method}` for each unary procedure without one. SSE adds event schema/terminal metadata; bearer declarations add security metadata.
 
@@ -39,7 +39,7 @@ final inputSchema = generator.procedureInput(procedure) ?? {'type': 'object'};
 | Method | Returns |
 | --- | --- |
 | `dto(name)` | the DTO's object schema; throws `ArgumentError` for an unknown name |
-| `type(typeCode)` | the schema of a type code from procedure metadata: a DTO name, `String`, `int`, `double`, `num`, `bool`, `JsonObject`, `List<T>`, `Map<String, T>` or `Object`, with `?` for nullable |
+| `type(typeCode)` | the schema of a type code from procedure metadata: a DTO name, `String`, `int`, `double`, `num`, `bool`, `JsonObject`, `List<T>`, `Map<String, T>`, `Object` or `Null`, with `?` for nullable |
 | `parameter(parameter)` | the schema of a REST path, query or header parameter's value, with its DTO field's constraints and default; never nullable, since `required` says whether it may be absent |
 | `procedureInput(procedure)` | the input schema, or `null` when the procedure takes no input |
 | `procedureOutput(procedure)` | the output schema (each event's, for a stream), or `null` for `void` |
@@ -53,3 +53,5 @@ Pick the `JsonSchemaStyle` that the consumer understands:
 | `inline` | written in place, no `$ref` | `type: [T, "null"]` or `anyOf` | Gemini `parametersJsonSchema` and other APIs that do not resolve references |
 
 The root of `dto` is always an object schema, in every style, as tool APIs require. Recursive DTOs work in `selfContained`; `inline` throws an `ArgumentError` naming the cycle. The JSON Schema styles write only standard keywords, so `x-dart-orpc-custom-validation` appears in OpenAPI only: strict tool APIs reject unknown keywords.
+
+A type code that is neither a JSON type nor a DTO in the registry, such as a DTO without `@luthor`, is written as an open `{"type": "object"}`. A tool built from that schema has no parameters, and the model calls it with none. Pass `strict: true` to throw an `ArgumentError` naming the type code instead. In the OpenAPI style, strict also throws for a DTO field that refers to a DTO missing from the registry, which otherwise becomes a `$ref` to a component the document does not hold. `OpenApiDocumentOptions(strictSchemas: true)` builds the generated OpenAPI document the same way; building it in a test with this option fails as soon as a contract type loses its schema.
