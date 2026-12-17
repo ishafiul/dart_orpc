@@ -212,6 +212,10 @@ void main() {
         ),
         RpcErrorCode.forbidden: RpcException.forbidden('m', details: details),
         RpcErrorCode.notFound: RpcException.notFound('m', details: details),
+        RpcErrorCode.methodNotAllowed: RpcException.methodNotAllowed(
+          'm',
+          details: details,
+        ),
         RpcErrorCode.conflict: RpcException.conflict('m', details: details),
         RpcErrorCode.resourceExhausted: RpcException.resourceExhausted(
           'm',

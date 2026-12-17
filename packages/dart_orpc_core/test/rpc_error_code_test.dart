@@ -21,16 +21,24 @@ final class _OutOfStock implements RpcErrorDetails {
 void main() {
   group('Given the built-in error codes', () {
     test('When listed Then every code is built in, once', () {
-      expect(RpcErrorCode.builtIn, hasLength(14));
+      expect(RpcErrorCode.builtIn, hasLength(15));
       expect(
         RpcErrorCode.builtIn.map((code) => code.wireName).toSet(),
-        hasLength(14),
+        hasLength(15),
       );
       expect(RpcErrorCode.builtIn.every((code) => code.isBuiltIn), isTrue);
     });
 
     test('When a built-in code is checked as custom Then it is invalid', () {
       expect(RpcErrorCode.notFound.isValidCustom, isFalse);
+    });
+
+    test('When METHOD_NOT_ALLOWED is decoded Then it is the 405 code', () {
+      expect(RpcErrorCode.methodNotAllowed.statusCode, 405);
+      expect(
+        RpcErrorCode.tryFromWire('METHOD_NOT_ALLOWED'),
+        same(RpcErrorCode.methodNotAllowed),
+      );
     });
   });
 

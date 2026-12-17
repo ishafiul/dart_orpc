@@ -62,6 +62,17 @@ final class RpcException implements Exception {
     );
   }
 
+  factory RpcException.methodNotAllowed(
+    String message, {
+    JsonObject? details,
+  }) {
+    return RpcException(
+      code: RpcErrorCode.methodNotAllowed,
+      message: message,
+      details: details,
+    );
+  }
+
   factory RpcException.conflict(String message, {JsonObject? details}) {
     return RpcException(
       code: RpcErrorCode.conflict,
