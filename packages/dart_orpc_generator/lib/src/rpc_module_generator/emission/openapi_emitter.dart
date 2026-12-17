@@ -19,6 +19,7 @@ void _writeOpenApiSections(StringBuffer buffer, _ModuleGenerationPlan context) {
     ..writeln('    servers: effectiveOptions.servers,')
     ..writeln('    procedures: ${names.createMetadataRegistryName}(),')
     ..writeln('    schemas: ${names.createDtoSchemaRegistryName}(),')
+    ..writeln('    strictSchemas: effectiveOptions.strictSchemas,')
     ..writeln('  );')
     ..writeln('}')
     ..writeln()

@@ -172,6 +172,7 @@ JsonObject _$createOrderModuleOpenApiDocument({
     servers: effectiveOptions.servers,
     procedures: _$createOrderModuleProcedureMetadataRegistry(),
     schemas: _$createOrderModuleDtoSchemaRegistry(),
+    strictSchemas: effectiveOptions.strictSchemas,
   );
 }
 

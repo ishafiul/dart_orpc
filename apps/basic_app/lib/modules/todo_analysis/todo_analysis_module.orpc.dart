@@ -1264,6 +1264,7 @@ JsonObject _$createTodoAnalysisModuleOpenApiDocument({
     servers: effectiveOptions.servers,
     procedures: _$createTodoAnalysisModuleProcedureMetadataRegistry(),
     schemas: _$createTodoAnalysisModuleDtoSchemaRegistry(),
+    strictSchemas: effectiveOptions.strictSchemas,
   );
 }
 

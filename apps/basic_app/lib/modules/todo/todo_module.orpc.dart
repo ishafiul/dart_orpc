@@ -1200,6 +1200,7 @@ JsonObject _$createTodoModuleOpenApiDocument({
     servers: effectiveOptions.servers,
     procedures: _$createTodoModuleProcedureMetadataRegistry(),
     schemas: _$createTodoModuleDtoSchemaRegistry(),
+    strictSchemas: effectiveOptions.strictSchemas,
   );
 }
 

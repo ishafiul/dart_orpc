@@ -1377,6 +1377,7 @@ JsonObject _$createAppModuleOpenApiDocument({OpenApiDocumentOptions? options}) {
     servers: effectiveOptions.servers,
     procedures: _$createAppModuleProcedureMetadataRegistry(),
     schemas: _$createAppModuleDtoSchemaRegistry(),
+    strictSchemas: effectiveOptions.strictSchemas,
   );
 }
 

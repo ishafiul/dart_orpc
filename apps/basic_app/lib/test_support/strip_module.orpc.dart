@@ -169,6 +169,7 @@ JsonObject _$createStripModuleOpenApiDocument({
     servers: effectiveOptions.servers,
     procedures: _$createStripModuleProcedureMetadataRegistry(),
     schemas: _$createStripModuleDtoSchemaRegistry(),
+    strictSchemas: effectiveOptions.strictSchemas,
   );
 }
 
