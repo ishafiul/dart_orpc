@@ -53,14 +53,16 @@ complete; fix these first. Highest priority first.
   that way, and basic_app's golden test builds it strictly. The default stays
   lenient, because an output DTO without `@luthor` is valid and has no
   schema. `JsonObject` and `Null` are now known type codes.
-- [ ] **ERR-006 · P2 · Bug:** Error answers aren't all the envelope. An
-  unmatched path answers `404` with `text/plain` `Not Found` while every
-  other error is JSON. Every `405` (RPC, REST, OpenAPI, docs, health,
-  metrics) carries the code `BAD_REQUEST`, so the status and the code
-  disagree and clients see `BAD_REQUEST`. Add
-  `RpcErrorCode.methodNotAllowed` (`METHOD_NOT_ALLOWED`, 405), answer
-  unmatched paths with a `NOT_FOUND` envelope, and cover both in the client
-  and OpenAPI.
+- [x] **ERR-006 · P2 · Bug:** Error answers weren't all the envelope. An
+  unmatched path answered `404` with `text/plain` `Not Found`, and every
+  `405` carried the code `BAD_REQUEST`. Now `RpcErrorCode.methodNotAllowed`
+  (`METHOD_NOT_ALLOWED`, 405) and `RpcException.methodNotAllowed` exist,
+  and every 405 (RPC, REST, OpenAPI, docs, health, metrics, static) uses it
+  with an `Allow` header. Unmatched paths, disabled OpenAPI and docs paths,
+  and missing static assets answer a `NOT_FOUND` envelope. Clients decode
+  both as `RpcException`; a client with a wrong base URL gets `NOT_FOUND`.
+  OpenAPI's `RpcErrorBody.code` lists the built-in codes, and every
+  operation's `default` response names both answers.
 - [ ] **HTTP-010 · P2 · Bug:** REST value codecs are looser than they say.
   `RestValueCodec.number` accepts `NaN` and `Infinity`, which then fail
   JSON encoding: `GET /d/NaN` answers `500`. `RestValueCodec.integer` is

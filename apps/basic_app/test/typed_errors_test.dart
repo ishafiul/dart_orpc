@@ -95,6 +95,61 @@ void main() {
     });
   });
 
+  group('Given a request the order module does not serve', () {
+    late Uri baseUri;
+
+    setUpAll(() async {
+      final app = await const OrderModule().buildRpcApp();
+      final server = await app.listen(
+        0,
+        hostname: InternetAddress.loopbackIPv4.address,
+      );
+      addTearDown(() => server.close(gracePeriod: const Duration(seconds: 1)));
+      baseUri = Uri.parse('http://${server.address.address}:${server.port}');
+    });
+
+    test(
+      'When the client posts to an unknown path Then it gets NOT_FOUND',
+      () async {
+        final transport = HttpRpcTransport(
+          baseUrl: baseUri.toString(),
+          endpointPath: '/api/rpc',
+        );
+        addTearDown(transport.close);
+        final client = const OrderModule().createClient(
+          transports: RpcClientTransports.unary(transport),
+        );
+
+        final error = await _rpcError(
+          client.order.place(const PlaceOrderDto(sku: 'a1', card: 'ok')),
+        );
+
+        expect(error.code, RpcErrorCode.notFound);
+        expect(error.statusCode, 404);
+      },
+    );
+
+    test(
+      'When a REST path gets the wrong method Then it is METHOD_NOT_ALLOWED',
+      () async {
+        final httpClient = HttpClient();
+        addTearDown(() => httpClient.close(force: true));
+        final request = await httpClient.getUrl(baseUri.resolve('/orders'));
+        final response = await request.close();
+        final body = jsonDecode(await utf8.decodeStream(response));
+
+        expect(response.statusCode, 405);
+        expect(response.headers.value('allow'), 'POST');
+        expect(body, {
+          'error': {
+            'code': 'METHOD_NOT_ALLOWED',
+            'message': 'REST endpoint only accepts POST requests.',
+          },
+        });
+      },
+    );
+  });
+
   group('Given the order module on an in-memory transport', () {
     test(
       'When an item is sold out Then the typed details survive the round trip',
