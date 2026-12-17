@@ -44,10 +44,15 @@ complete; fix these first. Highest priority first.
   default, when it is a JSON literal). OpenAPI parameters and DTO schemas
   document them, and a DTO field the DTO lets input omit may be absent from
   the query or headers.
-- [ ] **OAPI-006 · P2 · DX:** `JsonSchemaGenerator` turns a type code it
-  doesn't know (a DTO missing from the registry) into `{"type": "object"}`
-  without a word. That hid GEN-008. Fail, or at least offer a strict mode,
-  for DTO-like type codes that aren't in the registry.
+- [x] **OAPI-006 · P2 · DX:** `JsonSchemaGenerator` turned a type code it
+  didn't know (a DTO missing from the registry) into `{"type": "object"}`
+  without a word. That hid GEN-008. `JsonSchemaGenerator(strict: true)` now
+  throws an `ArgumentError` naming the type code, and in the OpenAPI style
+  also for a DTO field referring to a missing component.
+  `OpenApiDocumentOptions(strictSchemas: true)` builds the generated document
+  that way, and basic_app's golden test builds it strictly. The default stays
+  lenient, because an output DTO without `@luthor` is valid and has no
+  schema. `JsonObject` and `Null` are now known type codes.
 - [ ] **ERR-006 · P2 · Bug:** Error answers aren't all the envelope. An
   unmatched path answers `404` with `text/plain` `Not Found` while every
   other error is JSON. Every `405` (RPC, REST, OpenAPI, docs, health,
