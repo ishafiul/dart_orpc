@@ -44,14 +44,26 @@ enum JsonSchemaStyle {
 /// is deterministic. Field constraints map to the matching JSON Schema
 /// keywords (`minLength`, `maximum`, `pattern`, `format`, ...), and strict
 /// DTOs forbid unknown properties with `additionalProperties: false`.
+///
+/// A type code that names neither a JSON type nor a DTO in [schemas], such
+/// as a DTO without `@luthor`, is written as `{"type": "object"}`. Pass
+/// [strict] to throw instead, so a missing DTO fails loudly rather than
+/// leaving a tool or document without its parameters.
 final class JsonSchemaGenerator {
   const JsonSchemaGenerator(
     this.schemas, {
     this.style = JsonSchemaStyle.selfContained,
+    this.strict = false,
   });
 
   final DtoSchemaRegistry schemas;
   final JsonSchemaStyle style;
+
+  /// Whether a type code or DTO reference missing from [schemas] throws an
+  /// [ArgumentError] instead of being written as an open object, or, for a
+  /// DTO field in [JsonSchemaStyle.openApiComponent], as a reference to a
+  /// component that is not in the document.
+  final bool strict;
 
   /// The schema of the DTO named [name]: an object schema, or a `oneOf` of
   /// its variants for a union DTO.
@@ -70,11 +82,12 @@ final class JsonSchemaGenerator {
   /// The schema of [typeCode], a type as procedure metadata spells it: a
   /// DTO name or generic DTO instance such as `CursorPage<TodoDto>`,
   /// `String`, `int`, `double`, `num`, `bool`, `JsonObject`, `List<T>`,
-  /// `Map<String, T>` or `Object`, with `?` for nullable.
+  /// `Map<String, T>`, `Object` or `Null`, with `?` for nullable.
   ///
   /// Outside [JsonSchemaStyle.openApiComponent], a DTO at the root is written
   /// in place rather than referenced. A type code that is none of these is
-  /// written as `{"type": "object"}`.
+  /// written as `{"type": "object"}`, or throws an [ArgumentError] when
+  /// [strict] is set.
   JsonObject type(String typeCode) {
     final writer = _SchemaWriter(this);
     return writer.finish(writer.typeCode(typeCode, root: true));
@@ -231,7 +244,20 @@ final class _SchemaWriter {
       'int' => {'type': 'integer'},
       'double' || 'num' => {'type': 'number'},
       'bool' => {'type': 'boolean'},
+      'JsonObject' => {'type': 'object'},
       'Object' || 'dynamic' => <String, Object?>{},
+      // OpenAPI 3.0 has no null type; a nullable schema without a type is
+      // the closest it gets.
+      'Null' when _style == JsonSchemaStyle.openApiComponent => {
+        'nullable': true,
+      },
+      'Null' => {'type': 'null'},
+      _ when _generator.strict => throw ArgumentError.value(
+        code,
+        'typeCode',
+        'Not a JSON type or a DTO in the schema registry, so it has no '
+            'schema. Is the DTO missing @luthor?',
+      ),
       _ => {'type': 'object'},
     };
   }
@@ -276,9 +302,10 @@ final class _SchemaWriter {
     DtoObjectType(:final component) => switch (_generator.schemas[component]) {
       final schema? => _dtoReference(schema),
       // Unknown components keep their name, as OpenAPI always did.
-      null when _style == JsonSchemaStyle.openApiComponent => _componentRef(
-        component,
-      ),
+      null
+          when _style == JsonSchemaStyle.openApiComponent &&
+              !_generator.strict =>
+        _componentRef(component),
       null => throw ArgumentError(
         'DTO "$component" is referenced but not in the schema registry.',
       ),
