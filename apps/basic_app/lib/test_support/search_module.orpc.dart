@@ -309,6 +309,7 @@ JsonObject _$createSearchModuleOpenApiDocument({
     servers: effectiveOptions.servers,
     procedures: _$createSearchModuleProcedureMetadataRegistry(),
     schemas: _$createSearchModuleDtoSchemaRegistry(),
+    strictSchemas: effectiveOptions.strictSchemas,
   );
 }
 

@@ -839,6 +839,49 @@ void main() {
     );
   });
 
+  group('Given an output DTO missing from the schema registry', () {
+    JsonObject build({bool strictSchemas = false}) => createOpenApiDocument(
+      title: 'Example API',
+      strictSchemas: strictSchemas,
+      procedures: ProcedureMetadataRegistry([
+        const ProcedureMetadata(
+          rpcMethod: 'cart.get',
+          controllerNamespace: 'cart',
+          methodName: 'get',
+          outputTypeCode: 'CartDto',
+        ),
+      ]),
+    );
+
+    test('When the document is built Then the output is an open object', () {
+      final paths = build()['paths']! as JsonObject;
+      final operation =
+          (paths['/rpc/cart.get']! as JsonObject)['post']! as JsonObject;
+      final ok =
+          (operation['responses']! as JsonObject)['200']! as JsonObject;
+      final schema =
+          ((ok['content']! as JsonObject)['application/json']! as JsonObject)['schema']!
+              as JsonObject;
+
+      expect(schema['properties'], {
+        'data': {'type': 'object'},
+      });
+    });
+
+    test('When schemas are strict Then building the document throws', () {
+      expect(
+        () => build(strictSchemas: true),
+        throwsA(
+          isA<ArgumentError>().having(
+            (error) => error.invalidValue,
+            'invalidValue',
+            'CartDto',
+          ),
+        ),
+      );
+    });
+  });
+
   group('Given parameters bound from DTO fields', () {
     late List<Object?> parameters;
 

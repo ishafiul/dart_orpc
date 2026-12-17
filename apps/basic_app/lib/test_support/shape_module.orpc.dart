@@ -303,6 +303,7 @@ JsonObject _$createShapeModuleOpenApiDocument({
     servers: effectiveOptions.servers,
     procedures: _$createShapeModuleProcedureMetadataRegistry(),
     schemas: _$createShapeModuleDtoSchemaRegistry(),
+    strictSchemas: effectiveOptions.strictSchemas,
   );
 }
 

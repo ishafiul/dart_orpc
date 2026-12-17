@@ -49,6 +49,10 @@ void main() {
         run.generatedOutput,
         contains(r'schemas: _$createAppModuleDtoSchemaRegistry(),'),
       );
+      expect(
+        run.generatedOutput,
+        contains('strictSchemas: effectiveOptions.strictSchemas,'),
+      );
       expect(run.generatedOutput, isNot(contains('OpenApiSchemaComponent')));
       expect(
         run.generatedOutput,

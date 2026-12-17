@@ -130,6 +130,7 @@ JsonObject _$createDatabaseModuleOpenApiDocument({
     servers: effectiveOptions.servers,
     procedures: _$createDatabaseModuleProcedureMetadataRegistry(),
     schemas: _$createDatabaseModuleDtoSchemaRegistry(),
+    strictSchemas: effectiveOptions.strictSchemas,
   );
 }
 

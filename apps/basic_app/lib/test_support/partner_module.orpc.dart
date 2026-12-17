@@ -179,6 +179,7 @@ JsonObject _$createPartnerModuleOpenApiDocument({
     servers: effectiveOptions.servers,
     procedures: _$createPartnerModuleProcedureMetadataRegistry(),
     schemas: _$createPartnerModuleDtoSchemaRegistry(),
+    strictSchemas: effectiveOptions.strictSchemas,
   );
 }
 

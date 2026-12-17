@@ -311,6 +311,117 @@ void main() {
     test('When the name is unknown then it falls back to an object', () {
       expect(generator.type('SomethingElse'), {'type': 'object'});
     });
+
+    test('When it is Null then the schema accepts only null', () {
+      expect(generator.type('Null'), {'type': 'null'});
+      expect(
+        JsonSchemaGenerator(
+          registry,
+          style: JsonSchemaStyle.openApiComponent,
+        ).type('Null'),
+        {'nullable': true},
+      );
+    });
+  });
+
+  group('Given strict mode', () {
+    late JsonSchemaGenerator generator;
+
+    setUp(() {
+      generator = JsonSchemaGenerator(registry, strict: true);
+    });
+
+    test('When a type code is unknown Then it throws naming it', () {
+      expect(
+        () => generator.type('MissingDto'),
+        throwsA(
+          isA<ArgumentError>()
+              .having((error) => error.invalidValue, 'invalidValue', 'MissingDto')
+              .having((error) => error.message, 'message', contains('@luthor')),
+        ),
+      );
+    });
+
+    test('When an unknown type is nested or nullable Then it throws', () {
+      expect(() => generator.type('MissingDto?'), throwsArgumentError);
+      expect(() => generator.type('List<MissingDto>'), throwsArgumentError);
+      expect(
+        () => generator.type('Map<String, MissingDto>'),
+        throwsArgumentError,
+      );
+    });
+
+    test('When types are JSON types or DTOs Then they are written', () {
+      expect(generator.type('JsonObject'), {'type': 'object'});
+      expect(generator.type('Object?'), <String, Object?>{});
+      expect(generator.type('Null'), {'type': 'null'});
+      expect(generator.type('List<int>'), {
+        'type': 'array',
+        'items': {'type': 'integer'},
+      });
+      expect(generator.type('ProductDto'), generator.dto('ProductDto'));
+    });
+
+    test('When a procedure input is unknown Then it throws', () {
+      const procedure = ProcedureMetadata(
+        rpcMethod: 'cart.add',
+        controllerNamespace: 'cart',
+        methodName: 'add',
+        inputTypeCode: 'AddToCartDto',
+        outputTypeCode: 'void',
+      );
+
+      expect(() => generator.procedureInput(procedure), throwsArgumentError);
+    });
+
+    test('When a parameter type is unknown Then it throws', () {
+      expect(
+        () => generator.parameter(
+          const ProcedureParameterMetadata(
+            parameterName: 'filter',
+            wireName: 'filter',
+            source: ProcedureParameterSourceKind.query,
+            typeCode: 'MissingDto',
+          ),
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test(
+      'When an OpenAPI DTO field refers to a missing DTO Then it throws',
+      () {
+        final dangling = DtoSchemaRegistry(const [
+          DtoSchemaMetadata(
+            name: 'CartDto',
+            fields: [
+              DtoFieldMetadata(
+                wireName: 'item',
+                type: DtoObjectType('MissingDto'),
+              ),
+            ],
+          ),
+        ]);
+
+        expect(
+          JsonSchemaGenerator(
+            dangling,
+            style: JsonSchemaStyle.openApiComponent,
+          ).dto('CartDto'),
+          containsPair('properties', {
+            'item': {r'$ref': '#/components/schemas/MissingDto'},
+          }),
+        );
+        expect(
+          () => JsonSchemaGenerator(
+            dangling,
+            style: JsonSchemaStyle.openApiComponent,
+            strict: true,
+          ).dto('CartDto'),
+          throwsArgumentError,
+        );
+      },
+    );
   });
 
   group('Given REST parameter metadata', () {

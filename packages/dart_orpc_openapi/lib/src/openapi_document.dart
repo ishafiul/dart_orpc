@@ -23,12 +23,18 @@ final class OpenApiDocumentOptions {
     this.version = '1.0.0',
     this.description,
     this.servers = const [],
+    this.strictSchemas = false,
   });
 
   final String? title;
   final String version;
   final String? description;
   final List<OpenApiServer> servers;
+
+  /// Whether building the document throws an [ArgumentError] for a type
+  /// that has no schema, such as a DTO without `@luthor`, instead of
+  /// describing it as an open object. See [JsonSchemaGenerator.strict].
+  final bool strictSchemas;
 }
 
 JsonObject createOpenApiDocument({
@@ -38,10 +44,12 @@ JsonObject createOpenApiDocument({
   Iterable<OpenApiServer> servers = const [],
   required ProcedureMetadataRegistry procedures,
   DtoSchemaRegistry? schemas,
+  bool strictSchemas = false,
 }) {
   final generator = JsonSchemaGenerator(
     schemas ?? DtoSchemaRegistry(const []),
     style: JsonSchemaStyle.openApiComponent,
+    strict: strictSchemas,
   );
   final paths = _buildPaths(procedures, generator);
   final componentSchemas = _buildComponentSchemas(generator);

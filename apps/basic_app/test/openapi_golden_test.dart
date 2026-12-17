@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:basic_app/basic_app.dart';
+import 'package:dart_orpc/dart_orpc.dart';
 import 'package:test/test.dart';
 
 const _goldenPath = 'test/goldens/openapi.json';
@@ -42,6 +43,22 @@ void main() {
             'is intended, review it and run: $_updateGoldensCommand\n'
             '${differences.join('\n')}',
       );
+    });
+
+    test('When schemas are strict then every type has a schema', () {
+      final strict = jsonDecode(
+        jsonEncode(
+          const AppModule().openApiDocument(
+            options: OpenApiDocumentOptions(
+              title: basicAppOpenApiOptions.title,
+              description: basicAppOpenApiOptions.description,
+              strictSchemas: true,
+            ),
+          ),
+        ),
+      );
+
+      expect(_jsonDifferences(document, strict), isEmpty);
     });
   });
 

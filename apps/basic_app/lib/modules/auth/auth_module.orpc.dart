@@ -295,6 +295,7 @@ JsonObject _$createAuthModuleOpenApiDocument({
     servers: effectiveOptions.servers,
     procedures: _$createAuthModuleProcedureMetadataRegistry(),
     schemas: _$createAuthModuleDtoSchemaRegistry(),
+    strictSchemas: effectiveOptions.strictSchemas,
   );
 }
 
