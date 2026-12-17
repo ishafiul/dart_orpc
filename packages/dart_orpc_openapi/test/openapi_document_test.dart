@@ -57,6 +57,21 @@ void main() {
       ]);
     });
 
+    test('When read then code lists every built-in code', () {
+      final code =
+          (errorBody['properties'] as JsonObject)['code'] as JsonObject;
+
+      expect(code['type'], 'string');
+      expect(code.containsKey('enum'), isFalse);
+      for (final builtIn in RpcErrorCode.builtIn) {
+        expect(
+          code['description'],
+          contains('`${builtIn.wireName}` (${builtIn.statusCode})'),
+        );
+      }
+      expect(code['description'], contains('`METHOD_NOT_ALLOWED` (405)'));
+    });
+
     test('When read then details is an open object', () {
       final details =
           (errorBody['properties'] as JsonObject)['details'] as JsonObject;
@@ -120,6 +135,34 @@ void main() {
       expect(details['additionalProperties'], isTrue);
     });
   });
+
+  test(
+    'Given an operation When its default response is read Then it names the '
+    'NOT_FOUND and METHOD_NOT_ALLOWED answers',
+    () {
+      final document = createOpenApiDocument(
+        title: 'API',
+        procedures: ProcedureMetadataRegistry([
+          const ProcedureMetadata(
+            rpcMethod: 'items.list',
+            controllerNamespace: 'items',
+            methodName: 'list',
+            outputTypeCode: 'String',
+          ),
+        ]),
+      );
+      final operation =
+          ((document['paths']! as JsonObject)['/rpc/items.list']!
+                  as JsonObject)['post']!
+              as JsonObject;
+      final fallback =
+          (operation['responses']! as JsonObject)['default']! as JsonObject;
+
+      expect(fallback['description'], contains('404 `NOT_FOUND`'));
+      expect(fallback['description'], contains('405 `METHOD_NOT_ALLOWED`'));
+      expect(fallback['description'], contains('`Allow`'));
+    },
+  );
 
   group('Given createOpenApiDocument', () {
     test('When passed REST procedure metadata and Luthor schemas then it builds an OpenAPI document with components', () {
