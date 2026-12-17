@@ -119,14 +119,14 @@ void main() {
       expect(response.headers.value('allow'), 'POST');
       expect(jsonDecode(response.body), {
         'error': {
-          'code': 'BAD_REQUEST',
+          'code': 'METHOD_NOT_ALLOWED',
           'message': 'RPC endpoint only accepts POST requests.',
         },
       });
     });
 
     test(
-      'When requesting a non-RPC path then it returns a plain 404 response',
+      'When requesting an unknown path then it returns a NOT_FOUND envelope',
       () async {
         final response = await _send(
           baseUri.resolve('/missing'),
@@ -134,7 +134,16 @@ void main() {
         );
 
         expect(response.statusCode, HttpStatus.notFound);
-        expect(response.body, 'Not Found');
+        expect(
+          response.headers.value('content-type'),
+          contains('application/json'),
+        );
+        expect(jsonDecode(response.body), {
+          'error': {
+            'code': 'NOT_FOUND',
+            'message': 'No endpoint matches this path.',
+          },
+        });
       },
     );
 
@@ -169,7 +178,7 @@ void main() {
       expect(response.headers.value('allow'), 'GET, HEAD');
       expect(jsonDecode(response.body), {
         'error': {
-          'code': 'BAD_REQUEST',
+          'code': 'METHOD_NOT_ALLOWED',
           'message': 'REST endpoint only accepts GET, HEAD requests.',
         },
       });

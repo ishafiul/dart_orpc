@@ -208,7 +208,7 @@ void main() {
         expect(response.headers['allow'], 'GET, HEAD');
         expect(jsonDecode(response.body as String), {
           'error': {
-            'code': 'BAD_REQUEST',
+            'code': 'METHOD_NOT_ALLOWED',
             'message': 'REST endpoint only accepts GET, HEAD requests.',
           },
         });
