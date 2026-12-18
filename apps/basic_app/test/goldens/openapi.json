@@ -135,6 +135,7 @@
       "RpcErrorBody": {
         "properties": {
           "code": {
+            "description": "Machine-readable error code. Built-in codes: `BAD_REQUEST` (400), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `CONFLICT` (409), `REQUEST_TIMEOUT` (408), `PAYLOAD_TOO_LARGE` (413), `UNSUPPORTED_MEDIA_TYPE` (415), `HEADERS_TOO_LARGE` (431), `CANCELLED` (499), `RESOURCE_EXHAUSTED` (429), `UNAVAILABLE` (503), `DEADLINE_EXCEEDED` (504), `INTERNAL_ERROR` (500). Procedures may declare application codes as well; a client that does not know a code should fall back to the HTTP status.",
             "type": "string"
           },
           "details": {
@@ -501,7 +502,7 @@
                 }
               }
             },
-            "description": "Error response."
+            "description": "Error response. A path the server does not serve answers 404 `NOT_FOUND`, and a path asked with a method it does not accept answers 405 `METHOD_NOT_ALLOWED` with an `Allow` header listing the methods it does."
           }
         },
         "tags": [
@@ -582,7 +583,7 @@
                 }
               }
             },
-            "description": "Error response."
+            "description": "Error response. A path the server does not serve answers 404 `NOT_FOUND`, and a path asked with a method it does not accept answers 405 `METHOD_NOT_ALLOWED` with an `Allow` header listing the methods it does."
           }
         },
         "tags": [
@@ -643,7 +644,7 @@
                 }
               }
             },
-            "description": "Error response."
+            "description": "Error response. A path the server does not serve answers 404 `NOT_FOUND`, and a path asked with a method it does not accept answers 405 `METHOD_NOT_ALLOWED` with an `Allow` header listing the methods it does."
           }
         },
         "security": [
@@ -747,7 +748,7 @@
                 }
               }
             },
-            "description": "Error response."
+            "description": "Error response. A path the server does not serve answers 404 `NOT_FOUND`, and a path asked with a method it does not accept answers 405 `METHOD_NOT_ALLOWED` with an `Allow` header listing the methods it does."
           }
         },
         "security": [
@@ -793,7 +794,7 @@
                 }
               }
             },
-            "description": "Error response."
+            "description": "Error response. A path the server does not serve answers 404 `NOT_FOUND`, and a path asked with a method it does not accept answers 405 `METHOD_NOT_ALLOWED` with an `Allow` header listing the methods it does."
           }
         },
         "tags": [
@@ -854,7 +855,7 @@
                 }
               }
             },
-            "description": "Error response."
+            "description": "Error response. A path the server does not serve answers 404 `NOT_FOUND`, and a path asked with a method it does not accept answers 405 `METHOD_NOT_ALLOWED` with an `Allow` header listing the methods it does."
           }
         },
         "security": [
@@ -961,7 +962,7 @@
                 }
               }
             },
-            "description": "Error response."
+            "description": "Error response. A path the server does not serve answers 404 `NOT_FOUND`, and a path asked with a method it does not accept answers 405 `METHOD_NOT_ALLOWED` with an `Allow` header listing the methods it does."
           }
         },
         "security": [
@@ -1073,7 +1074,7 @@
                 }
               }
             },
-            "description": "Error response."
+            "description": "Error response. A path the server does not serve answers 404 `NOT_FOUND`, and a path asked with a method it does not accept answers 405 `METHOD_NOT_ALLOWED` with an `Allow` header listing the methods it does."
           }
         },
         "security": [
@@ -1171,7 +1172,7 @@
                 }
               }
             },
-            "description": "Error response."
+            "description": "Error response. A path the server does not serve answers 404 `NOT_FOUND`, and a path asked with a method it does not accept answers 405 `METHOD_NOT_ALLOWED` with an `Allow` header listing the methods it does."
           }
         },
         "security": [
@@ -1267,7 +1268,7 @@
                 }
               }
             },
-            "description": "Error response."
+            "description": "Error response. A path the server does not serve answers 404 `NOT_FOUND`, and a path asked with a method it does not accept answers 405 `METHOD_NOT_ALLOWED` with an `Allow` header listing the methods it does."
           }
         },
         "security": [
@@ -1404,7 +1405,7 @@
                 }
               }
             },
-            "description": "Error response."
+            "description": "Error response. A path the server does not serve answers 404 `NOT_FOUND`, and a path asked with a method it does not accept answers 405 `METHOD_NOT_ALLOWED` with an `Allow` header listing the methods it does."
           }
         },
         "security": [
@@ -1566,7 +1567,7 @@
                 }
               }
             },
-            "description": "Error response."
+            "description": "Error response. A path the server does not serve answers 404 `NOT_FOUND`, and a path asked with a method it does not accept answers 405 `METHOD_NOT_ALLOWED` with an `Allow` header listing the methods it does."
           }
         },
         "security": [
@@ -1664,7 +1665,7 @@
                 }
               }
             },
-            "description": "Error response."
+            "description": "Error response. A path the server does not serve answers 404 `NOT_FOUND`, and a path asked with a method it does not accept answers 405 `METHOD_NOT_ALLOWED` with an `Allow` header listing the methods it does."
           }
         },
         "security": [

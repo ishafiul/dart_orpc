@@ -557,7 +557,7 @@ JsonObject _errorResponses(
         },
       },
     'default': {
-      'description': 'Error response.',
+      'description': _defaultErrorDescription,
       'content': {
         'application/json': {'schema': _schemaRef('RpcErrorResponse')},
       },
@@ -645,6 +645,22 @@ JsonObject _buildParameter(
   };
 }
 
+/// The `default` response: errors any request can meet, including those the
+/// server answers before reaching an operation.
+const _defaultErrorDescription =
+    'Error response. A path the server does not serve answers 404 '
+    '`NOT_FOUND`, and a path asked with a method it does not accept answers '
+    '405 `METHOD_NOT_ALLOWED` with an `Allow` header listing the methods it '
+    'does.';
+
+/// `error.code`: the built-in codes with their statuses, which a procedure's
+/// declared application codes extend.
+final _errorCodeDescription =
+    'Machine-readable error code. Built-in codes: '
+    '${[for (final code in RpcErrorCode.builtIn) '`${code.wireName}` (${code.statusCode})'].join(', ')}. '
+    'Procedures may declare application codes as well; a client that does '
+    'not know a code should fall back to the HTTP status.';
+
 /// `error.details.issues`: the framework's validation issues, in order.
 const _validationIssuesSchema = <String, Object?>{
   'type': 'array',
@@ -687,7 +703,7 @@ JsonObject _buildComponentSchemas(JsonSchemaGenerator generator) {
       'type': 'object',
       'required': ['code', 'message'],
       'properties': {
-        'code': {'type': 'string'},
+        'code': {'type': 'string', 'description': _errorCodeDescription},
         'message': {'type': 'string'},
         'details': {
           'type': 'object',

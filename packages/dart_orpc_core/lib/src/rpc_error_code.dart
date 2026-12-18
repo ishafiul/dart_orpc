@@ -24,6 +24,10 @@ final class RpcErrorCode {
   static const unauthorized = RpcErrorCode('UNAUTHORIZED', 401);
   static const forbidden = RpcErrorCode('FORBIDDEN', 403);
   static const notFound = RpcErrorCode('NOT_FOUND', 404);
+
+  /// The HTTP adapter's answer to a known path asked with a method it does
+  /// not accept; the response's `Allow` header lists the ones it does.
+  static const methodNotAllowed = RpcErrorCode('METHOD_NOT_ALLOWED', 405);
   static const conflict = RpcErrorCode('CONFLICT', 409);
   static const requestTimeout = RpcErrorCode('REQUEST_TIMEOUT', 408);
   static const payloadTooLarge = RpcErrorCode('PAYLOAD_TOO_LARGE', 413);
@@ -44,6 +48,7 @@ final class RpcErrorCode {
     unauthorized,
     forbidden,
     notFound,
+    methodNotAllowed,
     conflict,
     requestTimeout,
     payloadTooLarge,

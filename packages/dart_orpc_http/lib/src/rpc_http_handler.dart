@@ -1015,14 +1015,9 @@ RpcHttpDispatch createRpcHttpDispatch({
     }
     if (allowedMethods.isNotEmpty) {
       final allowHeader = allowedMethods.join(', ');
-      return _jsonResponse(
-        HttpStatus.methodNotAllowed,
-        encodeRpcError(
-          RpcException.badRequest(
-            'REST endpoint only accepts $allowHeader requests.',
-          ),
-        ).json,
-        extraHeaders: {'allow': allowHeader},
+      return _methodNotAllowedResponse(
+        'REST endpoint only accepts $allowHeader requests.',
+        allow: allowHeader,
       );
     }
 
@@ -1045,10 +1040,23 @@ RpcHttpDispatch createRpcHttpDispatch({
   };
 }
 
-const _notFoundResponse = RpcHttpResponse(
-  statusCode: HttpStatus.notFound,
-  headers: {'content-type': 'text/plain; charset=utf-8'},
-  body: 'Not Found',
+/// The answer to a path nothing serves: a `NOT_FOUND` error envelope, like
+/// every other error.
+final _notFoundResponse = _jsonResponse(
+  HttpStatus.notFound,
+  encodeRpcError(RpcException.notFound('No endpoint matches this path.')).json,
+);
+
+/// The answer to a known path asked with a method it does not accept: a
+/// `METHOD_NOT_ALLOWED` error envelope, with the methods it does accept in
+/// [allow].
+RpcHttpResponse _methodNotAllowedResponse(
+  String message, {
+  required String allow,
+}) => _jsonResponse(
+  HttpStatus.methodNotAllowed,
+  encodeRpcError(RpcException.methodNotAllowed(message)).json,
+  extraHeaders: {'allow': allow},
 );
 
 RpcHttpHandler _applyMiddleware(
@@ -1159,15 +1167,9 @@ Future<RpcHttpResponse> _handleRpcRequest(
   required bool sseFlushEachChunk,
 }) async {
   if (request.method != 'POST') {
-    return _jsonResponse(
-      HttpStatus.methodNotAllowed,
-      const RpcErrorResponse(
-        error: RpcErrorBody(
-          code: 'BAD_REQUEST',
-          message: 'RPC endpoint only accepts POST requests.',
-        ),
-      ).toJson(),
-      extraHeaders: const {'allow': 'POST'},
+    return _methodNotAllowedResponse(
+      'RPC endpoint only accepts POST requests.',
+      allow: 'POST',
     );
   }
 
@@ -1554,20 +1556,13 @@ Future<RpcHttpResponse> _handleOpenApiRequest(
   required Object? encodedDocument,
 }) async {
   if (encodedDocument == null) {
-    return const RpcHttpResponse(
-      statusCode: HttpStatus.notFound,
-      headers: {'content-type': 'text/plain; charset=utf-8'},
-      body: 'Not Found',
-    );
+    return _notFoundResponse;
   }
 
   if (request.method != 'GET') {
-    return _jsonResponse(
-      HttpStatus.methodNotAllowed,
-      encodeRpcError(
-        RpcException.badRequest('OpenAPI endpoint only accepts GET requests.'),
-      ).json,
-      extraHeaders: const {'allow': 'GET'},
+    return _methodNotAllowedResponse(
+      'OpenAPI endpoint only accepts GET requests.',
+      allow: 'GET',
     );
   }
 
@@ -1583,20 +1578,13 @@ Future<RpcHttpResponse> _handleDocsRequest(
   required String? docsHtml,
 }) async {
   if (docsHtml == null) {
-    return const RpcHttpResponse(
-      statusCode: HttpStatus.notFound,
-      headers: {'content-type': 'text/plain; charset=utf-8'},
-      body: 'Not Found',
-    );
+    return _notFoundResponse;
   }
 
   if (request.method != 'GET') {
-    return _jsonResponse(
-      HttpStatus.methodNotAllowed,
-      encodeRpcError(
-        RpcException.badRequest('Docs endpoint only accepts GET requests.'),
-      ).json,
-      extraHeaders: const {'allow': 'GET'},
+    return _methodNotAllowedResponse(
+      'Docs endpoint only accepts GET requests.',
+      allow: 'GET',
     );
   }
 
@@ -1612,15 +1600,9 @@ Future<RpcHttpResponse> _handleStaticRequest(
   required RpcHttpStaticOptions options,
 }) async {
   if (request.method != 'GET' && request.method != 'HEAD') {
-    return _jsonResponse(
-      HttpStatus.methodNotAllowed,
-      const RpcErrorResponse(
-        error: RpcErrorBody(
-          code: 'BAD_REQUEST',
-          message: 'Static assets only accept GET or HEAD requests.',
-        ),
-      ).toJson(),
-      extraHeaders: const {'allow': 'GET, HEAD'},
+    return _methodNotAllowedResponse(
+      'Static assets only accept GET or HEAD requests.',
+      allow: 'GET, HEAD',
     );
   }
 
@@ -1871,12 +1853,9 @@ Future<RpcHttpResponse> _handleHealthRequest(
   FutureOr<bool> Function()? check,
 }) async {
   if (request.method != 'GET') {
-    return _jsonResponse(
-      HttpStatus.methodNotAllowed,
-      encodeRpcError(
-        RpcException.badRequest('Health endpoint only accepts GET requests.'),
-      ).json,
-      extraHeaders: const {'allow': 'GET'},
+    return _methodNotAllowedResponse(
+      'Health endpoint only accepts GET requests.',
+      allow: 'GET',
     );
   }
 
@@ -1905,12 +1884,9 @@ Future<RpcHttpResponse> _handleMetricsRequest(
   RpcHttpMetricsCollector? collector,
 }) async {
   if (request.method != 'GET') {
-    return _jsonResponse(
-      HttpStatus.methodNotAllowed,
-      encodeRpcError(
-        RpcException.badRequest('Metrics endpoint only accepts GET requests.'),
-      ).json,
-      extraHeaders: const {'allow': 'GET'},
+    return _methodNotAllowedResponse(
+      'Metrics endpoint only accepts GET requests.',
+      allow: 'GET',
     );
   }
 
