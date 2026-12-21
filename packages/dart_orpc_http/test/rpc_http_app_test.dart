@@ -175,14 +175,28 @@ void main() {
       );
 
       expect(response.statusCode, HttpStatus.methodNotAllowed);
-      expect(response.headers.value('allow'), 'GET, HEAD');
+      expect(response.headers.value('allow'), 'GET, HEAD, OPTIONS');
       expect(jsonDecode(response.body), {
         'error': {
           'code': 'METHOD_NOT_ALLOWED',
-          'message': 'REST endpoint only accepts GET, HEAD requests.',
+          'message': 'REST endpoint only accepts GET, HEAD, OPTIONS requests.',
         },
       });
     });
+
+    test(
+      'When sending OPTIONS to a REST path then it answers 204 with Allow',
+      () async {
+        final response = await _send(
+          baseUri.resolve('/meta/users/7'),
+          method: 'OPTIONS',
+        );
+
+        expect(response.statusCode, HttpStatus.noContent);
+        expect(response.headers.value('allow'), 'GET, HEAD, OPTIONS');
+        expect(response.body, isEmpty);
+      },
+    );
 
     test('When requesting /openapi.json then it returns the configured OpenAPI document', () async {
       final response = await _send(

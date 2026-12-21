@@ -122,6 +122,19 @@ void main() {
       },
     );
 
+    test('an OPTIONS route answers OPTIONS before the built-in 204', () async {
+      final response = await createRpcHttpHandler(
+        procedures: RpcProcedureRegistry(const []),
+        restRoutes: RestRouteRegistry([
+          route('GET', '/items/:id'),
+          route('OPTIONS', '/items/:id'),
+        ]),
+      )(const RpcHttpRequest(method: 'OPTIONS', path: '/items/7'));
+
+      expect(response.statusCode, HttpStatus.ok);
+      expect(jsonDecode(response.body as String), {'id': '7'});
+    });
+
     test(
       'method misses combine literal and parameter routes into sorted Allow',
       () async {
@@ -140,7 +153,7 @@ void main() {
           restRoutes: registry,
         )(const RpcHttpRequest(method: 'PUT', path: '//users//me/'));
         expect(response.statusCode, HttpStatus.methodNotAllowed);
-        expect(response.headers['allow'], 'DELETE, GET, HEAD, POST');
+        expect(response.headers['allow'], 'DELETE, GET, HEAD, OPTIONS, POST');
         expect(
           registry.match(method: 'GET', path: '/users/me')?.pathParameters,
           {'id': 'me'},
