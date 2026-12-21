@@ -20,7 +20,7 @@ void main() {
       expect(
         run.compactOutput,
         contains(
-          "final status = decodeRestValue(rawValue: request.queryParameters['status'], "
+          "final status = decodeRestValue(rawValue: lookupRestQueryParameter(request, 'status', route: 'GET /tasks'), "
           "codec: const RestValueCodec.oneOf({ 'open': Status.open, "
           "'on_hold': Status.onHold, 'done': Status.done}),",
         ),
@@ -31,7 +31,7 @@ void main() {
       expect(
         run.compactOutput,
         contains(
-          "final since = decodeOptionalRestValue(rawValue: request.queryParameters['since'], "
+          "final since = decodeOptionalRestValue(rawValue: lookupRestQueryParameter(request, 'since', route: 'GET /tasks'), "
           'codec: RestValueCodec.dateTime,',
         ),
       );
@@ -96,7 +96,7 @@ void main() {
         run.compactOutput,
         contains(
           "rawInput['priority'] = decodeOptionalRestValue("
-          "rawValue: request.queryParameters['priority'], "
+          "rawValue: lookupRestQueryParameter(request, 'priority', route: 'GET /tasks'), "
           "codec: const RestValueCodec.oneOf({'1': 1, '2': 2}),",
         ),
       );
@@ -109,7 +109,7 @@ void main() {
           run.compactOutput,
           contains(
             "rawInput['dueBefore'] = decodeRestValue("
-            "rawValue: request.queryParameters['dueBefore'], "
+            "rawValue: lookupRestQueryParameter(request, 'dueBefore', route: 'GET /tasks'), "
             'codec: RestValueCodec.dateTimeText,',
           ),
         );
@@ -121,7 +121,7 @@ void main() {
         run.compactOutput,
         contains(
           "rawInput['limit'] = decodeOptionalRestValue("
-          "rawValue: request.queryParameters['limit'], "
+          "rawValue: lookupRestQueryParameter(request, 'limit', route: 'GET /tasks'), "
           'codec: RestValueCodec.integer,',
         ),
       );

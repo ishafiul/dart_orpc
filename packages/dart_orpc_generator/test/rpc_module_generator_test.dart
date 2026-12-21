@@ -622,7 +622,7 @@ final class SharedModule {
       expect(generatedOutput, contains('final view = decodeRestValue('));
       expect(
         generatedOutput,
-        contains("rawValue: request.queryParameters['include'],"),
+        matches(RegExp(r"lookupRestQueryParameter\(\s*request,\s*'include',")),
       );
       expect(
         generatedOutput,
@@ -680,7 +680,11 @@ final class SharedModule {
       );
       expect(
         generatedOutput,
-        contains("rawValue: request.queryParameters['view'],"),
+        matches(
+          RegExp(
+            r"lookupRestQueryParameter\(\s*request,\s*'view',\s*inputKey: '",
+          ),
+        ),
       );
       expect(
         generatedOutput,
@@ -1241,7 +1245,7 @@ final class SharedModule {
       );
       expect(
         generatedOutput,
-        contains("rawValue: request.queryParameters['after'],"),
+        matches(RegExp(r"lookupRestQueryParameter\(\s*request,\s*'after',")),
       );
       expect(
         generatedOutput,
@@ -1289,7 +1293,7 @@ final class SharedModule {
           'responseKind: RestResponseKind.sse',
         ),
       );
-      expect(output, isNot(contains("request.queryParameters['after']")));
+      expect(output, isNot(contains('lookupRestQueryParameter(')));
     });
 
     test(

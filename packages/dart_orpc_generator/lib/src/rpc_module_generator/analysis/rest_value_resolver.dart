@@ -82,15 +82,20 @@ final class _RestValue {
       (true, true) => 'decodeOptionalRestValues',
     };
     final rawArgument = isList ? 'rawValues' : 'rawValue';
-    final inputKeyArgument = inputKey == null || inputKey == name
-        ? ''
-        : " inputKey: '${_escapeDartString(inputKey)}',";
     return '$function($rawArgument: $raw, '
         'codec: ${codecExpression(asJson: asJson)}, '
         "source: '$source', name: '${_escapeDartString(name)}',"
-        "$inputKeyArgument route: '${_escapeDartString(route)}')";
+        '${_inputKeyArgument(inputKey, wireName: name)}'
+        " route: '${_escapeDartString(route)}')";
   }
 }
+
+/// The ` inputKey: '...',` argument naming the DTO JSON key a value fills, or
+/// nothing when that key is the value's [wireName].
+String _inputKeyArgument(String? inputKey, {required String wireName}) =>
+    inputKey == null || inputKey == wireName
+    ? ''
+    : " inputKey: '${_escapeDartString(inputKey)}',";
 
 String _jsonLiteral(Object value) =>
     value is String ? "'${_escapeDartString(value)}'" : '$value';

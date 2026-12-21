@@ -596,14 +596,22 @@ RestRouteRegistry _$createAppModuleRestRouteRegistryFromContainer(
       handler: (context, request, pathParameters) async {
         final rawInput = <String, Object?>{};
         rawInput['cursor'] = decodeOptionalRestValue(
-          rawValue: request.queryParameters['cursor'],
+          rawValue: lookupRestQueryParameter(
+            request,
+            'cursor',
+            route: 'GET /todos/page',
+          ),
           codec: RestValueCodec.string,
           source: 'query parameter',
           name: 'cursor',
           route: 'GET /todos/page',
         );
         rawInput['limit'] = decodeOptionalRestValue(
-          rawValue: request.queryParameters['limit'],
+          rawValue: lookupRestQueryParameter(
+            request,
+            'limit',
+            route: 'GET /todos/page',
+          ),
           codec: RestValueCodec.integer,
           source: 'query parameter',
           name: 'limit',

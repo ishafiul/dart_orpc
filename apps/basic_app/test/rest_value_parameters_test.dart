@@ -97,7 +97,62 @@ void main() {
     );
   });
 
+  group('Given a double @PathParam', () {
+    test('When a JSON number is sent Then the handler receives it', () async {
+      expect(await get('/search/score/4.5'), (HttpStatus.ok, 4.5));
+    });
+
+    for (final text in ['NaN', 'Infinity', '1e999']) {
+      test('When $text is sent Then it is BAD_REQUEST', () async {
+        final (status, body) = await get('/search/score/$text');
+
+        expect(status, HttpStatus.badRequest);
+        expect(_issues(body), contains(containsPair('path', ['score'])));
+      });
+    }
+  });
+
+  group('Given a query parameter that takes one value', () {
+    for (final (description, pathAndQuery, field) in [
+      ('a @QueryParam', '/search?status=open&status=on_hold&id=1', 'status'),
+      (
+        'a DTO field',
+        '/search/filter?createdBefore=2026-02-01T00:00:00Z&tags=x'
+            '&limit=1&limit=2',
+        'limit',
+      ),
+    ]) {
+      test('When $description is sent twice Then it is BAD_REQUEST', () async {
+        final (status, body) = await get(pathAndQuery);
+
+        expect(status, HttpStatus.badRequest);
+        expect(_issues(body), [
+          allOf(
+            containsPair('path', [field]),
+            containsPair('code', 'invalidType'),
+            containsPair('message', endsWith('must be sent only once.')),
+          ),
+        ]);
+      });
+    }
+  });
+
   group('Given DTO fields bound to query parameters', () {
+    for (final text in ['0x1F', '%2B25']) {
+      test(
+        'When an int field is sent as $text Then it is BAD_REQUEST',
+        () async {
+          final (status, body) = await get(
+            '/search/filter?createdBefore=2026-02-01T00:00:00Z&tags=x'
+            '&limit=$text',
+          );
+
+          expect(status, HttpStatus.badRequest);
+          expect(_issues(body), contains(containsPair('path', ['limit'])));
+        },
+      );
+    }
+
     test('When enum, date-time and repeated values are sent Then the DTO decodes them', () async {
       final (status, body) = await get(
         '/search/filter?createdBefore=2026-02-01T00:00:00Z'
