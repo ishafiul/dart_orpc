@@ -263,6 +263,12 @@ impl EventLoop {
             || self.http2.has_work()
     }
 
+    /// Open connections, HTTP/2 ones included (for tests and fuzzing).
+    #[must_use]
+    pub fn open_connections(&self) -> usize {
+        self.connections.len() + self.http2.len()
+    }
+
     /// The time of the next timer, if any.
     #[must_use]
     pub fn next_timer(&self) -> Option<Instant> {
