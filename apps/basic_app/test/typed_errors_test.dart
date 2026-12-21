@@ -139,11 +139,11 @@ void main() {
         final body = jsonDecode(await utf8.decodeStream(response));
 
         expect(response.statusCode, 405);
-        expect(response.headers.value('allow'), 'POST');
+        expect(response.headers.value('allow'), 'OPTIONS, POST');
         expect(body, {
           'error': {
             'code': 'METHOD_NOT_ALLOWED',
-            'message': 'REST endpoint only accepts POST requests.',
+            'message': 'REST endpoint only accepts OPTIONS, POST requests.',
           },
         });
       },

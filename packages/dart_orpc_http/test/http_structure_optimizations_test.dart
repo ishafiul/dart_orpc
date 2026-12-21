@@ -76,7 +76,7 @@ void main() {
       );
       final rejected = await withoutRewrite(miss);
       expect(rejected.statusCode, 405);
-      expect(rejected.headers['allow'], 'GET, HEAD');
+      expect(rejected.headers['allow'], 'GET, HEAD, OPTIONS');
     },
   );
 
