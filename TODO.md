@@ -70,13 +70,14 @@ complete; fix these first. Highest priority first.
   in range, and a repeated scalar query parameter is a `BAD_REQUEST`, for
   DTO field bindings too. Generated routes read scalars with
   `lookupRestQueryParameter`.
-- [ ] **HTTP-011 · P2 · Bug:** `DateTime` path, query and header values
-  without an offset are read in the server's local time zone, so the same
-  request means a different instant on another server. `DateTime.tryParse`
-  also accepts forms OpenAPI's `date-time` (RFC 3339) does not:
-  `2026-01-31`, `20260131`, `2026-01-31 09:30`. Accept RFC 3339 with an
-  offset or `Z` only (`dateTime` and `dateTimeText`), and say so in the
-  `BAD_REQUEST` message.
+- [x] **HTTP-011 · P2 · Bug:** `DateTime` path, query and header values
+  without an offset were read in the server's local time zone, so the same
+  request meant a different instant on another server, and
+  `DateTime.tryParse` accepted forms OpenAPI's `date-time` (RFC 3339) does
+  not: `2026-01-31`, `20260131`, `2026-01-31 09:30`. `RestValueCodec.dateTime`
+  and `dateTimeText` now take only an RFC 3339 date-time with seconds and an
+  offset or `Z`, reject days and times that do not exist, and the
+  `BAD_REQUEST` message says so.
 - [ ] **HTTP-012 · P3 · Bug:** Without CORS, `OPTIONS` on a REST route
   answers `405` and `Allow` leaves `OPTIONS` out. Answer `OPTIONS` with
   `204` and the route's `Allow` (RFC 9110 §9.3.7).
@@ -393,7 +394,7 @@ No blocked items.
   ([#18](https://github.com/ishafiul/dart_orpc/issues/18)).
 - [x] **GEN-003 · P2 · Feature:** REST path, query and header values, both
   `@PathParam`/`@QueryParam` parameters and DTO field bindings, may be enums
-  (by their JSON value), `DateTime` (ISO 8601) and, for query parameters,
+  (by their JSON value), `DateTime` (RFC 3339 since HTTP-011) and, for query parameters,
   lists sent as repeated parameters. Generated routes decode them with typed
   `RestValueCodec`s, which replace `decodeRestScalarParameter`, and OpenAPI
   describes them from the new `ProcedureParameterMetadata.valueType` and

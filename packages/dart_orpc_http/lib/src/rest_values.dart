@@ -37,17 +37,23 @@ abstract base class RestValueCodec<T extends Object> {
     _parseBool,
   );
 
-  /// An ISO 8601 date-time, such as `2026-01-31T09:30:00Z`.
+  /// An RFC 3339 date-time with a UTC offset, such as `2026-01-31T09:30:00Z`
+  /// or `2026-01-31T11:30:00.5+02:00`: the OpenAPI `date-time` format.
+  ///
+  /// Not a date alone, a time without seconds or an offset, a space for the
+  /// `T`, or a compact form such as `20260131T093000Z`: without an offset the
+  /// same text would mean a different instant on each server. Seconds run to
+  /// `59`; a fraction keeps up to microseconds.
   static const RestValueCodec<DateTime> dateTime = _ParsedCodec(
-    'an ISO 8601 date-time',
-    DateTime.tryParse,
+    _dateTimeExpected,
+    _parseDateTime,
   );
 
-  /// An ISO 8601 date-time, kept as its text: what a DTO's `DateTime` field
-  /// holds in JSON before the DTO decodes it.
+  /// A [dateTime], kept as its text for a DTO's `DateTime` field to decode,
+  /// with a lowercase `t` or `z` written in uppercase.
   static const RestValueCodec<String> dateTimeText = _ParsedCodec(
-    'an ISO 8601 date-time',
-    _validDateTimeText,
+    _dateTimeExpected,
+    _dateTimeText,
   );
 
   /// What a valid value looks like, for error messages: "must be [expected]".
@@ -106,8 +112,35 @@ bool? _parseBool(String text) => switch (text.toLowerCase()) {
   _ => null,
 };
 
-String? _validDateTimeText(String text) =>
-    DateTime.tryParse(text) == null ? null : text;
+const _dateTimeExpected =
+    'an RFC 3339 date-time with an offset, such as 2026-01-31T09:30:00Z';
+
+/// The `date-time` grammar of RFC 3339, section 5.6.
+final _rfc3339DateTime = RegExp(
+  r'^([0-9]{4})-([0-9]{2})-([0-9]{2})[Tt]([0-9]{2}):([0-9]{2}):([0-9]{2})'
+  r'(?:\.[0-9]+)?(?:[Zz]|[+-]([0-9]{2}):([0-9]{2}))$',
+);
+
+/// [text] with `T` and `Z` in uppercase, or `null` when it is not an RFC 3339
+/// date-time or names a day or time that does not exist.
+String? _dateTimeText(String text) {
+  final match = _rfc3339DateTime.firstMatch(text);
+  if (match == null) return null;
+  int part(int group) => int.parse(match.group(group) ?? '0');
+  final year = part(1);
+  final month = part(2);
+  if (month < 1 || month > 12) return null;
+  final day = part(3);
+  if (day < 1 || day > DateTime.utc(year, month + 1, 0).day) return null;
+  if (part(4) > 23 || part(5) > 59 || part(6) > 59) return null;
+  if (part(7) > 23 || part(8) > 59) return null;
+  return text.toUpperCase();
+}
+
+DateTime? _parseDateTime(String text) => switch (_dateTimeText(text)) {
+  final valid? => DateTime.parse(valid),
+  null => null,
+};
 
 /// Decodes the required REST value [rawValue] with [codec].
 ///
