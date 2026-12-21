@@ -610,6 +610,7 @@ void main() {
       expect((properties['pattern'] as Map)['pattern'], r'^[a-z]+$');
       expect(properties['integer'], {
         'type': 'integer',
+        'format': 'int64',
         'minimum': 1,
         'maximum': 9,
       });
@@ -676,7 +677,7 @@ void main() {
       ];
 
       expect(schemas, [
-        {'type': 'integer'},
+        {'type': 'integer', 'format': 'int64'},
         {'type': 'number'},
         {'type': 'number'},
         {'type': 'boolean'},
@@ -982,6 +983,7 @@ void main() {
         'required': false,
         'schema': {
           'type': 'integer',
+          'format': 'int64',
           'minimum': 1,
           'maximum': 100,
           'default': 20,

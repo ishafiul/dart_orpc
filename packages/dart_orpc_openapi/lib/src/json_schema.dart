@@ -241,7 +241,7 @@ final class _SchemaWriter {
     }
     return switch (code) {
       'String' => {'type': 'string'},
-      'int' => {'type': 'integer'},
+      'int' => _integer,
       'double' || 'num' => {'type': 'number'},
       'bool' => {'type': 'boolean'},
       'JsonObject' => {'type': 'object'},
@@ -292,9 +292,17 @@ final class _SchemaWriter {
     return field.nullable ? _nullable(schema) : schema;
   }
 
+  /// A Dart `int`. OpenAPI documents it as `int64`, the range of a native
+  /// `int`; JSON Schema has no such format, so the other styles leave it out.
+  /// A browser-safe client on the web holds an `int` in a JavaScript number,
+  /// which is exact only up to 2^53.
+  JsonObject get _integer => _style == JsonSchemaStyle.openApiComponent
+      ? {'type': 'integer', 'format': 'int64'}
+      : {'type': 'integer'};
+
   JsonObject _fieldType(DtoFieldType type) => switch (type) {
     DtoStringType() => {'type': 'string'},
-    DtoIntegerType() => {'type': 'integer'},
+    DtoIntegerType() => _integer,
     DtoNumberType() => {'type': 'number'},
     DtoBooleanType() => {'type': 'boolean'},
     DtoAnyType() => <String, Object?>{},
