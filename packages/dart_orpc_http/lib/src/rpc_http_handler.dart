@@ -1008,13 +1008,15 @@ RpcHttpDispatch createRpcHttpDispatch({
       );
     }
 
-    final allowedMethods = restResolution.allowedMethods.toList();
-    if (allowedMethods.contains('GET') && !allowedMethods.contains('HEAD')) {
-      allowedMethods.add('HEAD');
-      allowedMethods.sort();
-    }
-    if (allowedMethods.isNotEmpty) {
-      final allowHeader = allowedMethods.join(', ');
+    final routeMethods = restResolution.allowedMethods;
+    if (routeMethods.isNotEmpty) {
+      final allowHeader = _restAllowHeader(routeMethods);
+      if (request.method.toUpperCase() == 'OPTIONS') {
+        return RpcHttpResponse(
+          statusCode: HttpStatus.noContent,
+          headers: {'allow': allowHeader},
+        );
+      }
       return _methodNotAllowedResponse(
         'REST endpoint only accepts $allowHeader requests.',
         allow: allowHeader,
@@ -1046,6 +1048,15 @@ final _notFoundResponse = _jsonResponse(
   HttpStatus.notFound,
   encodeRpcError(RpcException.notFound('No endpoint matches this path.')).json,
 );
+
+/// The `Allow` header of a REST path whose routes take [routeMethods]: those
+/// methods, `HEAD` when `GET` is among them, and `OPTIONS`, which every REST
+/// path answers (RFC 9110, section 9.3.7), sorted.
+String _restAllowHeader(List<String> routeMethods) {
+  final methods = {...routeMethods, 'OPTIONS'};
+  if (methods.contains('GET')) methods.add('HEAD');
+  return (methods.toList()..sort()).join(', ');
+}
 
 /// The answer to a known path asked with a method it does not accept: a
 /// `METHOD_NOT_ALLOWED` error envelope, with the methods it does accept in

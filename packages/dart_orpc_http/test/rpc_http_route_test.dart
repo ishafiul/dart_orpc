@@ -129,7 +129,7 @@ void main() {
       final response = await send('GET', '/webhooks/stripe');
 
       expect(response.statusCode, HttpStatus.methodNotAllowed);
-      expect(response.headers['allow'], 'POST');
+      expect(response.headers['allow'], 'OPTIONS, POST');
     });
 
     test('When a GET route gets HEAD then the GET handler answers', () async {

@@ -205,15 +205,34 @@ void main() {
         );
 
         expect(response.statusCode, HttpStatus.methodNotAllowed);
-        expect(response.headers['allow'], 'GET, HEAD');
+        expect(response.headers['allow'], 'GET, HEAD, OPTIONS');
         expect(jsonDecode(response.body as String), {
           'error': {
             'code': 'METHOD_NOT_ALLOWED',
-            'message': 'REST endpoint only accepts GET, HEAD requests.',
+            'message':
+                'REST endpoint only accepts GET, HEAD, OPTIONS requests.',
           },
         });
       },
     );
+
+    test('answers OPTIONS on a REST path with 204 and its Allow', () async {
+      final response = await handler(
+        const RpcHttpRequest(method: 'OPTIONS', path: '/users/123'),
+      );
+
+      expect(response.statusCode, HttpStatus.noContent);
+      expect(response.headers['allow'], 'GET, HEAD, OPTIONS');
+      expect(response.body, isNull);
+    });
+
+    test('answers OPTIONS on an unknown path with NOT_FOUND', () async {
+      final response = await handler(
+        const RpcHttpRequest(method: 'OPTIONS', path: '/nowhere'),
+      );
+
+      expect(response.statusCode, HttpStatus.notFound);
+    });
 
     test('returns bad request for invalid REST JSON bodies', () async {
       final response = await handler(
