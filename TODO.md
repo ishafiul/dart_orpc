@@ -81,10 +81,12 @@ complete; fix these first. Highest priority first.
 - [ ] **HTTP-012 · P3 · Bug:** Without CORS, `OPTIONS` on a REST route
   answers `405` and `Allow` leaves `OPTIONS` out. Answer `OPTIONS` with
   `204` and the route's `Allow` (RFC 9110 §9.3.7).
-- [ ] **OAPI-007 · P3 · DX:** `int` is documented as `integer` with no
-  `format: int64`, and nothing warns that the browser-safe contract loses
-  precision above 2^53 on Flutter web, where `int` is a JS number. Emit
-  `format: int64` and document the limit next to `dart_orpc_contract`.
+- [x] **OAPI-007 · P3 · DX:** `int` was documented as `integer` with no
+  `format: int64`, and nothing warned that the browser-safe contract loses
+  precision above 2^53 on Flutter web, where `int` is a JS number. OpenAPI
+  now writes `format: int64` for every `int` (JSON Schema styles leave it
+  out), and the `dart_orpc_contract` README and the monorepo handbook
+  describe the limit.
 - [ ] **OAPI-008 · P3 · Bug:** OpenAPI path keys can collide in ways the
   router treats as one path. `GET /items/:id` and `POST /items/:itemId`
   become `/items/{id}` and `/items/{itemId}`, which OpenAPI 3 treats as the
