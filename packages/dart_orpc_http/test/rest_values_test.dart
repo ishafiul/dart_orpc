@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dart_orpc_core/dart_orpc_core.dart';
 import 'package:dart_orpc_http/dart_orpc_http.dart';
 import 'package:test/test.dart';
@@ -22,6 +24,136 @@ void main() {
       expect(RestValueCodec.integer.parse('4.5'), isNull);
       expect(RestValueCodec.number.parse('x'), isNull);
       expect(RestValueCodec.boolean.parse('yes'), isNull);
+    });
+  });
+
+  group('Given the integer codec', () {
+    for (final (text, value) in [
+      ('0', 0),
+      ('-7', -7),
+      ('007', 7),
+      ('9223372036854775807', 9223372036854775807),
+      ('-9223372036854775808', -9223372036854775808),
+    ]) {
+      test('When "$text" is parsed Then it is $value', () {
+        expect(RestValueCodec.integer.parse(text), value);
+      });
+    }
+
+    for (final text in [
+      '',
+      '-',
+      '+42',
+      '0x1F',
+      '-0x1F',
+      ' 42',
+      '42\n',
+      '1e3',
+      '4.0',
+      '1_000',
+      '\u0664\u0662',
+      '9223372036854775808',
+      '-9223372036854775809',
+    ]) {
+      test('When ${jsonEncode(text)} is parsed Then the result is null', () {
+        expect(RestValueCodec.integer.parse(text), isNull);
+      });
+    }
+  });
+
+  group('Given the number codec', () {
+    for (final (text, value) in [
+      ('0', 0.0),
+      ('7', 7.0),
+      ('-4.5', -4.5),
+      ('1e3', 1000.0),
+      ('2.5E-1', 0.25),
+      ('1e+2', 100.0),
+    ]) {
+      test('When "$text" is parsed Then it is $value', () {
+        expect(RestValueCodec.number.parse(text), value);
+      });
+    }
+
+    for (final text in [
+      '',
+      'NaN',
+      'Infinity',
+      '-Infinity',
+      '1e999',
+      '-1e999',
+      '+1.5',
+      '.5',
+      '5.',
+      '01',
+      '1e',
+      '0x1F',
+      ' 1.5',
+      '1.5\n',
+    ]) {
+      test('When ${jsonEncode(text)} is parsed Then the result is null', () {
+        expect(RestValueCodec.number.parse(text), isNull);
+      });
+    }
+  });
+
+  group('Given lookupRestQueryParameter', () {
+    String? lookup(RpcHttpRequest request, {String? inputKey}) =>
+        lookupRestQueryParameter(
+          request,
+          'limit',
+          route: 'GET /items',
+          inputKey: inputKey,
+        );
+
+    RpcHttpRequest requestWith(List<String> values) => RpcHttpRequest(
+      method: 'GET',
+      path: '/items',
+      queryParameters: {'limit': values.last},
+      queryParametersAll: {'limit': values},
+    );
+
+    test('When the parameter is sent once Then its value is returned', () {
+      expect(lookup(requestWith(['1'])), '1');
+    });
+
+    test('When the parameter is not sent Then the result is null', () {
+      expect(
+        lookup(const RpcHttpRequest(method: 'GET', path: '/items')),
+        isNull,
+      );
+    });
+
+    test('When only queryParameters is set Then its value is returned', () {
+      expect(
+        lookup(
+          const RpcHttpRequest(
+            method: 'GET',
+            path: '/items',
+            queryParameters: {'limit': '1'},
+          ),
+        ),
+        '1',
+      );
+    });
+
+    test('When the parameter is repeated Then it is an invalidType issue', () {
+      expect(
+        _issueOf(() => lookup(requestWith(['1', '1']))),
+        _issue(
+          ['limit'],
+          'invalidType',
+          'query parameter "limit" for "GET /items" must be sent only once.',
+        ),
+      );
+    });
+
+    test('When it fills a DTO field Then the issue path is its key', () {
+      final issue = _issueOf(
+        () => lookup(requestWith(['1', '2']), inputKey: 'pageSize'),
+      );
+
+      expect(issue.path, ['pageSize']);
     });
   });
 

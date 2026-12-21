@@ -95,7 +95,11 @@ To read typed values from the request, use the decoders generated routes use. Th
 
 ```dart
 final since = decodeOptionalRestValue(
-  rawValue: request.queryParameters['since'],
+  rawValue: lookupRestQueryParameter(
+    request,
+    'since',
+    route: 'GET /exports',
+  ),
   codec: RestValueCodec.dateTime,
   source: 'query parameter',
   name: 'since',
@@ -110,7 +114,7 @@ final ids = decodeRestValues(
 );
 ```
 
-`RestValueCodec` has `string`, `integer`, `number`, `boolean` and `dateTime`, and `RestValueCodec.oneOf({...})` maps the accepted texts to values, for example an enum's.
+`RestValueCodec` has `string`, `integer`, `number`, `boolean` and `dateTime`, and `RestValueCodec.oneOf({...})` maps the accepted texts to values, for example an enum's. `lookupRestQueryParameter` reads a parameter that takes one value and answers `BAD_REQUEST` when it is sent more than once; `request.queryParameters` alone would keep the last value. A list reads `request.queryParametersAll`.
 
 ## Every RpcHttpServerOptions option
 

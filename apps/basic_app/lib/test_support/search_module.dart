@@ -74,6 +74,9 @@ final class SearchController {
     since: input.createdBefore,
     limit: input.limit,
   );
+
+  @RpcMethod(name: 'byScore', path: RestMapping.get('/search/score/:score'))
+  double byScore(@PathParam() double score) => score;
 }
 
 @Module(controllers: [SearchController])

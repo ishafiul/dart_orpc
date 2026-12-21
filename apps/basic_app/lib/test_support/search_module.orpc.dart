@@ -99,7 +99,11 @@ RestRouteRegistry _$createSearchModuleRestRouteRegistryFromContainer(
       path: '/search',
       handler: (context, request, pathParameters) {
         final status = decodeRestValue(
-          rawValue: request.queryParameters['status'],
+          rawValue: lookupRestQueryParameter(
+            request,
+            'status',
+            route: 'GET /search',
+          ),
           codec: const RestValueCodec.oneOf({
             'open': SearchStatus.open,
             'on_hold': SearchStatus.onHold,
@@ -109,7 +113,11 @@ RestRouteRegistry _$createSearchModuleRestRouteRegistryFromContainer(
           route: 'GET /search',
         );
         final since = decodeOptionalRestValue(
-          rawValue: request.queryParameters['since'],
+          rawValue: lookupRestQueryParameter(
+            request,
+            'since',
+            route: 'GET /search',
+          ),
           codec: RestValueCodec.dateTime,
           source: 'query parameter',
           name: 'since',
@@ -150,7 +158,11 @@ RestRouteRegistry _$createSearchModuleRestRouteRegistryFromContainer(
       handler: (context, request, pathParameters) {
         final rawInput = <String, Object?>{};
         rawInput['createdBefore'] = decodeRestValue(
-          rawValue: request.queryParameters['createdBefore'],
+          rawValue: lookupRestQueryParameter(
+            request,
+            'createdBefore',
+            route: 'GET /search/filter',
+          ),
           codec: RestValueCodec.dateTimeText,
           source: 'query parameter',
           name: 'createdBefore',
@@ -164,7 +176,11 @@ RestRouteRegistry _$createSearchModuleRestRouteRegistryFromContainer(
           route: 'GET /search/filter',
         );
         rawInput['status'] = decodeOptionalRestValue(
-          rawValue: request.queryParameters['status'],
+          rawValue: lookupRestQueryParameter(
+            request,
+            'status',
+            route: 'GET /search/filter',
+          ),
           codec: const RestValueCodec.oneOf({
             'open': 'open',
             'on_hold': 'on_hold',
@@ -174,7 +190,11 @@ RestRouteRegistry _$createSearchModuleRestRouteRegistryFromContainer(
           route: 'GET /search/filter',
         );
         rawInput['limit'] = decodeOptionalRestValue(
-          rawValue: request.queryParameters['limit'],
+          rawValue: lookupRestQueryParameter(
+            request,
+            'limit',
+            route: 'GET /search/filter',
+          ),
           codec: RestValueCodec.integer,
           source: 'query parameter',
           name: 'limit',
@@ -194,6 +214,22 @@ RestRouteRegistry _$createSearchModuleRestRouteRegistryFromContainer(
         );
       },
       metadata: metadataRegistry['search.byFilter']!,
+    ),
+    RestUnaryRoute(
+      method: 'GET',
+      path: '/search/score/:score',
+      handler: (context, request, pathParameters) {
+        final score = decodeRestValue(
+          rawValue: pathParameters['score'],
+          codec: RestValueCodec.number,
+          source: 'path parameter',
+          name: 'score',
+          route: 'GET /search/score/:score',
+        );
+        final output = container.searchController.byScore(score);
+        return output;
+      },
+      metadata: metadataRegistry['search.byScore']!,
     ),
   ]);
 }
@@ -286,6 +322,24 @@ final ProcedureMetadataRegistry _$searchModuleProcedureMetadata =
             required: false,
             constraints: DtoFieldConstraints(min: 1, max: 50),
             defaultValue: 10,
+          ),
+        ],
+      ),
+      const ProcedureMetadata(
+        rpcMethod: 'search.byScore',
+        controllerNamespace: 'search',
+        methodName: 'byScore',
+        path: RestProcedureMetadata(
+          method: 'GET',
+          path: '/search/score/:score',
+        ),
+        outputTypeCode: 'double',
+        parameters: [
+          ProcedureParameterMetadata(
+            parameterName: 'score',
+            wireName: 'score',
+            source: ProcedureParameterSourceKind.path,
+            typeCode: 'double',
           ),
         ],
       ),

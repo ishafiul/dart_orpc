@@ -196,7 +196,9 @@ String _restValueDecode(
       'query parameter',
     ),
     _InvocationParameterSourceKind.query => (
-      'request.queryParameters[$quotedName]',
+      'lookupRestQueryParameter(request, $quotedName,'
+          '${_inputKeyArgument(inputKey, wireName: wireName)}'
+          " route: '${_escapeDartString(route)}')",
       'query parameter',
     ),
     _InvocationParameterSourceKind.header => (

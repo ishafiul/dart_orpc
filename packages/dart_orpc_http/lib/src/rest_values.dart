@@ -17,16 +17,18 @@ abstract base class RestValueCodec<T extends Object> {
     _identity,
   );
 
-  /// A decimal integer, such as `42`.
+  /// A decimal integer, such as `42` or `-7`, that fits an [int]. Not a
+  /// leading `+`, a hexadecimal spelling, or surrounding whitespace.
   static const RestValueCodec<int> integer = _ParsedCodec(
     'a valid int',
-    int.tryParse,
+    _parseInt,
   );
 
-  /// A decimal number, such as `4.5`.
+  /// A number as JSON spells it, such as `4.5`, `7` or `1e3`. Not `NaN` or an
+  /// infinity, and not a number too large for a finite [double].
   static const RestValueCodec<double> number = _ParsedCodec(
     'a valid double',
-    double.tryParse,
+    _parseDouble,
   );
 
   /// `true`, `false`, `1` or `0`, in any letter case.
@@ -80,6 +82,23 @@ final class _OneOfCodec<T extends Object> extends RestValueCodec<T> {
 }
 
 String _identity(String text) => text;
+
+final _decimalInt = RegExp(r'^-?[0-9]+$');
+
+/// `null` when [text] is out of range: [int.tryParse] checks that itself.
+int? _parseInt(String text) =>
+    _decimalInt.hasMatch(text) ? int.tryParse(text, radix: 10) : null;
+
+/// The `number` grammar of RFC 8259, section 6.
+final _jsonNumber = RegExp(
+  r'^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$',
+);
+
+double? _parseDouble(String text) {
+  if (!_jsonNumber.hasMatch(text)) return null;
+  final value = double.parse(text);
+  return value.isFinite ? value : null;
+}
 
 bool? _parseBool(String text) => switch (text.toLowerCase()) {
   'true' || '1' => true,
