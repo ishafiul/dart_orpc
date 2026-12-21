@@ -28,7 +28,9 @@ The generator, the REST router and the OpenAPI document read a route path by the
 - A literal segment is written unencoded, without `%` escapes, `{` or `}`, `*`, `:`, `?`, `#` or whitespace. Request paths are matched decoded, so write `/menu/café`, not `/menu/caf%C3%A9`.
 - There are no optional or wildcard segments: `:id?`, `*` and `{id}` are rejected. Declare a second route without the segment, or use a query parameter.
 
-Trailing slashes and repeated slashes are ignored when matching. OpenAPI writes `:name` as `{name}` and keeps the rest of the spelling.
+Trailing slashes and repeated slashes are ignored when matching, and in OpenAPI path keys, which write `:name` as `{name}`: `/items/:id/` is documented as `/items/{id}`.
+
+Routes that differ only in parameter names match the same requests, so they must use the same names. `GET /items/:id` with `POST /items/:itemId` fails the build: OpenAPI would list `/items/{id}` and `/items/{itemId}`, which OpenAPI 3 treats as one path. Two routes with one method and one shape, such as `GET /items/:id` and `GET /items//:slug/`, are duplicates and fail too. `createOpenApiDocument` throws an `ArgumentError` for both when given such metadata by hand.
 
 An invalid template fails the build on the method, with the template, the offending segment and a hint on how to fix it. Hand-built routes follow the same rules: a `RestRouteRegistry` or an app given an `RpcHttpRoute` with an invalid path throws `RestRouteTemplateException` when it is built, and so does building an OpenAPI document from metadata with an invalid path.
 
