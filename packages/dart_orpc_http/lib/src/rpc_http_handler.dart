@@ -2223,6 +2223,29 @@ String _normalizeRouteSignature(String path) {
 String? lookupRestHeader(Map<String, String> headers, String name) =>
     lookupRpcHeader(headers, name);
 
+/// The value of the query parameter [name], or `null` when it is not sent.
+///
+/// For a parameter that takes one value: sending it more than once is a
+/// `BAD_REQUEST` with an `invalidType` issue, whose path is [inputKey], the
+/// DTO JSON key the value fills, or else [name]. A list parameter reads
+/// [RpcHttpRequest.queryParametersAll] instead.
+String? lookupRestQueryParameter(
+  RpcHttpRequest request,
+  String name, {
+  required String route,
+  String? inputKey,
+}) {
+  final values = request.queryParametersAll[name];
+  if (values != null && values.length > 1) {
+    throw restDecodingError(
+      'query parameter "$name" for "$route" must be sent only once.',
+      path: [inputKey ?? name],
+      code: 'invalidType',
+    );
+  }
+  return request.queryParameters[name];
+}
+
 /// Decodes a REST JSON body with [decode].
 ///
 /// Body failures are `BAD_REQUEST` with one issue at the root path:
