@@ -300,7 +300,7 @@ void main() {
     test('When it describes a repeated parameter Then it is an array', () {
       expect(parameters['id'], {
         'type': 'array',
-        'items': {'type': 'integer'},
+        'items': {'type': 'integer', 'format': 'int64'},
       });
     });
 
@@ -321,6 +321,7 @@ void main() {
         expect(limit['required'], isFalse);
         expect(limit['schema'], {
           'type': 'integer',
+          'format': 'int64',
           'minimum': 1,
           'maximum': 50,
           'default': 10,

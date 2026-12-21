@@ -83,10 +83,12 @@ complete; fix these first. Highest priority first.
   now answers `204` with the path's `Allow`, which lists `OPTIONS` (and
   `HEAD` with `GET`) in every REST `405` too (RFC 9110 §9.3.7). A route
   that takes `OPTIONS` itself still answers it.
-- [ ] **OAPI-007 · P3 · DX:** `int` is documented as `integer` with no
-  `format: int64`, and nothing warns that the browser-safe contract loses
-  precision above 2^53 on Flutter web, where `int` is a JS number. Emit
-  `format: int64` and document the limit next to `dart_orpc_contract`.
+- [x] **OAPI-007 · P3 · DX:** `int` was documented as `integer` with no
+  `format: int64`, and nothing warned that the browser-safe contract loses
+  precision above 2^53 on Flutter web, where `int` is a JS number. OpenAPI
+  now writes `format: int64` for every `int` (JSON Schema styles leave it
+  out), and the `dart_orpc_contract` README and the monorepo handbook
+  describe the limit.
 - [ ] **OAPI-008 · P3 · Bug:** OpenAPI path keys can collide in ways the
   router treats as one path. `GET /items/:id` and `POST /items/:itemId`
   become `/items/{id}` and `/items/{itemId}`, which OpenAPI 3 treats as the
