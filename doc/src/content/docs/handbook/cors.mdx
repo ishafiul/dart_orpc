@@ -83,7 +83,7 @@ CORS controls which pages may *read* responses. It does not stop a page on anoth
 
 dart_orpc closes most of this with two checks:
 
-- **Content types.** REST body routes accept only JSON (and multipart for `@RpcInput` bodies), and every body needs a `Content-Type`; anything else answers `415`. A JSON request from another site always needs a preflight, which CORS already controls. See [request body content types](/dart-orpc/guides/rest-and-sse#request-body-content-types).
+- **Content types.** REST body routes accept only JSON (and multipart for `@RpcInput` bodies that hold files), and every body needs a `Content-Type`; anything else answers `415`. A JSON request from another site always needs a preflight, which CORS already controls. See [request body content types](/dart-orpc/guides/rest-and-sse#request-body-content-types).
 - **Origin check.** `RpcHttpApp` rejects a cross-site browser request with `403 FORBIDDEN` before it reads the body or runs middleware.
 
 A request with an unsafe method (`POST`, `PUT`, `PATCH` or `DELETE`) is cross-site when:
