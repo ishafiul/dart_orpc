@@ -293,6 +293,27 @@ cd packages/rust_http/native
 cargo +nightly fuzz run parse_head -- -max_total_time=60
 ```
 
+### Dependencies
+
+The `rust_supply_chain` workflow checks the dependencies every day and
+whenever a `Cargo.toml` or `Cargo.lock` changes:
+
+- `cargo deny` applies `native/deny.toml` to the library: no known
+  advisory, yanked or unmaintained crate, only permissive licenses, and
+  crates from crates.io only.
+- `cargo audit` checks both lockfiles, the fuzz crate's included, against
+  the RustSec database.
+
+Dependabot proposes updates to the Cargo, pub and GitHub Actions
+dependencies every week. To run the checks locally:
+
+```bash
+cargo install cargo-deny cargo-audit --locked
+cd packages/rust_http/native
+cargo deny check
+cargo audit --deny warnings
+```
+
 ### Layout
 
 - `native/src/` — `protocol/` (records shared with Dart), `http/` (head
