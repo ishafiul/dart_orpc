@@ -1771,6 +1771,91 @@ fn h2_uploads_and_answers_big_bodies_through_flow_control() {
     });
 }
 
+/// Starts a POST on `client` and sends `body` without ending the stream.
+/// Stops sending if the server resets the stream.
+async fn h2_start_body(
+    client: &::h2::client::SendRequest<bytes::Bytes>,
+    path: &str,
+    body: &[u8],
+) -> (::h2::client::ResponseFuture, ::h2::SendStream<bytes::Bytes>) {
+    let request = http::Request::builder()
+        .method("POST")
+        .uri(format!("http://localhost{path}"))
+        .body(())
+        .unwrap();
+    let mut ready = client.clone().ready().await.unwrap();
+    let (answer, mut send) = ready.send_request(request, false).unwrap();
+    let mut left = bytes::Bytes::copy_from_slice(body);
+    while !left.is_empty() {
+        send.reserve_capacity(left.len());
+        let Some(Ok(room)) = std::future::poll_fn(|cx| send.poll_capacity(cx)).await else {
+            break;
+        };
+        let chunk = left.split_to(room.min(left.len()));
+        if send.send_data(chunk, false).is_err() {
+            break;
+        }
+    }
+    (answer, send)
+}
+
+#[test]
+fn h2_a_stalled_request_body_gets_408_and_the_connection_goes_on() {
+    let (port, _) = serve(tls_limits());
+    block_on(async move {
+        let socket = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let mut client = h2_client(socket).await;
+        let (answer, _send) = h2_start_body(&client, "/stalled", b"half a body").await;
+
+        let answer = tokio::time::timeout(Duration::from_secs(3), answer)
+            .await
+            .expect("the stalled stream was never answered")
+            .unwrap();
+
+        assert_eq!(answer.status().as_u16(), 408);
+        let (status, _, body) = h2_send(&mut client, "GET", "/after", b"").await;
+        assert_eq!(status, 200);
+        assert_eq!(body, b"/after");
+    });
+}
+
+#[test]
+fn h2_bodies_buffered_across_streams_are_capped_per_connection() {
+    let body_limit = 4 << 20;
+    let (port, _) = serve(Limits {
+        body: body_limit,
+        multipart: body_limit,
+        body_timeout: Duration::from_secs(10),
+        ..limits()
+    });
+    let part = vec![7u8; 3 << 20];
+    block_on(async move {
+        let socket = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let mut client = h2_client(socket).await;
+        let mut open = Vec::new();
+        // Six streams of 3 MiB each pass the 16 MiB buffer of the
+        // connection: the sixth is refused, the first five wait.
+        for _ in 0..6 {
+            open.push(h2_start_body(&client, "/part", &part).await);
+        }
+        let (refused, _send) = open.pop().unwrap();
+
+        let refused = tokio::time::timeout(Duration::from_secs(5), refused)
+            .await
+            .expect("the stream over the buffer was not refused");
+
+        let reason = refused.unwrap_err().reason();
+        assert_eq!(reason, Some(::h2::Reason::REFUSED_STREAM));
+        let (status, _, _) = h2_send(&mut client, "POST", "/small", b"fits").await;
+        assert_eq!(status, 200);
+        drop(open);
+    });
+}
+
 #[test]
 fn h2_streamed_answers_arrive_and_report_progress() {
     let (port, log) = serve(tls_limits());

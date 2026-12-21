@@ -222,7 +222,11 @@ runtime statically.
   request rates and absorb abusive clients.
 - HTTP/2 uses h2's built-in protection against rapid stream resets and
   header floods, and limits a connection to 128 concurrent streams and
-  16 KB of headers.
+  16 KB of headers. A stream whose body sends nothing for `bodyTimeout`
+  gets `408`, as over HTTP/1.1. A connection buffers at most the largest
+  allowed body (and at least 16 MiB) across its streams; a stream that
+  would pass that is refused with `REFUSED_STREAM`, which clients may
+  retry.
 - Set limits that fit your app: `maxBodySize`, `maxMultipartSize`,
   `bodyTimeout`, `maxConnections` and `idleTimeout`.
 - `request.uri` is the target as sent: `..` is not removed. Check paths

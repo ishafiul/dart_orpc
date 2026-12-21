@@ -267,7 +267,7 @@ impl EventLoop {
     #[must_use]
     pub fn next_timer(&self) -> Option<Instant> {
         let timer = self.timers.peek().map(|entry| entry.0.0);
-        let timer = match (timer, self.http2.next_deadline(self.limits.idle_timeout)) {
+        let timer = match (timer, self.http2.next_deadline(&self.limits)) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
@@ -470,7 +470,7 @@ impl EventLoop {
     fn run_timers(&mut self) {
         let now = self.now;
         if !self.http2.is_empty() {
-            self.http2.expire(now, self.limits.idle_timeout);
+            self.http2.expire(now, &self.limits);
         }
         if self.accept_retry_at.is_some_and(|at| at <= now) {
             self.accept_retry_at = None;

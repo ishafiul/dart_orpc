@@ -26,6 +26,9 @@ pub const EXTERNAL_MIN: usize = 64 * 1024;
 pub const BODY_EXTERNAL_MIN: usize = 16 * 1024;
 /// Free room kept in a read buffer before a read.
 pub const READ_ROOM: usize = 16 * 1024;
+/// The least body bytes an HTTP/2 connection may buffer across its
+/// streams; see [`Limits::h2_buffer`].
+pub const H2_BUFFER_MIN: usize = 16 << 20;
 /// Most requests of one connection that wait for an answer.
 pub const MAX_INFLIGHT: usize = 64;
 /// Most answer bytes of one connection waiting to be written before Rust
@@ -116,6 +119,15 @@ impl Limits {
     pub fn body_for(&self, multipart: bool) -> usize {
         if multipart { self.multipart } else { self.body }
     }
+
+    /// Most request body bytes an HTTP/2 connection buffers across its
+    /// streams: the largest body one request may send, and at least
+    /// [`H2_BUFFER_MIN`]. One request of any allowed size always fits, but
+    /// 128 streams cannot each hold a body at the limit.
+    #[must_use]
+    pub fn h2_buffer(&self) -> usize {
+        self.body.max(self.multipart).max(H2_BUFFER_MIN)
+    }
 }
 
 fn to_usize(value: i64) -> usize {
@@ -129,6 +141,14 @@ fn millis(value: i64) -> Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_h2_connection_buffers_the_largest_body_and_at_least_the_minimum() {
+        let small = Limits::from_dart(10, 20, 0, 0, 0);
+        assert_eq!(small.h2_buffer(), H2_BUFFER_MIN);
+        let big = Limits::from_dart(1 << 30, 5, 0, 0, 0);
+        assert_eq!(big.h2_buffer(), 1 << 30);
+    }
 
     #[test]
     fn negative_values_become_zero_and_timeouts_are_capped() {
