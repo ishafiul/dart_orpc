@@ -8,8 +8,9 @@ import 'package:dart_orpc_core/dart_orpc_core.dart';
 import 'package:dart_orpc_http/dart_orpc_http.dart';
 import 'package:rust_http/rust_http.dart';
 
-typedef RpcWebSocketConnectionAuthorizer =
-    FutureOr<void> Function(RpcContext context);
+typedef RpcWebSocketConnectionAuthorizer = FutureOr<void> Function(
+  RpcContext context,
+);
 
 final class RpcWebSocketServerOptions {
   const RpcWebSocketServerOptions({
@@ -144,6 +145,9 @@ final class RpcWebSocketUpgradeHandler
           protocols.contains(rpcWebSocketSubprotocol)
           ? rpcWebSocketSubprotocol
           : null,
+      // The server refuses a larger message itself, closing with 1009,
+      // instead of buffering it for the codec to refuse.
+      maxMessageSize: options.maxFrameBytes,
     );
     socket.pingInterval = options.pingInterval;
 
@@ -177,9 +181,8 @@ final class RpcWebSocketUpgradeHandler
 
     if (gracePeriod > Duration.zero) {
       final drained = await Future.any([
-        Future.wait([
-          for (final connection in connections) connection.done,
-        ]).then((_) => true),
+        Future.wait([for (final connection in connections) connection.done])
+            .then((_) => true),
         Future<void>.delayed(gracePeriod).then((_) => false),
       ]);
       if (drained) {
@@ -438,7 +441,10 @@ final class _RpcWebSocketConnection {
       if (++inputs.consumedSinceGrant >= (window / 2).ceil() &&
           _calls.containsKey(id)) {
         inputs.granted += inputs.consumedSinceGrant;
-        _send(id, RpcWebSocketPullFrame(id: id, count: inputs.consumedSinceGrant));
+        _send(
+          id,
+          RpcWebSocketPullFrame(id: id, count: inputs.consumedSinceGrant),
+        );
         inputs.consumedSinceGrant = 0;
       }
       return input;
@@ -661,10 +667,8 @@ final class _RpcWebSocketConnection {
     if (detailsError != null) report(detailsError, encoding.detailsStackTrace!);
 
     var attempt = _tryEnqueueError(id, encoding);
-    if (attempt case _Oversize(
-      :final cause,
-      :final stackTrace,
-    ) when _hasDetails(encoding)) {
+    if (attempt case _Oversize(:final cause, :final stackTrace)
+        when _hasDetails(encoding)) {
       report(
         RpcErrorDetailsEncodingException(exception: error, cause: cause),
         stackTrace,
