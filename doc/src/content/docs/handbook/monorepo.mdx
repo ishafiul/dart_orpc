@@ -143,6 +143,10 @@ final todo = await client.todo.getById(const GetTodoDto(id: 1));
 
 The client app never sees a controller, service, or provider. The contract package imports only `dart_orpc_contract`, which leaves out the HTTP server, so it compiles with `dart compile js` and `flutter build web`. Regenerate it with the server. Its `lib/` can be git-ignored, but commit `contract/pubspec.yaml` when the package is a workspace member: `dart pub get` needs it before build_runner can run.
 
+### Integers on the web
+
+On the web a Dart `int` is a JavaScript number, exact only up to 2^53 (9007199254740992). A larger value from the server, such as a 64-bit database ID or a timestamp in nanoseconds, arrives rounded, and nothing reports it. The server and native clients keep the full 64 bits, and OpenAPI documents `int` as `integer` with `format: int64`. When a field can exceed 2^53, make it a `String` (or a `BigInt` with a custom JSON converter) in DTOs a web client uses.
+
 ### Guardrails
 
 The build fails, naming the offending import chain or symbol, when:

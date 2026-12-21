@@ -78,13 +78,17 @@ complete; fix these first. Highest priority first.
   and `dateTimeText` now take only an RFC 3339 date-time with seconds and an
   offset or `Z`, reject days and times that do not exist, and the
   `BAD_REQUEST` message says so.
-- [ ] **HTTP-012 · P3 · Bug:** Without CORS, `OPTIONS` on a REST route
-  answers `405` and `Allow` leaves `OPTIONS` out. Answer `OPTIONS` with
-  `204` and the route's `Allow` (RFC 9110 §9.3.7).
-- [ ] **OAPI-007 · P3 · DX:** `int` is documented as `integer` with no
-  `format: int64`, and nothing warns that the browser-safe contract loses
-  precision above 2^53 on Flutter web, where `int` is a JS number. Emit
-  `format: int64` and document the limit next to `dart_orpc_contract`.
+- [x] **HTTP-012 · P3 · Bug:** Without CORS, `OPTIONS` on a REST route
+  answered `405` and `Allow` left `OPTIONS` out. `OPTIONS` on a REST path
+  now answers `204` with the path's `Allow`, which lists `OPTIONS` (and
+  `HEAD` with `GET`) in every REST `405` too (RFC 9110 §9.3.7). A route
+  that takes `OPTIONS` itself still answers it.
+- [x] **OAPI-007 · P3 · DX:** `int` was documented as `integer` with no
+  `format: int64`, and nothing warned that the browser-safe contract loses
+  precision above 2^53 on Flutter web, where `int` is a JS number. OpenAPI
+  now writes `format: int64` for every `int` (JSON Schema styles leave it
+  out), and the `dart_orpc_contract` README and the monorepo handbook
+  describe the limit.
 - [x] **OAPI-008 · P3 · Bug:** OpenAPI path keys could collide in ways the
   router treats as one path. `GET /items/:id` and `POST /items/:itemId`
   became `/items/{id}` and `/items/{itemId}`, which OpenAPI 3 treats as the

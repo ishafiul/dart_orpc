@@ -8,6 +8,7 @@
             "type": "string"
           },
           "id": {
+            "format": "int64",
             "type": "integer"
           }
         },
@@ -23,6 +24,7 @@
             "type": "string"
           },
           "expiresIn": {
+            "format": "int64",
             "type": "integer"
           },
           "tokenType": {
@@ -103,6 +105,7 @@
         "additionalProperties": false,
         "properties": {
           "id": {
+            "format": "int64",
             "type": "integer"
           }
         },
@@ -244,15 +247,18 @@
       "TodoAnalysisSummaryDto": {
         "properties": {
           "completed": {
+            "format": "int64",
             "type": "integer"
           },
           "completionRate": {
             "type": "number"
           },
           "pending": {
+            "format": "int64",
             "type": "integer"
           },
           "total": {
+            "format": "int64",
             "type": "integer"
           }
         },
@@ -274,9 +280,11 @@
             "type": "string"
           },
           "size": {
+            "format": "int64",
             "type": "integer"
           },
           "todoId": {
+            "format": "int64",
             "type": "integer"
           }
         },
@@ -291,6 +299,7 @@
       "TodoChangeResponseDto": {
         "properties": {
           "sequence": {
+            "format": "int64",
             "type": "integer"
           },
           "todo": {
@@ -353,6 +362,7 @@
           },
           "limit": {
             "default": 20,
+            "format": "int64",
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
@@ -370,6 +380,7 @@
             "type": "string"
           },
           "id": {
+            "format": "int64",
             "type": "integer"
           },
           "metadata": {
@@ -401,6 +412,7 @@
             "type": "boolean"
           },
           "id": {
+            "format": "int64",
             "type": "integer"
           },
           "title": {
@@ -1007,6 +1019,7 @@
             "required": false,
             "schema": {
               "default": 20,
+              "format": "int64",
               "maximum": 100,
               "minimum": 1,
               "type": "integer"
@@ -1097,6 +1110,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "int64",
               "type": "integer"
             },
             "x-rpc-method": "todo.delete",
@@ -1193,6 +1207,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "int64",
               "type": "integer"
             },
             "x-rpc-method": "todo.getById",
@@ -1289,6 +1304,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "int64",
               "type": "integer"
             },
             "x-rpc-method": "todo.update",
@@ -1428,6 +1444,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "int64",
               "type": "integer"
             },
             "x-rpc-method": "todo.attach",
@@ -1590,6 +1607,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "int64",
               "type": "integer"
             },
             "x-rpc-method": "todo.watchById",
