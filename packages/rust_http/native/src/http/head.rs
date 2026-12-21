@@ -329,6 +329,7 @@ mod tests {
             multipart: 20,
             stream_request_bodies: false,
             body_timeout: Duration::from_millis(50),
+            min_body_rate: 0,
             idle_timeout: Duration::from_secs(30),
             max_connections: 0,
         }

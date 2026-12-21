@@ -22,7 +22,7 @@ use std::io::{self, ErrorKind};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll, Wake, Waker};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use bytes::Bytes;
 use h2::server::{Connection, Handshake, SendResponse};
@@ -427,6 +427,8 @@ enum StreamState {
         record: Vec<u8>,
         body: Vec<u8>,
         max: usize,
+        /// When the body began, for the minimum body rate.
+        started: Instant,
         /// When the last body bytes came, for the body timeout.
         since: Instant,
         recv: RecvStream,
@@ -459,9 +461,14 @@ impl StreamState {
     }
 
     /// When the stream's body times out, if it is reading one.
-    fn body_due(&self, timeout: Duration) -> Option<Instant> {
+    fn body_due(&self, limits: &Limits) -> Option<Instant> {
         match self {
-            Self::Body { since, .. } => Some(*since + timeout),
+            Self::Body {
+                started,
+                since,
+                body,
+                ..
+            } => Some(limits.body_due(*started, *since, body.len())),
             Self::Waiting { .. } | Self::Sending { .. } => None,
         }
     }
@@ -476,7 +483,7 @@ impl H2Connection {
         }
         self.requests
             .values()
-            .filter_map(|state| state.body_due(limits.body_timeout))
+            .filter_map(|state| state.body_due(limits))
             .min()
     }
 
@@ -607,6 +614,7 @@ fn begin(
         record,
         body: Vec::new(),
         max,
+        started: now,
         since: now,
         recv,
         respond,
@@ -629,6 +637,7 @@ fn progress(
             record,
             body,
             max,
+            started,
             since,
             recv,
             respond,
@@ -638,6 +647,7 @@ fn progress(
                 record,
                 body,
                 max,
+                started,
                 since,
                 recv,
                 respond,
@@ -669,6 +679,7 @@ struct BodyRead {
     record: Vec<u8>,
     body: Vec<u8>,
     max: usize,
+    started: Instant,
     since: Instant,
     recv: RecvStream,
     respond: SendResponse<Bytes>,
@@ -677,7 +688,8 @@ struct BodyRead {
 
 /// Reads a request body as far as it can now. Over the size limit gets
 /// 413, over the connection's buffer is refused, and a body that sends
-/// nothing for the body timeout gets 408. A whole body goes to Dart.
+/// nothing for the body timeout, or falls below the minimum body rate, gets
+/// 408. A whole body goes to Dart.
 fn read_body(
     mut read: BodyRead,
     id: u64,
@@ -719,7 +731,12 @@ fn read_body(
                     head: read.head,
                 });
             }
-            Poll::Pending if turn.now >= read.since + turn.limits.body_timeout => {
+            Poll::Pending
+                if turn.now
+                    >= turn
+                        .limits
+                        .body_due(read.started, read.since, read.body.len()) =>
+            {
                 *buffered -= read.body.len();
                 let _ = send_head(read.respond, 408, b"", turn.date_line, Some(0), true);
                 return None;
@@ -729,6 +746,7 @@ fn read_body(
                     record: read.record,
                     body: read.body,
                     max: read.max,
+                    started: read.started,
                     since: read.since,
                     recv: read.recv,
                     respond: read.respond,

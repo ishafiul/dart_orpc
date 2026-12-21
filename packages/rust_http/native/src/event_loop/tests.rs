@@ -42,6 +42,7 @@ fn limits() -> Limits {
         multipart: 20,
         stream_request_bodies: false,
         body_timeout: Duration::from_millis(50),
+        min_body_rate: 0,
         max_connections: 0,
         idle_timeout: IDLE,
     }
@@ -351,6 +352,73 @@ fn body_limits_and_timeout() {
         send(port, chunked).starts_with("HTTP/1.1 413"),
         "chunked 413"
     );
+}
+
+/// Limits where a body may idle 300 ms and must then average 1000 bytes a
+/// second.
+fn rate_limits() -> Limits {
+    Limits {
+        body: 1 << 20,
+        multipart: 1 << 20,
+        body_timeout: Duration::from_millis(300),
+        min_body_rate: 1000,
+        ..limits()
+    }
+}
+
+#[test]
+fn a_body_trickled_below_the_minimum_rate_gets_408() {
+    let (port, _) = serve(rate_limits());
+    let mut client = connect(port);
+    client
+        .write_all(b"POST /slow HTTP/1.1\r\nHost: a\r\nContent-Length: 100\r\n\r\n")
+        .unwrap();
+    let started = Instant::now();
+
+    // A byte every 100 ms never idles for 300 ms, but averages 10 bytes a
+    // second: it would take 10 s to send the body.
+    let mut answer = Vec::new();
+    while started.elapsed() < Duration::from_secs(5) {
+        if client.write_all(b"x").is_err() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        client.set_nonblocking(true).unwrap();
+        let mut buf = [0u8; 256];
+        if let Ok(n) = client.read(&mut buf)
+            && n > 0
+        {
+            answer.extend_from_slice(&buf[..n]);
+            break;
+        }
+        client.set_nonblocking(false).unwrap();
+    }
+
+    assert!(
+        answer.starts_with(b"HTTP/1.1 408"),
+        "{:?}",
+        String::from_utf8_lossy(&answer)
+    );
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+#[test]
+fn a_body_at_the_minimum_rate_or_faster_is_served() {
+    let (port, _) = serve(rate_limits());
+    let body = vec![b'y'; 50_000];
+    let request = [
+        &b"POST /fast HTTP/1.1\r\nHost: a\r\nConnection: close\r\nContent-Length: 50000\r\n\r\n"[..],
+        &body,
+    ]
+    .concat();
+
+    let answer = send(port, &request);
+
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer:?}");
 }
 
 #[test]
@@ -1130,7 +1198,7 @@ fn content_length_is_digits_only() {
 /// A huge body timeout from Dart does not overflow the clock.
 #[test]
 fn huge_body_timeout_is_cut() {
-    let lim = Limits::from_dart(1, 1, i64::MAX, 0, i64::MAX);
+    let lim = Limits::from_dart(1, 1, i64::MAX, 0, 0, i64::MAX);
     assert_eq!(lim.body_timeout, MAX_TIMEOUT);
     assert_eq!(lim.idle_timeout, MAX_TIMEOUT);
     let _ = Instant::now() + lim.body_timeout + lim.idle_timeout; // no panic
@@ -1818,6 +1886,40 @@ fn h2_a_stalled_request_body_gets_408_and_the_connection_goes_on() {
         let (status, _, body) = h2_send(&mut client, "GET", "/after", b"").await;
         assert_eq!(status, 200);
         assert_eq!(body, b"/after");
+    });
+}
+
+#[test]
+fn h2_a_body_trickled_below_the_minimum_rate_gets_408() {
+    let (port, _) = serve(rate_limits());
+    block_on(async move {
+        let socket = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let client = h2_client(socket).await;
+        let (answer, mut send) = h2_start_body(&client, "/slow", b"x").await;
+        let started = Instant::now();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                if send
+                    .send_data(bytes::Bytes::from_static(b"x"), false)
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+        let answer = tokio::time::timeout(Duration::from_secs(5), answer)
+            .await
+            .expect("no answer");
+
+        assert_eq!(answer.unwrap().status().as_u16(), 408);
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "{:?}",
+            started.elapsed()
+        );
     });
 }
 

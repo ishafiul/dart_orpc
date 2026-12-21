@@ -1,7 +1,7 @@
 //! Limits of the server. Each one keeps a slow or hostile peer from making
 //! memory or time grow without bound.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Max size of a request line plus headers. Bigger gets 431.
 pub const MAX_HEAD: usize = 16 * 1024;
@@ -85,6 +85,9 @@ pub struct Limits {
     pub multipart: usize,
     /// Max idle time between body bytes. Longer gets 408.
     pub body_timeout: Duration,
+    /// Least average body bytes per second once `body_timeout` has passed;
+    /// see [`Limits::body_due`]. 0 turns the check off.
+    pub min_body_rate: u64,
     /// Deliver request heads and body chunks as they arrive.
     pub stream_request_bodies: bool,
     /// Keep-alive timeout, and the time a request head may take.
@@ -101,6 +104,7 @@ impl Limits {
         max_body: i64,
         max_multipart: i64,
         body_timeout_ms: i64,
+        min_body_rate: i64,
         max_connections: i64,
         idle_timeout_ms: i64,
     ) -> Self {
@@ -108,10 +112,29 @@ impl Limits {
             body: to_usize(max_body),
             multipart: to_usize(max_multipart),
             body_timeout: millis(body_timeout_ms),
+            min_body_rate: u64::try_from(min_body_rate.max(0)).unwrap_or(0),
             stream_request_bodies: false,
             idle_timeout: millis(idle_timeout_ms),
             max_connections: to_usize(max_connections),
         }
+    }
+
+    /// When a body that began at `started`, last sent bytes at `last` and
+    /// has sent `seen` bytes so far times out: after `body_timeout` without
+    /// bytes, or once it falls below `min_body_rate`. Each byte buys
+    /// `1 / min_body_rate` seconds after a first `body_timeout`, so a client
+    /// that trickles a byte now and then cannot hold a request open.
+    #[must_use]
+    pub fn body_due(&self, started: Instant, last: Instant, seen: usize) -> Instant {
+        let idle = last + self.body_timeout;
+        if self.min_body_rate == 0 {
+            return idle;
+        }
+        let seen = u64::try_from(seen).unwrap_or(u64::MAX);
+        let earned = Duration::from_secs(seen / self.min_body_rate)
+            + Duration::from_nanos(seen % self.min_body_rate * 1_000_000_000 / self.min_body_rate);
+        let rate = started + (self.body_timeout + earned).min(MAX_TIMEOUT);
+        idle.min(rate)
     }
 
     /// The body limit for a request.
@@ -144,25 +167,46 @@ mod tests {
 
     #[test]
     fn an_h2_connection_buffers_the_largest_body_and_at_least_the_minimum() {
-        let small = Limits::from_dart(10, 20, 0, 0, 0);
+        let small = Limits::from_dart(10, 20, 0, 0, 0, 0);
         assert_eq!(small.h2_buffer(), H2_BUFFER_MIN);
-        let big = Limits::from_dart(1 << 30, 5, 0, 0, 0);
+        let big = Limits::from_dart(1 << 30, 5, 0, 0, 0, 0);
         assert_eq!(big.h2_buffer(), 1 << 30);
     }
 
     #[test]
     fn negative_values_become_zero_and_timeouts_are_capped() {
-        let limits = Limits::from_dart(-1, 5, i64::MAX, -3, 10);
+        let limits = Limits::from_dart(-1, 5, i64::MAX, -7, -3, 10);
         assert_eq!(limits.body, 0);
         assert_eq!(limits.multipart, 5);
         assert_eq!(limits.body_timeout, MAX_TIMEOUT);
+        assert_eq!(limits.min_body_rate, 0);
         assert_eq!(limits.max_connections, 0);
         assert_eq!(limits.idle_timeout, Duration::from_millis(10));
     }
 
     #[test]
+    fn a_body_times_out_when_idle_or_below_the_minimum_rate() {
+        let limits = Limits::from_dart(10, 20, 10_000, 100, 0, 0);
+        let start = Instant::now();
+        let ten = Duration::from_secs(10);
+        // Idle: ten seconds after the last bytes, however fast before.
+        assert_eq!(
+            limits.body_due(start, start + ten, 1 << 20),
+            start + 2 * ten
+        );
+        // Slow: 250 bytes buy 2.5 s after the first ten.
+        let last = start + Duration::from_secs(12);
+        assert_eq!(
+            limits.body_due(start, last, 250),
+            start + Duration::from_millis(12_500)
+        );
+        let off = Limits::from_dart(10, 20, 10_000, 0, 0, 0);
+        assert_eq!(off.body_due(start, last, 0), last + ten);
+    }
+
+    #[test]
     fn multipart_forms_get_their_own_limit() {
-        let limits = Limits::from_dart(10, 20, 0, 0, 0);
+        let limits = Limits::from_dart(10, 20, 0, 0, 0, 0);
         assert_eq!(limits.body_for(false), 10);
         assert_eq!(limits.body_for(true), 20);
     }

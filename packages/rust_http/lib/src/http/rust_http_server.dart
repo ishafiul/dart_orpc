@@ -55,6 +55,13 @@ final class RustHttpServer extends Stream<HttpRequest>
   /// load and how to fix it. Does nothing when it loaded.
   static void ensureAvailable() => nativeLibrary.ensureAvailable();
 
+  /// The default `minBodyBytesPerSecond` of [bind]: after `bodyTimeout`, a
+  /// body must average at least this many bytes per second.
+  static const int defaultMinBodyBytesPerSecond = 240;
+
+  /// The default `maxConnections` of [bind].
+  static const int defaultMaxConnections = 10000;
+
   /// Listens on [port].
   ///
   /// With no [address] it listens on all interfaces (IPv6 and IPv4).
@@ -63,9 +70,13 @@ final class RustHttpServer extends Stream<HttpRequest>
   ///
   /// - Bodies over [maxBodySize] bytes get 413; a `multipart/form-data`
   ///   body may be up to [maxMultipartSize] (default [maxBodySize]).
-  /// - A client that sends no body bytes for [bodyTimeout] gets 408.
-  /// - With [maxConnections], at most that many connections are open;
-  ///   more clients wait in the OS listen queue.
+  /// - A client that sends no body bytes for [bodyTimeout] gets 408. So
+  ///   does one that, once [bodyTimeout] has passed, has sent fewer than
+  ///   [minBodyBytesPerSecond] bytes per second on average: a client that
+  ///   trickles a byte now and then cannot hold a request open. 0 turns
+  ///   the minimum rate off.
+  /// - At most [maxConnections] connections are open (default 10000);
+  ///   more clients wait in the OS listen queue. Null means no limit.
   /// - A keep-alive connection with no request for [idleTimeout] closes.
   ///   Behind a load balancer, set it above the balancer's idle timeout.
   /// - With [streamRequestBodies], handlers can read before the upload is
@@ -79,7 +90,8 @@ final class RustHttpServer extends Stream<HttpRequest>
     int maxBodySize = 100 * 1024 * 1024,
     int? maxMultipartSize,
     Duration bodyTimeout = const Duration(seconds: 120),
-    int? maxConnections,
+    int minBodyBytesPerSecond = defaultMinBodyBytesPerSecond,
+    int? maxConnections = defaultMaxConnections,
     Duration idleTimeout = const Duration(seconds: 30),
     bool shared = false,
     bool streamRequestBodies = false,
@@ -89,6 +101,7 @@ final class RustHttpServer extends Stream<HttpRequest>
     maxBodySize: maxBodySize,
     maxMultipartSize: maxMultipartSize,
     bodyTimeout: bodyTimeout,
+    minBodyBytesPerSecond: minBodyBytesPerSecond,
     maxConnections: maxConnections,
     idleTimeout: idleTimeout,
     shared: shared,
@@ -120,7 +133,8 @@ final class RustHttpServer extends Stream<HttpRequest>
     int maxBodySize = 100 * 1024 * 1024,
     int? maxMultipartSize,
     Duration bodyTimeout = const Duration(seconds: 120),
-    int? maxConnections,
+    int minBodyBytesPerSecond = defaultMinBodyBytesPerSecond,
+    int? maxConnections = defaultMaxConnections,
     Duration idleTimeout = const Duration(seconds: 30),
     bool shared = false,
     bool streamRequestBodies = false,
@@ -130,6 +144,7 @@ final class RustHttpServer extends Stream<HttpRequest>
     maxBodySize: maxBodySize,
     maxMultipartSize: maxMultipartSize,
     bodyTimeout: bodyTimeout,
+    minBodyBytesPerSecond: minBodyBytesPerSecond,
     maxConnections: maxConnections,
     idleTimeout: idleTimeout,
     shared: shared,
@@ -143,6 +158,7 @@ final class RustHttpServer extends Stream<HttpRequest>
     required int maxBodySize,
     required int? maxMultipartSize,
     required Duration bodyTimeout,
+    required int minBodyBytesPerSecond,
     required int? maxConnections,
     required Duration idleTimeout,
     required bool shared,
@@ -158,6 +174,13 @@ final class RustHttpServer extends Stream<HttpRequest>
         maxConnections,
         'maxConnections',
         'must be 1 or more',
+      );
+    }
+    if (minBodyBytesPerSecond < 0) {
+      throw ArgumentError.value(
+        minBodyBytesPerSecond,
+        'minBodyBytesPerSecond',
+        'must be 0 or more',
       );
     }
     if (idleTimeout <= Duration.zero) {
@@ -192,6 +215,7 @@ final class RustHttpServer extends Stream<HttpRequest>
           maxBodySize: maxBodySize,
           maxMultipartSize: maxMultipartSize ?? maxBodySize,
           bodyTimeout: bodyTimeout,
+          minBodyBytesPerSecond: minBodyBytesPerSecond,
           maxConnections: maxConnections,
           idleTimeout: idleTimeout,
           shared: shared,

@@ -134,7 +134,8 @@ final ids = decodeRestValues(
 
 `buildRpcApp(observer: ...)` is a separate app option, not a server option. It receives every HTTP exchange and WebSocket call plus server start and stop; `RpcLogger` from `dart_orpc_logger` is the standard implementation.
 | `idleTimeout` | 30 seconds | Close idle keep-alive connections; set it above a proxy's own idle timeout |
-| `maxConnections` | null (no limit) | Stop accepting at this many open connections; new clients wait in the OS queue |
+| `maxConnections` | 10000 | Stop accepting at this many open connections; new clients wait in the OS queue. `null` means no limit |
+| `minBodyBytesPerSecond` | 240 | After the native body timeout, a body slower than this on average gets 408. `0` turns it off |
 
 A practical replacement for the minimal app construction:
 

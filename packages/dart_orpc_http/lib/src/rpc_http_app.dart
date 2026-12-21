@@ -458,6 +458,7 @@ final class RpcHttpApp {
               streamRequestBodies: true,
               maxBodySize: maxBodySize,
               maxConnections: serverOptions.maxConnections,
+              minBodyBytesPerSecond: serverOptions.minBodyBytesPerSecond,
               idleTimeout: idleTimeout,
               bodyTimeout: bodyTimeout,
             )
@@ -472,6 +473,7 @@ final class RpcHttpApp {
               streamRequestBodies: true,
               maxBodySize: maxBodySize,
               maxConnections: serverOptions.maxConnections,
+              minBodyBytesPerSecond: serverOptions.minBodyBytesPerSecond,
               idleTimeout: idleTimeout,
               bodyTimeout: bodyTimeout,
             );
