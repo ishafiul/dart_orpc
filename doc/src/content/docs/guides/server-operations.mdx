@@ -38,6 +38,8 @@ Numbers above are examples; choose capacity from measured workload, stream count
 
 ## Limits and deadlines
 
+For the threat model, the native server's fixed limits and what to set before facing the internet, see [Security and Threat Model](/dart-orpc/guides/security).
+
 - `maxConcurrentRequests`: unlimited by default. Counts work from body reading through response completion, including streams and upgrades. Excess admission returns 503 `UNAVAILABLE` before middleware.
 - `requestBodyIdleTimeout`: disabled by default; bounds time between body chunks.
 - `serverOptions.bodyTimeout`: disabled by default; bounds total body reading.

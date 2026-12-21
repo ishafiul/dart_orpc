@@ -217,6 +217,11 @@ runtime statically.
 
 ## Security notes
 
+See [SECURITY.md](../../SECURITY.md) to report a vulnerability, and the
+[Security guide](../../doc/src/content/docs/guides/security.mdx) for the
+threat model (direct exposure or behind a proxy), the known limitations
+and the default of every limit and timeout.
+
 - rust_http can serve HTTPS itself (`bindSecure`). On the open internet,
   still consider a reverse proxy or load balancer in front of it to limit
   request rates and absorb abusive clients.

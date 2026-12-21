@@ -359,6 +359,10 @@ dart_orpc watch
 
 `serve` and `watch` require a valid `dart_orpc` app. `watch` needs `build_runner` and `dart_orpc_generator` in the target app.
 
+## Security
+
+Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Before serving the internet, read the [Security guide](doc/src/content/docs/guides/security.mdx): it explains the threat model, when to put a reverse proxy in front of the native server, and the default of every limit and timeout.
+
 ## Source of truth
 
 For product direction and architecture rules:

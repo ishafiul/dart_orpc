@@ -1,0 +1,146 @@
+---
+title: Security and Threat Model
+description: What rust_http and dart_orpc defend against, when to put a reverse proxy in front, and the default of every security-relevant limit.
+---
+
+dart_orpc serves HTTP on `rust_http`, a native server: Rust owns the sockets, parses HTTP/1.1 and HTTP/2, terminates TLS and frames WebSocket messages, and Dart runs your handlers. This page explains what that server defends against, what it leaves to you or to a proxy, and the default of every limit. To report a vulnerability, see [`SECURITY.md`](https://github.com/ishafiul/dart_orpc/blob/main/SECURITY.md).
+
+## Deployment: direct or behind a proxy
+
+rust_http can face the internet directly: it serves TLS 1.2 and 1.3 itself, rejects framing that could smuggle requests, and bounds how much a single request can make it buffer. Even so, **put a reverse proxy or load balancer in front of it for public traffic** (Nginx, Caddy, Envoy, a cloud load balancer) until the known limitations below are closed. A proxy adds what rust_http does not have:
+
+- per-client connection and request-rate limits enforced before a socket reaches your process
+- a total deadline for request bodies, so a client cannot hold a connection by trickling bytes
+- buffering of slow clients, so your server only ever talks to the proxy over a fast link
+- an extra HTTP parser that normalizes requests before rust_http sees them
+
+Serving directly is reasonable for internal services, private networks and development. If you do serve the internet directly, set at least `maxConnections`, `bodyTimeout`, `requestBodyIdleTimeout` and `maxConcurrentRequests` (see [Settings for a direct deployment](#settings-for-a-direct-deployment)).
+
+Behind a proxy, set `serverOptions.idleTimeout` above the proxy's own idle timeout (for example 65 seconds for Nginx or AWS ALB), and give the rate limiter a `key` that reads the client address the proxy forwards: otherwise every request appears to come from the proxy. Only trust a forwarded header that your proxy overwrites.
+
+## What rust_http defends against
+
+**Request smuggling and malformed requests (HTTP/1.1).**
+- Two different `Content-Length` values, `Content-Length` together with `chunked`, `Transfer-Encoding` sent twice or in HTTP/1.0, and bare line feeds in the head all get `400`. Other transfer codings get `501`.
+- HTTP/1.1 requests need exactly one `Host` header.
+- The target must be in origin form (`/path`) or absolute form. `CONNECT`, `OPTIONS *` and lowercase methods get `501`.
+
+**Oversized heads.**
+- A request line plus headers larger than 16 KiB, or more than 100 headers, gets `431`.
+- Over HTTP/2 the same 16 KiB applies to the header list.
+
+**Oversized bodies.**
+- A body over the size limit gets `413` before it is read.
+- A body that turns out too big while it streams gets `413` too: up to 64 MiB more is drained so the client reads the answer, then the connection closes.
+
+**Slow heads (slowloris).**
+- A connection that sends no complete request head within `idleTimeout` (30 s) is closed, wherever the head stalls.
+
+**Stalled bodies (HTTP/1.1).**
+- A body that sends no bytes for the body timeout gets `408`.
+
+**Clients that stop reading.**
+- A connection stops being read once 1 MiB of answers wait to be written to it.
+- A write that makes no progress for 30 s closes the connection.
+- At most 64 pipelined requests per connection wait for an answer.
+
+**HTTP/2 abuse.**
+- A connection may have at most 128 concurrent streams.
+- h2's built-in limits stop rapid stream resets and header floods.
+- Flow control caps each connection's window at 1 MiB.
+
+**Oversized WebSocket messages.**
+- A frame or message over the limit closes the socket with `1009` before it is buffered. The limit is 16 MiB in rust_http, and dart_orpc sets it to `maxFrameBytes` (1 MiB).
+- Rust stops reading a socket while 8 MiB of messages wait for Dart.
+
+**Path handling.**
+- `request.uri` is the target as the client sent it: `..` segments are **not** removed. Check paths before you use them to open files. dart_orpc's `staticAssets` serving already checks that every file stays inside its directory, symlinks included.
+
+## What dart_orpc adds
+
+- **Validation.** Every input is validated against its DTO schema before your handler runs.
+- **Body limits.** `RpcHttpApp` limits bodies to 1 MiB by default (`maxRequestBodyBytes`). `multipart/form-data` is accepted only for inputs that contain files.
+- **CSRF.** By default, a cross-site browser request that sends `multipart/form-data` gets `403`, and so does a WebSocket upgrade from an untrusted origin. `RpcHttpServerOptions.csrf` controls the check, and CORS-trusted origins pass. See [CORS](/dart-orpc/handbook/cors).
+- **Errors.** Error envelopes never include stack traces. Exceptions that `mapError` does not handle become `INTERNAL_ERROR`.
+- **Rate limiting and concurrency limits.** Both are available but off by default (`rateLimit`, `maxConcurrentRequests`). See [Rate limiting](/dart-orpc/handbook/rate-limiting).
+- **Request IDs.** A client-sent `X-Request-ID` is ignored unless `trustRequestId` is set.
+
+## Known limitations
+
+These are open issues. Until they are fixed, a reverse proxy in front of a public server is the recommended setup:
+
+- **HTTP/2 request bodies have no timeout.** A stream that stops sending its body stays open, and its bytes are buffered until the body completes. Only the 128-stream limit and the body size limit bound it.
+- **The body timeout restarts with every byte it receives.** A client that sends one byte just under every timeout can hold a request open almost indefinitely ("slow POST"). dart_orpc's `serverOptions.bodyTimeout` sets a total deadline in Dart, but it is off by default.
+- **There is no connection limit by default.** `maxConnections` is unlimited unless you set it.
+- **A panic in the Rust code ends the process.** The library is built with `panic = "abort"`. The request parser is fuzzed on every pull request, but the rest of the connection code is not fuzzed yet.
+
+## Defaults
+
+### rust_http (native server)
+
+Set these through `RustHttpServer.bind` / `bindSecure`. dart_orpc passes its own values for some of them (next table).
+
+| Limit | Default | When it is reached | Configurable |
+| --- | --- | --- | --- |
+| Request head size (request line + headers) | 16 KiB | `431` | No |
+| Number of request headers | 100 | `431` | No |
+| Chunk size line | 1 KiB | `400` | No |
+| Body size (`maxBodySize`) | 100 MiB | `413` | Yes |
+| Multipart body size (`maxMultipartSize`) | same as `maxBodySize` | `413` | Yes |
+| Body bytes drained after a `413` | 64 MiB | connection closes | No |
+| Time without body bytes (`bodyTimeout`, HTTP/1.1) | 120 s, restarts on every byte | `408` | Yes |
+| Idle keep-alive connection, or head not complete (`idleTimeout`) | 30 s | connection closes | Yes |
+| Open connections (`maxConnections`) | unlimited | stops accepting; clients wait in the OS listen queue | Yes |
+| Pipelined requests waiting for an answer, per connection | 64 | stops reading the connection | No |
+| Answer bytes waiting to be written, per connection | 1 MiB | stops reading the connection | No |
+| Write with no progress | 30 s | connection closes | No |
+| HTTP/2 concurrent streams, per connection | 128 | `REFUSED_STREAM` | No |
+| HTTP/2 header list | 16 KiB | stream refused | No |
+| HTTP/2 connection flow-control window | 1 MiB | sender waits | No |
+| WebSocket frame or message (`maxMessageSize`) | 16 MiB | close `1009` | Yes |
+| WebSocket messages Dart has not taken yet | 8 MiB | stops reading the socket | No |
+| WebSocket close handshake | 5 s | socket closes | No |
+
+### dart_orpc (`RpcHttpApp` / `buildRpcApp`)
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `maxRequestBodyBytes` | 1 MiB | Larger bodies get `413 PAYLOAD_TOO_LARGE`. It is passed to rust_http as `maxBodySize`. `null` removes the limit. |
+| Native body timeout | 121 s, restarts on every byte | The larger of 120 s, `requestBodyIdleTimeout` and `bodyTimeout`, plus 1 s, so the app's own timers answer first. |
+| `requestBodyIdleTimeout` | off | Longest gap between body chunks. Exceeded → `408`. |
+| `serverOptions.bodyTimeout` | off | Total time to read a body. Exceeded → `408`. |
+| `serverOptions.handlerTimeout` | off | Time to produce a response. |
+| `serverOptions.idleTimeout` | 30 s | Passed to rust_http. |
+| `serverOptions.maxConnections` | unlimited | Passed to rust_http. |
+| `serverOptions.maxHeaderBytes` | off | Larger heads get `431` (rust_http's 16 KiB limit applies first). |
+| `maxConcurrentRequests` | unlimited | Excess requests get `503 UNAVAILABLE`. |
+| `serverOptions.rateLimit` | off | Per-client sliding window. The default key is the peer address, with IPv6 grouped by /64. |
+| `serverOptions.csrf` | on | Cross-site browser requests that send `multipart/form-data`, and WebSocket upgrades from untrusted origins, get `403`. |
+| `serverOptions.trustRequestId` | `false` | A client-sent `X-Request-ID` is replaced with a new one. |
+| WebSocket `maxFrameBytes` | 1 MiB | Larger messages close the socket with `1009`. |
+
+## Settings for a direct deployment
+
+A starting point for a server that faces the internet without a proxy. Size the numbers to your workload:
+
+```dart
+final app = await const AppModule().buildRpcApp(
+  maxConcurrentRequests: 512,
+  requestBodyIdleTimeout: const Duration(seconds: 10),
+  serverOptions: RpcHttpServerOptions(
+    maxConnections: 4096,
+    bodyTimeout: const Duration(seconds: 30),
+    handlerTimeout: const Duration(seconds: 30),
+    rateLimit: const RpcHttpRateLimitOptions(maxRequests: 300),
+  ),
+);
+```
+
+## Supply chain
+
+Every day, and whenever rust_http's `Cargo.lock` changes, CI checks the Rust dependencies:
+
+- `cargo deny` checks advisories, licenses and sources.
+- `cargo audit` checks against the RustSec database.
+
+Dependabot proposes Cargo, pub and GitHub Actions updates every week. The prebuilt native libraries are built by the `rust_http prebuilt` workflow from the tagged sources. A program built with Dart build hooks compiles the library from source when the sources differ from the prebuilt fingerprint.
