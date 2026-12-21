@@ -6,6 +6,7 @@ void _validateUniqueProcedureContracts(
 }) {
   final rpcOwners = <String, String>{};
   final restOwners = <String, String>{};
+  final restShapes = <String, (List<String>, String, String)>{};
   final apiKeySchemes = <String, (String, String)>{};
 
   for (final controller in rootModule.allControllers) {
@@ -45,6 +46,20 @@ void _validateUniqueProcedureContracts(
           description: 'REST route',
           moduleElement: moduleElement,
         );
+        final (names, firstPath, firstOwner) = restShapes.putIfAbsent(
+          path.route.collisionPath,
+          () => (path.route.parameterNames, path.route.path, owner),
+        );
+        if (!_sameNames(names, path.route.parameterNames)) {
+          throw InvalidGenerationSourceError(
+            'Module "${moduleElement.displayName}" maps REST route '
+            '"$firstPath" in $firstOwner and "${path.route.path}" in $owner, '
+            'which match the same paths but name their parameters '
+            'differently. OpenAPI documents them as one path, so use the same '
+            'parameter names in both.',
+            element: moduleElement,
+          );
+        }
       }
     }
   }
@@ -68,4 +83,12 @@ void _recordUniqueContract(
     '"$signature" in $existingOwner and $owner.',
     element: moduleElement,
   );
+}
+
+bool _sameNames(List<String> left, List<String> right) {
+  if (left.length != right.length) return false;
+  for (var index = 0; index < left.length; index++) {
+    if (left[index] != right[index]) return false;
+  }
+  return true;
 }

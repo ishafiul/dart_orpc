@@ -54,13 +54,14 @@ void main() {
     );
 
     test(
-      'collision signatures retain literal segments and repeated slashes',
+      'collision signatures retain literal segments and drop empty ones',
       () {
         expect(
           parseRestRoutePattern('/items/list').collisionPath,
           '/items/list',
         );
-        expect(parseRestRoutePattern('/items///').collisionPath, '/items//');
+        expect(parseRestRoutePattern('/items///').collisionPath, '/items');
+        expect(parseRestRoutePattern('//items//:id').collisionPath, '/items/:');
         expect(parseRestRoutePattern('/').signature('GET'), 'GET /');
       },
     );

@@ -52,8 +52,8 @@ final class RestParameterSegment extends RestRouteSegment {
 /// router and OpenAPI share.
 ///
 /// A template starts with `/` and is split on `/`. Empty segments, from a
-/// trailing slash or `//`, are skipped for matching but kept in [template]
-/// and [openApiPath]. Each other segment is either a parameter, `:` followed
+/// trailing slash or `//`, are skipped: they stay in [template] but not in
+/// [segments], [openApiPath] or [shape]. Each other segment is either a parameter, `:` followed
 /// by an identifier (`[A-Za-z_][A-Za-z0-9_]*`) that no other segment uses, or
 /// a literal without `:`, `{`, `}`, `*`, `?`, `#`, `%`, whitespace or control
 /// characters. Literals may be non-ASCII; they match the decoded request path.
@@ -63,6 +63,7 @@ final class RestRouteTemplate {
     required this.segments,
     required this.parameterNames,
     required this.openApiPath,
+    required this.shape,
   });
 
   /// Parses [template], or throws a [RestRouteTemplateException] for the first
@@ -126,14 +127,19 @@ final class RestRouteTemplate {
       template: template,
       segments: List.unmodifiable(segments),
       parameterNames: List.unmodifiable(parameterNames),
-      openApiPath: pieces
-          .map(
-            (piece) =>
-                piece.startsWith(':') ? '{${piece.substring(1)}}' : piece,
-          )
-          .join('/'),
+      openApiPath: _join(segments, (name) => '{$name}'),
+      shape: _join(segments, (_) => ':'),
     );
   }
+
+  static String _join(
+    List<RestRouteSegment> segments,
+    String Function(String name) parameter,
+  ) =>
+      '/${segments.map((segment) => switch (segment) {
+        RestLiteralSegment(:final value) => value,
+        RestParameterSegment(:final name) => parameter(name),
+      }).join('/')}';
 
   static final _identifier = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
   static final _invalidLiteral = RegExp(r'[\s\x00-\x1f\x7f-\x9f?#]');
@@ -147,8 +153,15 @@ final class RestRouteTemplate {
   /// The parameter names, in order.
   final List<String> parameterNames;
 
-  /// [template] with each `:name` segment written `{name}`, for OpenAPI.
+  /// The [segments] joined with `/`, each `:name` written `{name}`: the
+  /// OpenAPI path key. `/items/:id/` and `/items//:id` both give
+  /// `/items/{id}`, as the router matches them alike.
   final String openApiPath;
+
+  /// The [segments] joined with `/`, each parameter written `:` whatever its
+  /// name: templates with the same shape match the same request paths, so
+  /// `/items/:id` and `/items/:itemId/` are both `/items/:`.
+  final String shape;
 }
 
 /// A REST route template breaks the grammar of [RestRouteTemplate].

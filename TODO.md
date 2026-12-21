@@ -89,12 +89,15 @@ complete; fix these first. Highest priority first.
   now writes `format: int64` for every `int` (JSON Schema styles leave it
   out), and the `dart_orpc_contract` README and the monorepo handbook
   describe the limit.
-- [ ] **OAPI-008 · P3 · Bug:** OpenAPI path keys can collide in ways the
+- [x] **OAPI-008 · P3 · Bug:** OpenAPI path keys could collide in ways the
   router treats as one path. `GET /items/:id` and `POST /items/:itemId`
-  become `/items/{id}` and `/items/{itemId}`, which OpenAPI 3 treats as the
+  became `/items/{id}` and `/items/{itemId}`, which OpenAPI 3 treats as the
   same templated path (an invalid document), and `/items/:id` and
-  `/items/:id/` get two keys for one route shape. Found in GEN-009, whose
-  `RestRouteTemplate` already gives the segments to detect it with.
+  `/items/:id/` got two keys for one route shape. Path keys now drop empty
+  segments (`RestRouteTemplate.openApiPath`, with the new `shape`), the
+  generator fails the build for routes of one shape with different
+  parameter names and counts `//` like the router when finding duplicates,
+  and `createOpenApiDocument` throws for both.
 
 Security of the custom HTTP server (`rust_http`), from an audit on
 2026-12-16 that replaces the old catch-all HTTP-003. What held up:
