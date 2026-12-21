@@ -230,6 +230,13 @@ runtime statically.
 - Framing ambiguities that could smuggle requests get `400`: two different
   `Content-Length` values, `Content-Length` with chunked, and
   `Transfer-Encoding` twice or in HTTP/1.0. Other codings get `501`.
+- Request heads must end their lines with CRLF; a bare LF gets `400`, as
+  in chunk lines, so a proxy in front can't read different headers.
+- `multipart/form-data` gets the `maxMultipartSize` limit only when it is
+  the whole media type, over HTTP/1.1 and HTTP/2 alike.
+- The default response headers match `dart:io`'s, except
+  `x-xss-protection: 0`: `1; mode=block` turns on the XSS auditor of old
+  browsers, which leaks information across sites.
 
 ## Development
 

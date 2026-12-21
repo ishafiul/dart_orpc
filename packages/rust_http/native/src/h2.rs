@@ -545,13 +545,7 @@ fn begin(
     let multipart = parts
         .headers
         .get(http::header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| {
-            value
-                .trim_start()
-                .to_ascii_lowercase()
-                .starts_with("multipart/form-data")
-        });
+        .is_some_and(|value| crate::http::head::is_multipart_form_data(value.as_bytes()));
     let max = if multipart {
         limits.multipart
     } else {
