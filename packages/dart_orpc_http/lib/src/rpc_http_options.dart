@@ -74,6 +74,11 @@ final class RpcHttpServerOptions {
 /// trusted. Requests with neither header, such as those from curl or a
 /// Dart VM client, are not browser requests and pass.
 ///
+/// WebSocket upgrades are checked the same way for any method and content
+/// type, whatever [protectAllUnsafeMethods] says: an untrusted cross-site
+/// upgrade gets `403 FORBIDDEN` before the upgrade handler runs, so a page
+/// on another site cannot open a socket with the user's cookies.
+///
 /// An origin is trusted when [trustedOrigins] lists it, or when the CORS
 /// options allow it exactly (`allowOrigin`, `allowedOrigins`) or their
 /// `allowOriginPredicate` accepts it. The wildcard `allowOrigin: '*'`

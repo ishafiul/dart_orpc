@@ -51,6 +51,32 @@ final class CompiledCsrfPolicy {
         !isMultipartMediaType(lookupRestHeader(headers, 'content-type'))) {
       return false;
     }
+    return _isUntrustedCrossSite(headers, site, origin);
+  }
+
+  /// Whether the WebSocket upgrade [request] comes from a page on another
+  /// site, which would get a socket carrying the user's cookies
+  /// (cross-site WebSocket hijacking).
+  ///
+  /// Browsers send `Origin` on every WebSocket handshake, so an upgrade
+  /// without one is not from a browser and passes. Otherwise the same rules
+  /// as [rejects] decide, for any method and content type.
+  bool rejectsUpgrade(RpcHttpRequest request) {
+    final headers = request.headers;
+    final origin = lookupRestHeader(headers, 'origin');
+    if (origin == null) return false;
+    return _isUntrustedCrossSite(
+      headers,
+      lookupRestHeader(headers, 'sec-fetch-site'),
+      origin,
+    );
+  }
+
+  bool _isUntrustedCrossSite(
+    Map<String, String> headers,
+    String? site,
+    String? origin,
+  ) {
     final crossSite = site != null
         ? _isCrossSiteValue(site)
         : origin == 'null' ||

@@ -151,7 +151,7 @@ An `RpcException` thrown by a procedure is an expected, client-facing error: it 
 
 `RpcWebSocketServerOptions` bounds frame size, active calls per connection, connection count, and buffered frames/bytes. Defaults are listed in the [API Reference](/dart-orpc/reference/transports). Slow consumers cannot accumulate unbounded server output; handle terminal errors and recover at the application layer.
 
-Connection `authorize` runs before upgrade. Procedure guards run for each invocation. Client connection `headers` can carry bearer credentials on VM/native clients. No per-call WebSocket token override is implemented by the bundled transport.
+An upgrade from a page on another site gets `403` unless its `Origin` is trusted, as for cross-site HTTP requests; see [CSRF](/dart-orpc/handbook/cors#cross-site-request-forgery-csrf). Connection `authorize` runs before upgrade. Procedure guards run for each invocation. Client connection `headers` can carry bearer credentials on VM/native clients. No per-call WebSocket token override is implemented by the bundled transport.
 
 ## Scope and guarantees
 
