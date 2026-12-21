@@ -182,7 +182,10 @@ middleware to preserve cancellation, correlation IDs, raw bytes and observers.
 REST path, query and header values, including those bound to DTO fields, are
 decoded strictly. An `int` is a decimal integer in range (`42`, not `+42` or
 `0x1F`), and a `double` is a finite number as JSON spells it (`4.5` or `1e3`,
-not `NaN` or `Infinity`). A query parameter that takes one value must be sent
+not `NaN` or `Infinity`). A `DateTime` is an RFC 3339 date-time with seconds and
+an offset (`2026-01-31T09:30:00Z` or `2026-01-31T11:30:00+02:00`); a date alone,
+a space for the `T`, or a missing offset is rejected rather than read in the
+server's time zone. A query parameter that takes one value must be sent
 once; only `List` parameters accept repeats. Anything else is a `BAD_REQUEST`
 whose issue names the parameter. Middleware that rewrites a query must set both
 `queryParameters` and `queryParametersAll`.
