@@ -16,6 +16,7 @@ fuzz_target!(|data: &[u8]| {
         multipart: 128,
         stream_request_bodies: false,
         body_timeout: Duration::from_secs(1),
+        min_body_rate: 0,
         idle_timeout: Duration::from_secs(1),
         max_connections: 0,
     };
