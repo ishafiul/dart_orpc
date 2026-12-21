@@ -179,6 +179,14 @@ middleware. `queryParametersAll` retains repeated values; `uri`, `remoteAddress`
 and parsed `cookies` expose HTTP request metadata. Use `request.copyWith()` in
 middleware to preserve cancellation, correlation IDs, raw bytes and observers.
 
+REST path, query and header values, including those bound to DTO fields, are
+decoded strictly. An `int` is a decimal integer in range (`42`, not `+42` or
+`0x1F`), and a `double` is a finite number as JSON spells it (`4.5` or `1e3`,
+not `NaN` or `Infinity`). A query parameter that takes one value must be sent
+once; only `List` parameters accept repeats. Anything else is a `BAD_REQUEST`
+whose issue names the parameter. Middleware that rewrites a query must set both
+`queryParameters` and `queryParametersAll`.
+
 Declared REST response metadata is shared with generated OpenAPI:
 
 ```dart

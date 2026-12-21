@@ -63,14 +63,13 @@ complete; fix these first. Highest priority first.
   both as `RpcException`; a client with a wrong base URL gets `NOT_FOUND`.
   OpenAPI's `RpcErrorBody.code` lists the built-in codes, and every
   operation's `default` response names both answers.
-- [ ] **HTTP-010 · P2 · Bug:** REST value codecs are looser than they say.
-  `RestValueCodec.number` accepts `NaN` and `Infinity`, which then fail
-  JSON encoding: `GET /d/NaN` answers `500`. `RestValueCodec.integer` is
-  documented as decimal but uses `int.tryParse`, which accepts `0x1F` (31)
-  and `+42`. A scalar query parameter sent twice (`?limit=1&limit=2`)
-  silently takes the last value. Accept only a finite JSON-number spelling
-  for `double`, a decimal `int` in range, and answer a repeated scalar with
-  `BAD_REQUEST`. This applies to DTO field bindings too.
+- [x] **HTTP-010 · P2 · Bug:** REST value codecs were looser than they said.
+  `GET /d/NaN` answered `500`, `int` accepted `0x1F` and `+42`, and a scalar
+  query parameter sent twice silently took the last value. Now a `double`
+  takes only a finite JSON-number spelling, an `int` only a decimal integer
+  in range, and a repeated scalar query parameter is a `BAD_REQUEST`, for
+  DTO field bindings too. Generated routes read scalars with
+  `lookupRestQueryParameter`.
 - [ ] **HTTP-011 · P2 · Bug:** `DateTime` path, query and header values
   without an offset are read in the server's local time zone, so the same
   request means a different instant on another server. `DateTime.tryParse`
