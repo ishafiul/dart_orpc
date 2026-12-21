@@ -190,11 +190,15 @@ Path, query, and header bindings, and `@PathParam`/`@QueryParam` parameters, sup
 
 | Type | Sent as | Example |
 | --- | --- | --- |
-| `String`, `int`, `double` | The text of the value | `?limit=20` |
+| `String` | The text itself | `?name=Ada` |
+| `int` | A decimal integer in range; not `+42` or `0x1F` | `?limit=20` |
+| `double` | A finite number as JSON spells it; not `NaN`, `Infinity`, `+1.5` or `.5` | `?score=4.5` |
 | `bool` | `true`, `false`, `1` or `0`, any letter case | `?archived=true` |
 | `DateTime` | ISO 8601 | `?since=2026-01-31T09:30:00Z` |
 | An enum | Its JSON value: the `@JsonValue`, or the name after `@JsonEnum(fieldRename:)` | `?status=on_hold` |
 | `List` of the above, query only | The parameter repeated, in order | `?id=3&id=1` |
+
+Any other spelling is `BAD_REQUEST`. So is a query parameter sent more than once, such as `?limit=1&limit=2`, unless it is a `List`.
 
 A non-nullable list must be sent at least once; make it nullable to allow leaving it out. A DTO field with a default, from `@Default`, `JsonKey(defaultValue:)` or a constructor default, may also be left out of the query or headers; the DTO then takes its default, so `GET /todos/page` with `@Default(20) int limit` pages by 20. A list element that fails to decode reports its index in the issue path, such as `["id", 1]`. Lists of nullable values, maps, nested objects, and enums with `@JsonEnum(valueField:)` fail generation. OpenAPI describes enums with their values, `DateTime` as a `date-time` string, and lists as arrays. A parameter bound from a DTO field also carries the field's constraints, such as `minimum` and `maximum` from `@HasMin`/`@HasMax`, and its `default`; it is `required` unless the DTO lets input omit it. A GET/DELETE body binding fails generation. Unknown fields, duplicate bindings, missing path fields, and conflicting sources also fail generation.
 

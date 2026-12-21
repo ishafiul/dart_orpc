@@ -270,7 +270,7 @@ Each issue has:
 Issues are sent for:
 
 - **luthor input validation** over RPC, REST and WebSocket: every issue, in validator order, with no cap, including several issues on one field.
-- **REST decoding** before validation: one issue. A path, query or header value uses its DTO field's JSON key as the path, even when the URL name differs; a standalone parameter uses its own name. Missing values are `required`, unconvertible values or wrong JSON types are `invalidType`, a malformed body is `invalidJson`, and other body decoding failures are `invalidBody`; body failures use `[]`.
+- **REST decoding** before validation: one issue. A path, query or header value uses its DTO field's JSON key as the path, even when the URL name differs; a standalone parameter uses its own name. Missing values are `required`, unconvertible values, wrong JSON types, and a repeated query parameter that takes one value are `invalidType`, a malformed body is `invalidJson`, and other body decoding failures are `invalidBody`; body failures use `[]`.
 
 So `GET /todos/abc` and RPC `todo.getById` with `{"id": "abc"}` both report `{"path": ["id"], "code": "invalidType"}`. Errors from the RPC envelope itself, and input that isn't a JSON object, carry no issues.
 

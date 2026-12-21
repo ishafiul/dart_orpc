@@ -117,7 +117,7 @@ With maintenance enabled, ordinary HTTP requests stop here with 503; controller/
 
 ## Preserve request and response metadata
 
-Use request.copyWith for transforms instead of rebuilding a request with just method/path/body. Requests also carry cancellation, bytes, URI/query data, remote address, request IDs, and observers.
+Use request.copyWith for transforms instead of rebuilding a request with just method/path/body. Requests also carry cancellation, bytes, URI/query data, remote address, request IDs, and observers. To rewrite the query, set both `queryParameters` and `queryParametersAll`: generated routes read both.
 
 Use response.copyWith for header-only changes. Content may be buffered text, bytes, or streaming chunks. Do not cast every body to String or consume a stream simply to log it; that breaks SSE/download semantics and can buffer unbounded data.
 
