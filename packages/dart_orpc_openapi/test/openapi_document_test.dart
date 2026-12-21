@@ -136,33 +136,30 @@ void main() {
     });
   });
 
-  test(
-    'Given an operation When its default response is read Then it names the '
-    'NOT_FOUND and METHOD_NOT_ALLOWED answers',
-    () {
-      final document = createOpenApiDocument(
-        title: 'API',
-        procedures: ProcedureMetadataRegistry([
-          const ProcedureMetadata(
-            rpcMethod: 'items.list',
-            controllerNamespace: 'items',
-            methodName: 'list',
-            outputTypeCode: 'String',
-          ),
-        ]),
-      );
-      final operation =
-          ((document['paths']! as JsonObject)['/rpc/items.list']!
-                  as JsonObject)['post']!
-              as JsonObject;
-      final fallback =
-          (operation['responses']! as JsonObject)['default']! as JsonObject;
+  test('Given an operation When its default response is read Then it names the '
+      'NOT_FOUND and METHOD_NOT_ALLOWED answers', () {
+    final document = createOpenApiDocument(
+      title: 'API',
+      procedures: ProcedureMetadataRegistry([
+        const ProcedureMetadata(
+          rpcMethod: 'items.list',
+          controllerNamespace: 'items',
+          methodName: 'list',
+          outputTypeCode: 'String',
+        ),
+      ]),
+    );
+    final operation =
+        ((document['paths']! as JsonObject)['/rpc/items.list']!
+                as JsonObject)['post']!
+            as JsonObject;
+    final fallback =
+        (operation['responses']! as JsonObject)['default']! as JsonObject;
 
-      expect(fallback['description'], contains('404 `NOT_FOUND`'));
-      expect(fallback['description'], contains('405 `METHOD_NOT_ALLOWED`'));
-      expect(fallback['description'], contains('`Allow`'));
-    },
-  );
+    expect(fallback['description'], contains('404 `NOT_FOUND`'));
+    expect(fallback['description'], contains('405 `METHOD_NOT_ALLOWED`'));
+    expect(fallback['description'], contains('`Allow`'));
+  });
 
   group('Given createOpenApiDocument', () {
     test('When passed REST procedure metadata and Luthor schemas then it builds an OpenAPI document with components', () {
@@ -900,10 +897,10 @@ void main() {
       final paths = build()['paths']! as JsonObject;
       final operation =
           (paths['/rpc/cart.get']! as JsonObject)['post']! as JsonObject;
-      final ok =
-          (operation['responses']! as JsonObject)['200']! as JsonObject;
+      final ok = (operation['responses']! as JsonObject)['200']! as JsonObject;
       final schema =
-          ((ok['content']! as JsonObject)['application/json']! as JsonObject)['schema']!
+          ((ok['content']! as JsonObject)['application/json']!
+                  as JsonObject)['schema']!
               as JsonObject;
 
       expect(schema['properties'], {
@@ -1011,7 +1008,23 @@ void main() {
       ),
     ]);
 
-    test('When a path keeps a trailing slash then the key keeps it', () {
+    ProcedureMetadata rest(String rpcMethod, String method, String path) =>
+        ProcedureMetadata(
+          rpcMethod: rpcMethod,
+          controllerNamespace: 'item',
+          methodName: rpcMethod,
+          path: RestProcedureMetadata(method: method, path: path),
+          outputTypeCode: 'String',
+        );
+
+    JsonObject build(List<ProcedureMetadata> procedures) =>
+        createOpenApiDocument(
+          title: 'API',
+          procedures: ProcedureMetadataRegistry(procedures),
+          schemas: DtoSchemaRegistry(const []),
+        );
+
+    test('When a path has a trailing slash then the key drops it', () {
       final document = createOpenApiDocument(
         title: 'API',
         procedures: restAt('/teams/:teamId/items/:id/'),
@@ -1019,8 +1032,70 @@ void main() {
       );
 
       expect((document['paths'] as Map<String, Object?>).keys, [
-        '/teams/{teamId}/items/{id}/',
+        '/teams/{teamId}/items/{id}',
       ]);
+    });
+
+    test('When routes differ only in empty segments then they share a key', () {
+      final document = build([
+        rest('item.get', 'GET', '/items/:id'),
+        rest('item.update', 'PUT', '/items//:id/'),
+      ]);
+
+      final paths = document['paths'] as Map<String, Object?>;
+      expect(paths.keys, ['/items/{id}']);
+      expect((paths['/items/{id}'] as Map).keys, ['get', 'put']);
+    });
+
+    test('When routes of one shape name a parameter differently then '
+        'building throws naming both', () {
+      expect(
+        () => build([
+          rest('item.get', 'GET', '/items/:id'),
+          rest('item.update', 'POST', '/items/:itemId'),
+        ]),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              contains('"item.get" (/items/:id)'),
+              contains('"item.update" (/items/:itemId)'),
+              contains('/items/{id}'),
+            ),
+          ),
+        ),
+      );
+    });
+
+    test('When a literal stands where another route has a parameter then '
+        'they get separate keys', () {
+      final document = build([
+        rest('item.get', 'GET', '/items/:id'),
+        rest('item.fresh', 'GET', '/items/new'),
+      ]);
+
+      expect((document['paths'] as Map<String, Object?>).keys, [
+        '/items/new',
+        '/items/{id}',
+      ]);
+    });
+
+    test('When two procedures map one method on one shape then building '
+        'throws', () {
+      expect(
+        () => build([
+          rest('item.get', 'GET', '/items/:id'),
+          rest('item.find', 'GET', '/items/:id/'),
+        ]),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            contains('both map GET /items/:'),
+          ),
+        ),
+      );
     });
 
     test('When a path breaks the grammar then building throws the core '

@@ -8,9 +8,9 @@ typedef RestRouteParameterReader = List<String> Function(String path);
 /// takes parameter names from [RestRouteParameterReader]. The generator passes
 /// the `RestRouteTemplate` parser from `dart_orpc_core` (see
 /// `parseRestRoutePattern`), so this model stays standalone while the grammar
-/// is defined once. Published paths retain their spelling, including trailing
-/// slashes. Collision paths ignore one trailing slash and erase the names of
-/// parameter segments.
+/// is defined once. [path] keeps its spelling, including trailing slashes.
+/// [collisionPath] is the route's shape, as the router matches it: empty
+/// segments are dropped and parameter names erased.
 final class RestRoutePattern {
   RestRoutePattern._({
     required this.path,
@@ -28,13 +28,8 @@ final class RestRoutePattern {
         ? rawPath
         : '/$rawPath';
     final parameterNames = readParameterNames(path);
-    final collisionBase = path.length > 1 && path.endsWith('/')
-        ? path.substring(0, path.length - 1)
-        : path;
-    final collisionPath = collisionBase
-        .split('/')
-        .map((segment) => segment.startsWith(':') ? ':' : segment)
-        .join('/');
+    final collisionPath =
+        '/${path.split('/').where((segment) => segment.isNotEmpty).map((segment) => segment.startsWith(':') ? ':' : segment).join('/')}';
     return RestRoutePattern._(
       path: path,
       collisionPath: collisionPath,

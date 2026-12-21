@@ -39,12 +39,12 @@ void main() {
       final trailing = RestRouteTemplate.parse('/items/:id/');
       expect(trailing.segments, hasLength(2));
       expect(trailing.parameterNames, ['id']);
-      expect(trailing.openApiPath, '/items/{id}/');
+      expect(trailing.openApiPath, '/items/{id}');
 
       final repeated = RestRouteTemplate.parse('/items//:id');
       expect(repeated.segments, hasLength(2));
       expect(repeated.parameterNames, ['id']);
-      expect(repeated.openApiPath, '/items//{id}');
+      expect(repeated.openApiPath, '/items/{id}');
     });
   });
 
@@ -163,6 +163,21 @@ void main() {
         RestRouteTemplate.parse('/users/:userId/posts').openApiPath,
         '/users/{userId}/posts',
       );
+    });
+  });
+
+  group('Given templates compared by shape', () {
+    test('When only parameter names or empty segments differ then the shape '
+        'is the same', () {
+      expect(RestRouteTemplate.parse('/items/:id').shape, '/items/:');
+      expect(RestRouteTemplate.parse('/items/:itemId/').shape, '/items/:');
+      expect(RestRouteTemplate.parse('//items/:x').shape, '/items/:');
+      expect(RestRouteTemplate.parse('/').shape, '/');
+    });
+
+    test('When a literal stands where a parameter does then the shape '
+        'differs', () {
+      expect(RestRouteTemplate.parse('/items/new').shape, '/items/new');
     });
   });
 }

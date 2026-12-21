@@ -119,12 +119,17 @@ JsonObject _buildPaths(
   final restProcedures = procedures.procedures
       .where((procedure) => procedure.path != null)
       .toList(growable: false);
-  final openApiPaths = {
+  final templates = {
     for (final procedure in restProcedures)
       procedure: RestRouteTemplate.parse(
         procedure.path!.path,
         context: 'procedure "${procedure.rpcMethod}"',
-      ).openApiPath,
+      ),
+  };
+  _checkPathKeys(templates);
+  final openApiPaths = {
+    for (final MapEntry(key: procedure, value: template) in templates.entries)
+      procedure: template.openApiPath,
   };
   restProcedures.sort((left, right) {
     final leftPath = openApiPaths[left]!;
@@ -163,6 +168,42 @@ JsonObject _buildPaths(
 
   final sortedPaths = paths.keys.toList(growable: false)..sort();
   return {for (final path in sortedPaths) path: paths[path]};
+}
+
+/// Throws an [ArgumentError] when two REST procedures would share an OpenAPI
+/// path key in a way the document cannot express.
+///
+/// Routes with the same shape match the same requests, so OpenAPI must list
+/// them under one path key, and that key names each parameter once: routes
+/// that name a parameter differently, such as `GET /items/:id` and
+/// `POST /items/:itemId`, would give two keys OpenAPI 3 treats as the same
+/// path. Two procedures with one method on one shape are a duplicate route.
+void _checkPathKeys(Map<ProcedureMetadata, RestRouteTemplate> templates) {
+  final byShape = <String, (ProcedureMetadata, RestRouteTemplate)>{};
+  final operations = <String, ProcedureMetadata>{};
+  for (final MapEntry(key: procedure, value: template) in templates.entries) {
+    final method = procedure.path!.method.toUpperCase();
+    if (operations['$method ${template.shape}'] case final other?) {
+      throw ArgumentError(
+        'Procedures "${other.rpcMethod}" and "${procedure.rpcMethod}" both '
+        'map $method ${template.shape}. Give one of them another route.',
+      );
+    }
+    operations['$method ${template.shape}'] = procedure;
+
+    final (first, firstTemplate) = byShape.putIfAbsent(
+      template.shape,
+      () => (procedure, template),
+    );
+    if (firstTemplate.openApiPath != template.openApiPath) {
+      throw ArgumentError(
+        'Procedures "${first.rpcMethod}" (${firstTemplate.template}) and '
+        '"${procedure.rpcMethod}" (${template.template}) map the same path '
+        'with different parameter names, which OpenAPI documents as one '
+        'path. Use the same names: ${firstTemplate.openApiPath}.',
+      );
+    }
+  }
 }
 
 JsonObject _buildOperation(

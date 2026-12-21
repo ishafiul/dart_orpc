@@ -134,6 +134,46 @@ void main() {
       );
     });
 
+    test(
+      'REST routes differing only in empty segments are duplicates',
+      () async {
+        final run = await runModuleBuilder(
+          _duplicateRestRoutesSource.replaceFirst(
+            "'/users/:slug'",
+            "'/users//:slug/'",
+          ),
+        );
+
+        expect(run.succeeded, isFalse);
+        expect(
+          run.errors.join('\n'),
+          contains('declares duplicate REST route "GET /users/:"'),
+        );
+      },
+    );
+
+    test('REST routes of one shape with different parameter names fail '
+        'during generation', () async {
+      final run = await runModuleBuilder(
+        _duplicateRestRoutesSource.replaceFirst(
+          'RestMapping.get(\'/users/:slug\')',
+          'RestMapping.post(\'/users/:slug\')',
+        ),
+      );
+
+      expect(run.succeeded, isFalse);
+      expect(
+        run.errors.join('\n'),
+        allOf(
+          contains(
+            'maps REST route "/users/:id" in FirstController.get and '
+            '"/users/:slug" in SecondController.get',
+          ),
+          contains('use the same parameter names'),
+        ),
+      );
+    });
+
     test('duplicate client namespaces fail during generation', () async {
       final run = await runModuleBuilder(_duplicateClientNamespacesSource);
 
