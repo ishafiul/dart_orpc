@@ -158,23 +158,76 @@ void main() {
   });
 
   group('Given the date-time codecs', () {
-    test('When ISO 8601 text is parsed Then dateTime returns the instant', () {
+    test('When UTC text is parsed Then dateTime returns the instant', () {
       expect(
         RestValueCodec.dateTime.parse('2026-01-31T09:30:00Z'),
         DateTime.utc(2026, 1, 31, 9, 30),
       );
     });
 
-    test('When ISO 8601 text is parsed Then dateTimeText keeps the text', () {
+    test('When text has an offset Then dateTime applies it', () {
       expect(
-        RestValueCodec.dateTimeText.parse('2026-01-31T09:30:00Z'),
+        RestValueCodec.dateTime.parse('2026-01-31T11:30:00.25+02:00'),
+        DateTime.utc(2026, 1, 31, 9, 30, 0, 250),
+      );
+      expect(
+        RestValueCodec.dateTime.parse('2026-01-31T04:00:00-05:30'),
+        DateTime.utc(2026, 1, 31, 9, 30),
+      );
+    });
+
+    test('When valid text is parsed Then dateTimeText keeps the text', () {
+      expect(
+        RestValueCodec.dateTimeText.parse('2026-01-31T09:30:00.5+02:00'),
+        '2026-01-31T09:30:00.5+02:00',
+      );
+    });
+
+    test('When t and z are lowercase Then both codecs accept them', () {
+      expect(
+        RestValueCodec.dateTime.parse('2026-01-31t09:30:00z'),
+        DateTime.utc(2026, 1, 31, 9, 30),
+      );
+      expect(
+        RestValueCodec.dateTimeText.parse('2026-01-31t09:30:00z'),
         '2026-01-31T09:30:00Z',
       );
     });
 
-    test('When the text is not a date Then both return null', () {
-      expect(RestValueCodec.dateTime.parse('yesterday'), isNull);
-      expect(RestValueCodec.dateTimeText.parse('yesterday'), isNull);
+    for (final text in [
+      'yesterday',
+      '2026-01-31',
+      '20260131',
+      '20260131T093000Z',
+      '2026-01-31 09:30',
+      '2026-01-31 09:30:00Z',
+      '2026-01-31T09:30:00',
+      '2026-01-31T09:30Z',
+      '2026-01-31T09:30:00+0200',
+      '2026-01-31T09:30:00+02',
+      '+2026-01-31T09:30:00Z',
+      ' 2026-01-31T09:30:00Z',
+      '2026-01-31T09:30:00.Z',
+      '2026-13-01T09:30:00Z',
+      '2026-02-29T09:30:00Z',
+      '2026-01-00T09:30:00Z',
+      '2026-01-31T24:00:00Z',
+      '2026-01-31T09:60:00Z',
+      '2026-01-31T09:30:60Z',
+      '2026-01-31T09:30:00+24:00',
+      '2026-01-31T09:30:00+02:60',
+    ]) {
+      test('When the text is "$text" Then both return null', () {
+        expect(RestValueCodec.dateTime.parse(text), isNull);
+        expect(RestValueCodec.dateTimeText.parse(text), isNull);
+      });
+    }
+
+    test('When the year is a leap year Then February 29 is valid', () {
+      expect(
+        RestValueCodec.dateTime.parse('2028-02-29T00:00:00Z'),
+        DateTime.utc(2028, 2, 29),
+      );
     });
   });
 
@@ -219,8 +272,8 @@ void main() {
         _issue(
           ['limit'],
           'invalidType',
-          'query parameter "limit" for "GET /items" must be an ISO 8601 '
-              'date-time.',
+          'query parameter "limit" for "GET /items" must be an RFC 3339 '
+              'date-time with an offset, such as 2026-01-31T09:30:00Z.',
         ),
       );
     });

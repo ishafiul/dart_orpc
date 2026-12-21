@@ -55,6 +55,42 @@ void main() {
     );
 
     test(
+      'When a date-time has an offset Then the handler receives the instant',
+      () async {
+        final (status, body) = await get(
+          '/search?status=open&id=1&since=2026-01-31T11:30:00%2B02:00',
+        );
+
+        expect(status, HttpStatus.ok, reason: '$body');
+        expect(body, containsPair('since', '2026-01-31T09:30:00.000Z'));
+      },
+    );
+
+    for (final since in ['2026-01-31T09:30:00', '2026-01-31', '20260131']) {
+      test(
+        'When since is "$since" Then it is BAD_REQUEST asking for an offset',
+        () async {
+          final (status, body) = await get(
+            '/search?status=open&id=1&since=$since',
+          );
+
+          expect(status, HttpStatus.badRequest);
+          expect(
+            _issues(body),
+            contains(
+              containsPair(
+                'message',
+                'query parameter "since" for "GET /search" must be an RFC '
+                    '3339 date-time with an offset, such as '
+                    '2026-01-31T09:30:00Z.',
+              ),
+            ),
+          );
+        },
+      );
+    }
+
+    test(
       'When an enum value is unknown Then it is BAD_REQUEST naming the choices',
       () async {
         final (status, body) = await get('/search?status=closed&id=1');
@@ -168,6 +204,26 @@ void main() {
         'limit': 10,
       });
     });
+
+    test(
+      'When a DTO date-time has no offset Then it is BAD_REQUEST at its key',
+      () async {
+        final (status, body) = await get(
+          '/search/filter?createdBefore=2026-02-01T00:00:00&tags=x',
+        );
+
+        expect(status, HttpStatus.badRequest);
+        expect(
+          _issues(body),
+          contains(
+            allOf(
+              containsPair('path', ['createdBefore']),
+              containsPair('code', 'invalidType'),
+            ),
+          ),
+        );
+      },
+    );
 
     test('When a defaulted field is sent Then the DTO receives it', () async {
       final (status, body) = await get(
