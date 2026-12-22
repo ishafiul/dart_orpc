@@ -154,8 +154,12 @@ void _writeProcedureMetadata(
   buffer
     ..writeln('    const ProcedureMetadata(')
     ..writeln("      rpcMethod: '${_escapeDartString(procedure.rpcMethod)}',")
-    ..writeln("      controllerNamespace: '${_escapeDartString(procedure.controllerNamespace)}',")
-    ..writeln("      methodName: '${_escapeDartString(procedure.methodName)}',");
+    ..writeln(
+      "      controllerNamespace: '${_escapeDartString(procedure.controllerNamespace)}',",
+    )
+    ..writeln(
+      "      methodName: '${_escapeDartString(procedure.methodName)}',",
+    );
   if (procedure.kindName != 'unary') {
     buffer.writeln('      kind: RpcProcedureKind.${procedure.kindName},');
   }
@@ -168,15 +172,41 @@ void _writeProcedureMetadata(
     );
   }
   if (procedure.inputTypeCode != null) {
-    buffer.writeln("      inputTypeCode: '${_escapeDartString(procedure.inputTypeCode!)}',");
+    buffer.writeln(
+      "      inputTypeCode: '${_escapeDartString(procedure.inputTypeCode!)}',",
+    );
   }
   buffer.writeln(
     "      outputTypeCode: '${_escapeDartString(procedure.metadataOutputTypeCode)}',",
   );
+  if (procedure.summary case final summary?) {
+    buffer.writeln("      summary: '${_escapeDartString(summary)}',");
+  }
   if (procedure.description != null) {
     buffer.writeln(
       "      description: '${_escapeDartString(procedure.description!)}',",
     );
+  }
+  if (procedure.deprecation case final deprecation?) {
+    buffer.writeln("      deprecation: '${_escapeDartString(deprecation)}',");
+  }
+  if (procedure.examples.isNotEmpty) {
+    buffer.writeln('      examples: [');
+    for (final example in procedure.examples) {
+      final arguments = [
+        "'${_escapeDartString(example.name)}'",
+        if (example.summary case final summary?)
+          "summary: '${_escapeDartString(summary)}'",
+        if (example.input case final input?)
+          'input: ${_metadataValueExpression(input)}',
+        if (example.output case final output?)
+          'output: ${_metadataValueExpression(output)}',
+      ];
+      buffer.writeln(
+        '        ProcedureExampleMetadata(${arguments.join(', ')}),',
+      );
+    }
+    buffer.writeln('      ],');
   }
   if (procedure.tags.isNotEmpty) {
     buffer..writeln('      tags: [');
@@ -223,12 +253,18 @@ void _writeProcedureMetadata(
     for (final parameter in procedure.parameters) {
       buffer
         ..writeln('        ProcedureParameterMetadata(')
-        ..writeln("          parameterName: '${_escapeDartString(parameter.parameterName)}',")
-        ..writeln("          wireName: '${_escapeDartString(parameter.wireName)}',")
+        ..writeln(
+          "          parameterName: '${_escapeDartString(parameter.parameterName)}',",
+        )
+        ..writeln(
+          "          wireName: '${_escapeDartString(parameter.wireName)}',",
+        )
         ..writeln(
           '          source: ProcedureParameterSourceKind.${parameter.source.name},',
         )
-        ..writeln("          typeCode: '${_escapeDartString(parameter.typeCode)}',");
+        ..writeln(
+          "          typeCode: '${_escapeDartString(parameter.typeCode)}',",
+        );
       if (parameter.restValue case final value?) {
         // A type code describes String, int, double and bool; enums,
         // date-times and lists need the value type.
@@ -255,12 +291,7 @@ void _writeProcedureMetadata(
           final constraints
               when constraints.format != null &&
                   constraints.format == parameter.restValue?.format =>
-            DtoFieldConstraints(
-              min: constraints.min,
-              max: constraints.max,
-              length: constraints.length,
-              pattern: constraints.pattern,
-            ),
+            constraints.withFormat(null),
           final constraints => constraints,
         };
         if (!constraints.isEmpty) {

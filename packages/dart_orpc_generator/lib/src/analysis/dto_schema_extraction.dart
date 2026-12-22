@@ -144,7 +144,9 @@ DtoUnionDeclaration? readDtoUnion(InterfaceElement element) {
         (explicit == null
             ? null
             : ConstantReader(explicit).peek('value')?.stringValue) ??
-        (constructorName == null ? 'default' : valueCase.apply(constructorName));
+        (constructorName == null
+            ? 'default'
+            : valueCase.apply(constructorName));
     if (!values.add(value)) {
       throw InvalidGenerationSourceError(
         'Union DTO "$name" has two variants with the discriminator value '
@@ -200,14 +202,16 @@ bool isGenericDtoClass(InterfaceElement element) {
   final fromJson =
       element.getNamedConstructor('fromJson') ??
       element.methods
-          .where((method) => method.isStatic && method.displayName == 'fromJson')
+          .where(
+            (method) => method.isStatic && method.displayName == 'fromJson',
+          )
           .firstOrNull;
   final toJson = element.lookUpMethod(name: 'toJson', library: element.library);
   return fromJson != null &&
       fromJson.formalParameters.length == count + 1 &&
-      fromJson.formalParameters.skip(1).every(
-        (parameter) => parameter.type is FunctionType,
-      ) &&
+      fromJson.formalParameters
+          .skip(1)
+          .every((parameter) => parameter.type is FunctionType) &&
       toJson != null &&
       !toJson.isStatic &&
       toJson.formalParameters.length == count &&
@@ -258,7 +262,9 @@ String _typeArgumentName(DartType type) {
   if (type.isDartCoreList || type.isDartCoreMap || type.isDartCoreSet) {
     return [
       name,
-      for (final argument in type.typeArguments.skip(type.isDartCoreMap ? 1 : 0))
+      for (final argument in type.typeArguments.skip(
+        type.isDartCoreMap ? 1 : 0,
+      ))
         _typeArgumentName(argument),
     ].join();
   }
@@ -394,7 +400,10 @@ final class _DtoSchemaExtractor {
           discriminator: union.discriminator,
           variants: [
             for (final variant in union.variants)
-              DtoUnionVariant(value: variant.value, component: variant.component),
+              DtoUnionVariant(
+                value: variant.value,
+                component: variant.component,
+              ),
           ],
         ),
       ),
@@ -542,7 +551,8 @@ final class _DtoSchemaExtractor {
     }
 
     final type = switch (parameter.type) {
-      TypeParameterType(:final element) => _substitution[element] ?? parameter.type,
+      TypeParameterType(:final element) =>
+        _substitution[element] ?? parameter.type,
       final type => type,
     };
     final nullable = _isNullable(parameter.type) || _isNullable(type);
@@ -568,12 +578,18 @@ final class _DtoSchemaExtractor {
 
     var constraints = _constraints(sources);
     if (_isDateTime(type) && constraints.format == null) {
-      constraints = _withFormat(constraints, DtoStringFormat.dateTime);
+      constraints = constraints.withFormat(DtoStringFormat.dateTime);
+    }
+
+    // luthor checks an @IsFile field as file content whatever its Dart type.
+    final isFile = _firstAnnotation(sources, 'luthor', 'IsFile') != null;
+    if (isFile) {
+      constraints = const DtoFieldConstraints(format: DtoStringFormat.binary);
     }
 
     return DtoFieldMetadata(
       wireName: jsonKeyReader?.peek('name')?.stringValue ?? rename.apply(name),
-      type: _type(type, parameter),
+      type: isFile ? const DtoStringType() : _type(type, parameter),
       nullable: nullable,
       required: required,
       constraints: constraints,
@@ -629,10 +645,11 @@ final class _DtoSchemaExtractor {
   }
 
   DtoFileType _fileType(Element field) {
-    final limits = _firstAnnotation([
-      field,
-      if (field is FormalParameterElement) ?_declaredField(field),
-    ], 'dart_orpc_annotations', 'FileLimits');
+    final limits = _firstAnnotation(
+      [field, if (field is FormalParameterElement) ?_declaredField(field)],
+      'dart_orpc_annotations',
+      'FileLimits',
+    );
     if (limits == null) return const DtoFileType();
     final reader = ConstantReader(limits);
     final maxBytes = reader.peek('maxBytes')?.intValue;
@@ -754,6 +771,10 @@ final class _DtoSchemaExtractor {
     int? length;
     String? pattern;
     DtoStringFormat? format;
+    String? startsWith;
+    String? endsWith;
+    String? contains;
+    var allowedSchemes = const <String>[];
     for (final source in sources) {
       for (final (name, value) in _luthorAnnotations(source)) {
         final reader = ConstantReader(value);
@@ -772,8 +793,35 @@ final class _DtoSchemaExtractor {
             format = DtoStringFormat.dateTime;
           case 'IsUri':
             format = DtoStringFormat.uri;
+            allowedSchemes = _allowedSchemes(reader);
+          case 'IsUrl':
+            format = DtoStringFormat.url;
+            allowedSchemes = _allowedSchemes(reader);
           case 'IsUuid':
             format = DtoStringFormat.uuid;
+          case 'IsIp':
+            format = switch (reader.peek('version')?.objectValue) {
+              final version? => switch (version
+                  .getField('_name')
+                  ?.toStringValue()) {
+                'v4' => DtoStringFormat.ipv4,
+                'v6' => DtoStringFormat.ipv6,
+                _ => DtoStringFormat.ip,
+              },
+              null => DtoStringFormat.ip,
+            };
+          case 'IsCuid':
+            format = DtoStringFormat.cuid;
+          case 'IsCuid2':
+            format = DtoStringFormat.cuid2;
+          case 'IsEmoji':
+            format = DtoStringFormat.emoji;
+          case 'StartsWith':
+            startsWith = reader.peek('string')?.stringValue;
+          case 'EndsWith':
+            endsWith = reader.peek('string')?.stringValue;
+          case 'Contains':
+            contains = reader.peek('string')?.stringValue;
         }
       }
     }
@@ -783,8 +831,18 @@ final class _DtoSchemaExtractor {
       length: length,
       pattern: pattern,
       format: format,
+      startsWith: startsWith,
+      endsWith: endsWith,
+      contains: contains,
+      allowedSchemes: allowedSchemes,
     );
   }
+
+  List<String> _allowedSchemes(ConstantReader annotation) => [
+    for (final scheme
+        in annotation.peek('allowedSchemes')?.listValue ?? const <DartObject>[])
+      scheme.toStringValue()!,
+  ];
 
   _FieldRename _readFieldRename(DartObject annotation, Element element) =>
       _fieldRename(
@@ -914,17 +972,6 @@ bool _isTrue(ConstantReader? reader, String field) =>
 
 bool _isFalse(ConstantReader? reader, String field) =>
     reader?.peek(field)?.literalValue == false;
-
-DtoFieldConstraints _withFormat(
-  DtoFieldConstraints constraints,
-  DtoStringFormat format,
-) => DtoFieldConstraints(
-  min: constraints.min,
-  max: constraints.max,
-  length: constraints.length,
-  pattern: constraints.pattern,
-  format: format,
-);
 
 DartObject? _firstAnnotation(
   List<Element> elements,

@@ -72,6 +72,28 @@ The tutorial controller declares:
 
 The route/status come from RestMapping; descriptions/tags come from RpcMethod. Constraints come from the DTO schema, not prose alone. Add `@HasMax(100)` to the actual input schema when documenting that limit.
 
+Add a one-line `summary` for the title API references list, and `examples` for calls readers can copy:
+
+```dart
+@RpcMethod(
+  name: 'update',
+  path: RestMapping.patch('/todos/:id'),
+  summary: 'Update a todo',
+  examples: [
+    RpcExample(
+      'complete',
+      summary: 'Mark a todo as done',
+      input: {'id': 1, 'completed': true},
+      output: {'id': 1, 'title': 'Buy milk', 'completed': true},
+    ),
+  ],
+)
+```
+
+`input` is the whole input as constant JSON, keyed by wire name. Here `id` becomes the path parameter's example and the rest the body's. `output` becomes the response example; `POST /rpc/{method}` shows it in the RPC envelope, and a stream lists it as an event under `x-dart-orpc-stream`. A multipart body has no example, since JSON cannot hold a file. Generation fails for an example that is not JSON, that repeats a name, or that has an input or output the method lacks. Examples are not checked against the DTO schema.
+
+Annotate a method with Dart's `@Deprecated('Use todo.page')` to mark its operation `deprecated`, with the message at the end of the description. The generated client method carries the same annotation, so callers see it in their editor.
+
 For a bearer-protected contract, `@BearerAuth(guard: ApiTokenGuard)` adds the security requirement and `@UseGuards([ApiTokenGuard])` executes the check. A security badge without a guard is not authentication.
 
 ## Schema generation and current scope

@@ -116,6 +116,28 @@ final class ProcedureErrorMetadata {
   final String? message;
 }
 
+/// An example call of a procedure, from `RpcMethod.examples`.
+final class ProcedureExampleMetadata {
+  const ProcedureExampleMetadata(
+    this.name, {
+    this.summary,
+    this.input,
+    this.output,
+  });
+
+  /// Unique among the procedure's examples.
+  final String name;
+  final String? summary;
+
+  /// The whole input as JSON, including the fields a REST mapping takes from
+  /// the path, query or headers; `null` when the example has none.
+  final Object? input;
+
+  /// The output as JSON, or one event of a stream; `null` when the example
+  /// has none.
+  final Object? output;
+}
+
 final class ProcedureCustomMetadata {
   const ProcedureCustomMetadata({required this.key, required this.value});
 
@@ -132,7 +154,10 @@ final class ProcedureMetadata {
     this.kind = RpcProcedureKind.unary,
     this.path,
     this.inputTypeCode,
+    this.summary,
     this.description,
+    this.deprecation,
+    this.examples = const [],
     this.tags = const [],
     this.guardTypes = const [],
     this.securityRequirements = const [],
@@ -150,7 +175,17 @@ final class ProcedureMetadata {
   final RestProcedureMetadata? path;
   final String? inputTypeCode;
   final String outputTypeCode;
+
+  /// A one-line title for the procedure, such as `Create a todo`.
+  final String? summary;
   final String? description;
+
+  /// The message of the method's `@Deprecated`; `null` when the procedure is
+  /// not deprecated.
+  final String? deprecation;
+
+  /// Example calls, from `RpcMethod.examples`.
+  final List<ProcedureExampleMetadata> examples;
   final List<String> tags;
   final List<String> guardTypes;
   final List<ProcedureSecurityRequirement> securityRequirements;

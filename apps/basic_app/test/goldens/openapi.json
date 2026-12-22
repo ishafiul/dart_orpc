@@ -674,6 +674,13 @@
         "requestBody": {
           "content": {
             "application/json": {
+              "examples": {
+                "groceries": {
+                  "value": {
+                    "title": "Buy milk"
+                  }
+                }
+              },
               "schema": {
                 "$ref": "#/components/schemas/CreateTodoDto"
               }
@@ -685,6 +692,15 @@
           "200": {
             "content": {
               "application/json": {
+                "examples": {
+                  "groceries": {
+                    "value": {
+                      "completed": false,
+                      "id": 1,
+                      "title": "Buy milk"
+                    }
+                  }
+                },
                 "schema": {
                   "$ref": "#/components/schemas/TodoResponseDto"
                 }
@@ -768,6 +784,7 @@
             "bearerAuth": []
           }
         ],
+        "summary": "Create a todo",
         "tags": [
           "todo"
         ]

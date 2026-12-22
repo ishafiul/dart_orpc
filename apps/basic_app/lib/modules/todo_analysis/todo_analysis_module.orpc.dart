@@ -1041,7 +1041,15 @@ _$todoAnalysisModuleProcedureMetadata = ProcedureMetadataRegistry([
     path: RestProcedureMetadata(method: 'POST', path: '/todos'),
     inputTypeCode: 'CreateTodoDto',
     outputTypeCode: 'TodoResponseDto',
+    summary: 'Create a todo',
     description: 'Create a todo.',
+    examples: [
+      ProcedureExampleMetadata(
+        'groceries',
+        input: {'title': 'Buy milk'},
+        output: {'id': 1, 'title': 'Buy milk', 'completed': false},
+      ),
+    ],
     tags: ['todo'],
     guardTypes: [
       'BasicAppJwtAuthGuard',

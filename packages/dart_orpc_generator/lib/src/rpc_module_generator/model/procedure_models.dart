@@ -87,7 +87,10 @@ final class _ResolvedProcedure {
     this.inputTypeName,
     this.inputTypeElement,
     this.inputParameterName,
+    this.summary,
     this.description,
+    this.deprecation,
+    this.examples = const [],
     this.tags = const [],
     this.errors = const [],
     required this.inputUsesLuthor,
@@ -132,7 +135,12 @@ final class _ResolvedProcedure {
   final String? inputTypeName;
   final Element? inputTypeElement;
   final String? inputParameterName;
+  final String? summary;
   final String? description;
+
+  /// The message of the method's `@Deprecated`, if it has one.
+  final String? deprecation;
+  final List<ProcedureExampleMetadata> examples;
   final List<String> tags;
   final List<_ResolvedProcedureError> errors;
   final bool inputUsesLuthor;

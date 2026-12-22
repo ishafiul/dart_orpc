@@ -327,7 +327,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
   `sseHeartbeatInterval: Duration.zero` a quiet stream whose client left is
   never cancelled. Cancel it when the connection closes, as rust_http does
   (BUG-008). Found while adding TRANSPORT-007.
-- [ ] **OAPI-003 · P2 · Feature:** Add operation summaries, deprecation, examples,
+- [x] **OAPI-003 · P2 · Feature:** Add operation summaries, deprecation, examples,
   and schema mappings for the remaining Luthor annotations to OpenAPI output:
   `@IsUrl`, `@IsIp`, `@IsCuid`, `@IsCuid2`, `@IsEmoji`, `@StartsWith`,
   `@EndsWith`, `@Contains`, and `@IsFile`.
