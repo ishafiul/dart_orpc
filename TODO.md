@@ -269,7 +269,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
   request is open blocks the isolate for up to 1 ms, waiting for new
   requests. One slow client held a stream to 900 events per second. Wait only
   after answering a request.
-- [ ] **BUG-014 · P1 · Bug:** A WebSocket client that reads slower than its
+- [x] **BUG-014 · P1 · Bug:** A WebSocket client that reads slower than its
   stream sends is cut off at 4 MB, with every other call on the connection,
   instead of slowing the stream down. `RustWebSocket.addStream` returns before
   anything is written, so the per-call buffer limits never apply.

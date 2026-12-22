@@ -264,10 +264,11 @@ fn inbound_name(kind: InboundKind) -> &'static str {
         InboundKind::RequestBody => "requestBody",
         InboundKind::RequestBodyEnd => "requestBodyEnd",
         InboundKind::RequestGone => "requestGone",
+        InboundKind::WebSocketSent => "webSocketSent",
     }
 }
 
-const INBOUND_KINDS: [InboundKind; 9] = [
+const INBOUND_KINDS: [InboundKind; 10] = [
     InboundKind::Request,
     InboundKind::WebSocketText,
     InboundKind::WebSocketBinary,
@@ -277,6 +278,7 @@ const INBOUND_KINDS: [InboundKind; 9] = [
     InboundKind::RequestBody,
     InboundKind::RequestBodyEnd,
     InboundKind::RequestGone,
+    InboundKind::WebSocketSent,
 ];
 
 /// Every outbound kind, by its Dart name; see [`inbound_name`].
@@ -330,6 +332,7 @@ fn constants_match_the_fixture() {
             );
         }
     }
+    line("ws_sent_report", crate::limits::WS_SENT_REPORT as u64);
     line("answer_flags.gzip", answer_flags::GZIP.into());
     line(
         "answer_flags.connectionClose",

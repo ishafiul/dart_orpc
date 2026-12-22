@@ -689,10 +689,7 @@ final class _RpcWebSocketConnection {
           return;
         }
         if (_writer.isConnectionAtCapacity) {
-          final drained = _writer.whenConnectionDrained;
-          for (final activeCall in _calls.values) {
-            activeCall.subscription?.pause(drained);
-          }
+          _pauseStreams();
         } else if (_writer.isCallAtCapacity(id)) {
           call.subscription?.pause(_writer.whenCallDrained(id));
         }
@@ -714,6 +711,18 @@ final class _RpcWebSocketConnection {
       },
       cancelOnError: false,
     );
+    // Its first event would not fit.
+    if (_writer.isConnectionAtCapacity) {
+      call.subscription?.pause(_writer.whenConnectionDrained);
+    }
+  }
+
+  /// Pauses the outputs of every call until the client took what waits.
+  void _pauseStreams() {
+    final drained = _writer.whenConnectionDrained;
+    for (final call in _calls.values) {
+      call.subscription?.pause(drained);
+    }
   }
 
   bool _send(String id, RpcWebSocketFrame frame) {
@@ -1013,9 +1022,19 @@ final class _BoundedWebSocketWriter {
   final Map<String, Completer<void>> _callDrained = {};
   Completer<void>? _connectionDrained;
   var _connectionBytes = 0;
-  var _draining = false;
+  Future<void>? _draining;
   var _closed = false;
 
+  /// How long [close] lets the client take what waits for it.
+  static const _closeWait = Duration(seconds: 1);
+
+  /// Queues [frame] for the client, or returns false when it does not fit.
+  ///
+  /// The limits are checked before the frame counts, so the last one that
+  /// fits may pass them: its stream is paused only after it. Events of a
+  /// stream also count toward the frame limit of the connection. Other
+  /// frames do not, as their number is bound by the active calls, and
+  /// refusing one because of a busy stream would fail an unrelated call.
   bool enqueue(
     String callId,
     RpcWebSocketFrame frame, {
@@ -1030,11 +1049,14 @@ final class _BoundedWebSocketWriter {
     final callBytes = _callBytes[callId] ?? 0;
     if (!bypassCallLimit &&
         (callFrames >= options.maxBufferedFramesPerCall ||
-            callBytes + bytes > options.maxBufferedBytesPerCall)) {
+            callBytes >= options.maxBufferedBytesPerCall ||
+            bytes > options.maxBufferedBytesPerCall)) {
       return false;
     }
-    if (_queue.length >= options.maxBufferedFramesPerConnection ||
-        _connectionBytes + bytes > options.maxBufferedBytesPerConnection) {
+    if (_connectionBytes >= options.maxBufferedBytesPerConnection ||
+        bytes > options.maxBufferedBytesPerConnection ||
+        (frame is RpcWebSocketNextFrame &&
+            _queue.length >= options.maxBufferedFramesPerConnection)) {
       return false;
     }
 
@@ -1044,9 +1066,7 @@ final class _BoundedWebSocketWriter {
     _connectionBytes += bytes;
     _callDrained.putIfAbsent(callId, Completer<void>.new);
     _connectionDrained ??= Completer<void>();
-    if (!_draining) {
-      unawaited(_drain());
-    }
+    _draining ??= _drain();
     return true;
   }
 
@@ -1070,7 +1090,8 @@ final class _BoundedWebSocketWriter {
       _connectionDrained?.future ?? Future<void>.value();
 
   Future<void> _drain() async {
-    _draining = true;
+    // Let [_draining] be set first.
+    await null;
     try {
       while (!_closed && _queue.isNotEmpty) {
         final item = _queue.removeFirst();
@@ -1092,18 +1113,18 @@ final class _BoundedWebSocketWriter {
     } on Object {
       dispose();
     } finally {
-      _draining = false;
+      _draining = null;
     }
   }
 
+  /// Closes the socket after what waits for the client, unless it takes that
+  /// too slowly.
   Future<void> close(int code, String reason) async {
     if (_closed) {
       return;
     }
-    while (_draining || _queue.isNotEmpty) {
-      await Future<void>.delayed(Duration.zero);
-    }
-    _closed = true;
+    await _draining?.timeout(_closeWait, onTimeout: () {});
+    dispose();
     await socket.close(code, reason);
   }
 

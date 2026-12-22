@@ -28,6 +28,9 @@ abstract interface class WebSocketReceiver {
   /// [InboundKind.webSocketBinary]) or the close.
   void receive(InboundKind kind, int closeCode, List<int> payload);
 
+  /// [bytes] of sent messages left the send queue.
+  void onSent(int bytes);
+
   /// The server stopped: the socket is closed abnormally.
   void serverClosed();
 }

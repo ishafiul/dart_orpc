@@ -105,6 +105,15 @@ final class WebSocketRecord extends InboundRecord {
   final Uint8List payload;
 }
 
+/// Messages of a WebSocket left the send queue.
+final class WebSocketSentRecord extends InboundRecord {
+  /// Creates a record for [sentBytes] of WebSocket [id].
+  const WebSocketSentRecord(super.id, this.sentBytes);
+
+  /// Bytes of the messages.
+  final int sentBytes;
+}
+
 /// Progress of a streamed body.
 final class StreamProgressRecord extends InboundRecord {
   /// Creates a progress record. [sentBytes] is null when the client is gone.
@@ -197,6 +206,13 @@ final class InboundBatchReader {
         case InboundKind.streamSent:
           action(
             StreamProgressRecord(
+              id,
+              ByteData.sublistView(body).getUint64(0, Endian.little),
+            ),
+          );
+        case InboundKind.webSocketSent:
+          action(
+            WebSocketSentRecord(
               id,
               ByteData.sublistView(body).getUint64(0, Endian.little),
             ),

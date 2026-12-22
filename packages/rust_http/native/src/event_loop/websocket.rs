@@ -11,7 +11,9 @@ use tungstenite::{Error as WsError, Message, Utf8Bytes};
 use super::EventLoop;
 use crate::connection::Connection;
 use crate::http::render::{AnswerFraming, BodyLength, render_answer, render_head};
-use crate::limits::{MAX_TIMEOUT, READ_ROOM, WS_HOLD, WS_OUT_MAX, WS_READ, WS_UNACKED};
+use crate::limits::{
+    MAX_TIMEOUT, READ_ROOM, WS_HOLD, WS_OUT_MAX, WS_READ, WS_SENT_REPORT, WS_UNACKED,
+};
 use crate::protocol::kinds::{InboundKind, OutboundKind};
 use crate::protocol::response_record::ResponseRecord;
 use crate::websocket::{ABNORMAL_CLOSURE, SocketIo, WebSocketState, close_frame, close_parts};
@@ -109,6 +111,9 @@ impl EventLoop {
             && let Some(message) = ws.queue.pop_front()
         {
             ws.queued_bytes = ws.queued_bytes.saturating_sub(message.len());
+            if matches!(message, Message::Text(_) | Message::Binary(_)) {
+                ws.unreported += message.len();
+            }
             let mut io = SocketIo {
                 link: &mut *link,
                 out: &mut *write_buf,
@@ -128,6 +133,11 @@ impl EventLoop {
                 }
                 let _ = ws.context.write(&mut io, message);
             }
+        }
+        if ws.unreported >= WS_SENT_REPORT {
+            let sent = std::mem::take(&mut ws.unreported) as u64;
+            self.outbox
+                .push(ws.id, InboundKind::WebSocketSent, 0, &sent.to_le_bytes());
         }
         timer_started
     }

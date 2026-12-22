@@ -64,6 +64,10 @@ pub const WS_READ: usize = 256 * 1024;
 pub const WS_OUT_MAX: usize = 4 * WS_HOLD;
 /// The send queue of one WebSocket holds at least this many bytes.
 pub const WS_MIN_QUEUE: usize = 1 << 20;
+/// Sent bytes of one WebSocket reported to Dart at once. Dart waits when
+/// twice as many are unreported (`RustWebSocket.sendWindow`), so it must be
+/// at most half of that.
+pub const WS_SENT_REPORT: usize = 128 * 1024;
 /// Client message bytes Dart may leave unacknowledged before Rust stops
 /// reading WebSocket frames.
 pub const WS_UNACKED: usize = 8 << 20;

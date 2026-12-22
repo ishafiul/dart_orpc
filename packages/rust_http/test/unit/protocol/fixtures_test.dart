@@ -14,6 +14,7 @@ import 'package:rust_http/src/protocol/inbound_record.dart';
 import 'package:rust_http/src/protocol/kinds.dart';
 import 'package:rust_http/src/protocol/outbound_record_writer.dart';
 import 'package:rust_http/src/protocol/record_buffer.dart';
+import 'package:rust_http/src/websocket/rust_websocket.dart';
 import 'package:test/test.dart';
 
 const String _dir = 'test/fixtures/protocol';
@@ -194,6 +195,8 @@ void main() {
         'inbound_kind.${kind.name}': kind.index,
       for (final kind in OutboundKind.values)
         'outbound_kind.${kind.name}': kind.wire,
+      // Dart waits past the window, so Rust must report within it.
+      'ws_sent_report': RustWebSocket.sendWindow ~/ 2,
       'answer_flags.gzip': AnswerFlags.gzip,
       'answer_flags.connectionClose': AnswerFlags.connectionClose,
       'header_names.known': HeaderNames.known,

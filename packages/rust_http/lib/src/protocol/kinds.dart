@@ -46,7 +46,10 @@ enum InboundKind {
   requestBodyEnd,
 
   /// The client of a request that waits for its answer closed its side.
-  requestGone;
+  requestGone,
+
+  /// Bytes of WebSocket messages left the send queue.
+  webSocketSent;
 
   /// The kind encoded in [flags], or null for an unknown one.
   static InboundKind? fromFlags(int flags) {

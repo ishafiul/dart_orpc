@@ -146,32 +146,61 @@ final class RustWebSocket extends Stream<dynamic>
     );
   }
 
+  /// Most message bytes [addStream] leaves waiting for the client. Rust
+  /// reports sent bytes in parts of half as many (`WS_SENT_REPORT`).
+  static const int sendWindow = 256 * 1024;
+
+  /// Message bytes that wait for the client, as far as Rust reported.
+  int _unsent = 0;
+  Completer<void>? _room;
+
   /// Sends a [String] as text and a `List<int>` as binary. Dropped once
   /// the socket is closing.
+  ///
+  /// It does not wait for the client: one that reads too slowly is closed
+  /// with 1008 once too much waits for it. Use [addStream] to send at the
+  /// pace of the client.
   @override
   void add(dynamic data) {
     switch (data) {
       case final String text:
-        _send(OutboundKind.webSocketText, utf8.encode(text));
+        addUtf8Text(utf8.encode(text));
       case final List<int> bytes:
-        _send(OutboundKind.webSocketBinary, bytes);
+        _sendMessage(OutboundKind.webSocketBinary, bytes);
       default:
         throw ArgumentError.value(data, 'data', 'must be String or List<int>');
     }
   }
 
   @override
-  void addUtf8Text(List<int> bytes) => _send(OutboundKind.webSocketText, bytes);
+  void addUtf8Text(List<int> bytes) =>
+      _sendMessage(OutboundKind.webSocketText, bytes);
 
   /// Errors are not sent to the client, like dart:io.
   @override
   void addError(Object error, [StackTrace? stackTrace]) {}
 
+  /// Sends the messages of [stream]. It pauses the stream while more than
+  /// [sendWindow] bytes wait for the client.
   @override
   Future<void> addStream(Stream<dynamic> stream) async {
     await for (final Object? data in stream) {
       add(data);
+      if (_unsent > sendWindow && _state == WebSocket.open) {
+        await (_room ??= Completer<void>()).future;
+      }
     }
+  }
+
+  @override
+  void onSent(int bytes) {
+    _unsent -= bytes;
+    if (_unsent <= sendWindow) _wakeSender();
+  }
+
+  void _wakeSender() {
+    _room?.complete();
+    _room = null;
   }
 
   /// Starts the close handshake with [code] and [reason].
@@ -186,6 +215,7 @@ final class RustWebSocket extends Stream<dynamic>
     }
     if (_state == WebSocket.open) {
       _state = WebSocket.closing;
+      _wakeSender();
       _host.sendWebSocketRecord(
         _id,
         OutboundKind.webSocketClose,
@@ -216,6 +246,11 @@ final class RustWebSocket extends Stream<dynamic>
   @override
   void serverClosed() => _closed(WebSocketStatus.abnormalClosure, '');
 
+  void _sendMessage(OutboundKind kind, List<int> data) {
+    if (_state == WebSocket.open) _unsent += data.length;
+    _send(kind, data);
+  }
+
   void _send(OutboundKind kind, List<int> data) {
     if (_state != WebSocket.open) return;
     _host.sendWebSocketRecord(_id, kind, 0, data);
@@ -224,6 +259,7 @@ final class RustWebSocket extends Stream<dynamic>
   void _closed(int code, String reason) {
     if (_state == WebSocket.closed) return;
     _state = WebSocket.closed;
+    _wakeSender();
     _closeCode = code;
     _closeReason = reason;
     _host.unregisterWebSocket(_id);
