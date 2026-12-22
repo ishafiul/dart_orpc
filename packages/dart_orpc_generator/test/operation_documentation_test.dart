@@ -44,7 +44,7 @@ void main() {
           r"deprecation: 'Use order.place; it\'s faster', "
           "examples: [ProcedureExampleMetadata('one', "
           "summary: 'A single item', "
-          "input: {'sku': 'A-1', 'note': null, 'tags': ['a', 2, true]}, "
+          "input: { 'sku': 'A-1', 'note': null, 'tags': ['a', 2, true]}, "
           "output: 1), ProcedureExampleMetadata('empty', output: 0)]",
         ),
       );
