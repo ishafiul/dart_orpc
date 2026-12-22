@@ -580,6 +580,9 @@ impl H2Connection {
                         // As over HTTP/1.1: no CONNECT, no lowercase methods.
                         let _ = send_head(respond, 501, b"", turn.date_line, Some(0), true);
                     }
+                    Poll::Ready(Some(Ok((request, respond)))) if !names_one_host(&request) => {
+                        let _ = send_head(respond, 400, b"", turn.date_line, Some(0), true);
+                    }
                     Poll::Ready(Some(Ok((request, respond)))) => {
                         let id = *sequence;
                         *sequence = sequence.wrapping_add(1);
@@ -631,6 +634,24 @@ impl H2Connection {
                 StreamState::Body { .. } | StreamState::Sending { .. } => {}
             }
         }
+    }
+}
+
+/// Whether the request names at most one host: a `host` header may only
+/// repeat the `:authority` (RFC 9113 section 8.3.1). With two different ones,
+/// a proxy could check one while the app uses the other. An authority with
+/// user info is refused too, as the RFC forbids it.
+fn names_one_host<T>(request: &Request<T>) -> bool {
+    let authority = request.uri().authority().map(http::uri::Authority::as_str);
+    if authority.is_some_and(|authority| authority.contains('@')) {
+        return false;
+    }
+    let mut hosts = request.headers().get_all(http::header::HOST).iter();
+    match (hosts.next(), hosts.next()) {
+        (None, _) => true,
+        (Some(host), None) => authority
+            .is_none_or(|authority| host.as_bytes().eq_ignore_ascii_case(authority.as_bytes())),
+        (Some(_), Some(_)) => false,
     }
 }
 
