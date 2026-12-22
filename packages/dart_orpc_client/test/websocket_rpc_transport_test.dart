@@ -8,171 +8,160 @@ import 'package:test/test.dart';
 
 void main() {
   group('Given a VM WebSocket RPC client transport', () {
-    test(
-      'When the server returns an application error code then the call fails with that code',
-      () async {
-        const codec = RpcWebSocketFrameCodec();
-        final endpoint = await _serveWebSocket((socket) {
-          socket.listen((message) {
-            final call = codec.decode(message) as RpcWebSocketCallFrame;
-            socket.add(
-              codec.encode(
-                RpcWebSocketErrorFrame(
-                  id: call.id,
-                  error: const RpcErrorBody(
-                    code: 'FUTURE_ERROR',
-                    message: 'unknown',
-                  ),
+    test('When the server returns an application error code then the call fails with that code', () async {
+      const codec = RpcWebSocketFrameCodec();
+      final endpoint = await _serveWebSocket((socket) {
+        socket.listen((message) {
+          final call = codec.decode(message) as RpcWebSocketCallFrame;
+          socket.add(
+            codec.encode(
+              RpcWebSocketErrorFrame(
+                id: call.id,
+                error: const RpcErrorBody(
+                  code: 'FUTURE_ERROR',
+                  message: 'unknown',
                 ),
               ),
-            );
-          });
-        });
-        final transport = await WebSocketRpcTransport.connect(endpoint);
-        addTearDown(transport.close);
-
-        await expectLater(
-          transport.send(const RpcRequest(method: 'test.call')),
-          throwsA(
-            isA<RpcException>()
-                .having((error) => error.code.wireName, 'wireName', 'FUTURE_ERROR')
-                .having((error) => error.code.statusCode, 'statusCode', 500),
-          ),
-        );
-        expect(transport.pendingCalls, 0);
-      },
-    );
-
-    test(
-      'When the server returns a malformed RPC error code then the call fails as a transport contract error',
-      () async {
-        const codec = RpcWebSocketFrameCodec();
-        final endpoint = await _serveWebSocket((socket) {
-          socket.listen((message) {
-            final call = codec.decode(message) as RpcWebSocketCallFrame;
-            socket.add(
-              codec.encode(
-                RpcWebSocketErrorFrame(
-                  id: call.id,
-                  error: const RpcErrorBody(
-                    code: 'future error',
-                    message: 'unknown',
-                  ),
-                ),
-              ),
-            );
-          });
-        });
-        final transport = await WebSocketRpcTransport.connect(endpoint);
-        addTearDown(transport.close);
-
-        await expectLater(
-          transport.send(const RpcRequest(method: 'test.call')),
-          throwsA(
-            isA<RpcClientException>().having(
-              (error) => error.message,
-              'message',
-              contains('malformed error code'),
             ),
-          ),
-        );
-        expect(transport.pendingCalls, 0);
-      },
-    );
-
-    test(
-      'When the server sends malformed JSON then every pending call fails and the transport closes',
-      () async {
-        final endpoint = await _serveWebSocket((socket) {
-          socket.listen((_) => socket.add('{'));
+          );
         });
-        final transport = await WebSocketRpcTransport.connect(endpoint);
-        addTearDown(transport.close);
+      });
+      final transport = await WebSocketRpcTransport.connect(endpoint);
+      addTearDown(transport.close);
 
-        await expectLater(
-          transport.send(const RpcRequest(method: 'test.call')),
-          throwsA(isA<RpcClientException>()),
-        );
+      await expectLater(
+        transport.send(const RpcRequest(method: 'test.call')),
+        throwsA(
+          isA<RpcException>()
+              .having(
+                (error) => error.code.wireName,
+                'wireName',
+                'FUTURE_ERROR',
+              )
+              .having((error) => error.code.statusCode, 'statusCode', 500),
+        ),
+      );
+      expect(transport.pendingCalls, 0);
+    });
 
-        expect(transport.pendingCalls, 0);
-        await expectLater(
-          transport.send(const RpcRequest(method: 'test.again')),
-          throwsA(isA<RpcClientException>()),
-        );
-      },
-    );
-
-    test(
-      'When the server sends a client-only frame then the protocol fails every pending call',
-      () async {
-        const codec = RpcWebSocketFrameCodec();
-        final endpoint = await _serveWebSocket((socket) {
-          socket.listen((message) {
-            final incoming = codec.decode(message) as RpcWebSocketCallFrame;
-            socket.add(
-              codec.encode(
-                RpcWebSocketCallFrame(
-                  id: incoming.id,
-                  kind: RpcWebSocketCallKind.unary,
-                  method: 'invalid.server.call',
+    test('When the server returns a malformed RPC error code then the call fails as a transport contract error', () async {
+      const codec = RpcWebSocketFrameCodec();
+      final endpoint = await _serveWebSocket((socket) {
+        socket.listen((message) {
+          final call = codec.decode(message) as RpcWebSocketCallFrame;
+          socket.add(
+            codec.encode(
+              RpcWebSocketErrorFrame(
+                id: call.id,
+                error: const RpcErrorBody(
+                  code: 'future error',
+                  message: 'unknown',
                 ),
               ),
-            );
-          });
-        });
-        final transport = await WebSocketRpcTransport.connect(endpoint);
-        addTearDown(transport.close);
-
-        await expectLater(
-          transport.send(const RpcRequest(method: 'test.call')),
-          throwsA(
-            isA<RpcClientException>().having(
-              (error) => error.message,
-              'message',
-              contains('client-only frame'),
             ),
+          );
+        });
+      });
+      final transport = await WebSocketRpcTransport.connect(endpoint);
+      addTearDown(transport.close);
+
+      await expectLater(
+        transport.send(const RpcRequest(method: 'test.call')),
+        throwsA(
+          isA<RpcClientException>().having(
+            (error) => error.message,
+            'message',
+            contains('malformed error code'),
           ),
-        );
+        ),
+      );
+      expect(transport.pendingCalls, 0);
+    });
 
-        expect(transport.pendingCalls, 0);
-      },
-    );
+    test('When the server sends malformed JSON then every pending call fails and the transport closes', () async {
+      final endpoint = await _serveWebSocket((socket) {
+        socket.listen((_) => socket.add('{'));
+      });
+      final transport = await WebSocketRpcTransport.connect(endpoint);
+      addTearDown(transport.close);
 
-    test(
-      'When a stream receives a known RPC error then it preserves the server failure',
-      () async {
-        const codec = RpcWebSocketFrameCodec();
-        final endpoint = await _serveWebSocket((socket) {
-          socket.listen((message) {
-            final incoming = codec.decode(message) as RpcWebSocketCallFrame;
-            socket.add(
-              codec.encode(
-                RpcWebSocketErrorFrame(
-                  id: incoming.id,
-                  error: const RpcErrorBody(
-                    code: 'FORBIDDEN',
-                    message: 'Access denied.',
-                  ),
+      await expectLater(
+        transport.send(const RpcRequest(method: 'test.call')),
+        throwsA(isA<RpcClientException>()),
+      );
+
+      expect(transport.pendingCalls, 0);
+      await expectLater(
+        transport.send(const RpcRequest(method: 'test.again')),
+        throwsA(isA<RpcClientException>()),
+      );
+    });
+
+    test('When the server sends a client-only frame then the protocol fails every pending call', () async {
+      const codec = RpcWebSocketFrameCodec();
+      final endpoint = await _serveWebSocket((socket) {
+        socket.listen((message) {
+          final incoming = codec.decode(message) as RpcWebSocketCallFrame;
+          socket.add(
+            codec.encode(
+              RpcWebSocketCallFrame(
+                id: incoming.id,
+                kind: RpcWebSocketCallKind.unary,
+                method: 'invalid.server.call',
+              ),
+            ),
+          );
+        });
+      });
+      final transport = await WebSocketRpcTransport.connect(endpoint);
+      addTearDown(transport.close);
+
+      await expectLater(
+        transport.send(const RpcRequest(method: 'test.call')),
+        throwsA(
+          isA<RpcClientException>().having(
+            (error) => error.message,
+            'message',
+            contains('client-only frame'),
+          ),
+        ),
+      );
+
+      expect(transport.pendingCalls, 0);
+    });
+
+    test('When a stream receives a known RPC error then it preserves the server failure', () async {
+      const codec = RpcWebSocketFrameCodec();
+      final endpoint = await _serveWebSocket((socket) {
+        socket.listen((message) {
+          final incoming = codec.decode(message) as RpcWebSocketCallFrame;
+          socket.add(
+            codec.encode(
+              RpcWebSocketErrorFrame(
+                id: incoming.id,
+                error: const RpcErrorBody(
+                  code: 'FORBIDDEN',
+                  message: 'Access denied.',
                 ),
               ),
-            );
-          });
+            ),
+          );
         });
-        final transport = await WebSocketRpcTransport.connect(endpoint);
-        addTearDown(transport.close);
+      });
+      final transport = await WebSocketRpcTransport.connect(endpoint);
+      addTearDown(transport.close);
 
-        await expectLater(
-          transport.subscribe(const RpcRequest(method: 'events.watch')),
-          emitsError(
-            isA<RpcException>()
-                .having((error) => error.code, 'code', RpcErrorCode.forbidden)
-                .having((error) => error.message, 'message', 'Access denied.'),
-          ),
-        );
+      await expectLater(
+        transport.subscribe(const RpcRequest(method: 'events.watch')),
+        emitsError(
+          isA<RpcException>()
+              .having((error) => error.code, 'code', RpcErrorCode.forbidden)
+              .having((error) => error.message, 'message', 'Access denied.'),
+        ),
+      );
 
-        expect(transport.pendingCalls, 0);
-      },
-    );
+      expect(transport.pendingCalls, 0);
+    });
 
     test(
       'When a stream receives a unary result then the protocol closes safely',
@@ -206,68 +195,109 @@ void main() {
       },
     );
 
-    test(
-      'When the socket disconnects then a pending call fails exactly once and is released',
-      () async {
-        final endpoint = await _serveWebSocket((socket) {
-          socket.listen((_) => socket.close());
+    test('When the socket disconnects then a pending call fails exactly once and is released', () async {
+      final endpoint = await _serveWebSocket((socket) {
+        socket.listen((_) => socket.close());
+      });
+      final transport = await WebSocketRpcTransport.connect(endpoint);
+      addTearDown(transport.close);
+
+      var failures = 0;
+      try {
+        await transport.send(const RpcRequest(method: 'test.call'));
+        fail('The pending call should fail.');
+      } on RpcClientException {
+        failures++;
+      }
+
+      expect(failures, 1);
+      expect(transport.pendingCalls, 0);
+    });
+
+    test('When a stream subscription is cancelled then the client sends one cancel frame', () async {
+      const codec = RpcWebSocketFrameCodec();
+      final cancelReceived = Completer<String>();
+      final endpoint = await _serveWebSocket((socket) {
+        socket.listen((message) {
+          switch (codec.decode(message)) {
+            case RpcWebSocketCallFrame(:final id):
+              socket.add(
+                codec.encode(
+                  RpcWebSocketNextFrame(id: id, data: const {'value': 1}),
+                ),
+              );
+            case RpcWebSocketCancelFrame(:final id):
+              if (!cancelReceived.isCompleted) {
+                cancelReceived.complete(id);
+              }
+            default:
+              fail('Unexpected client frame.');
+          }
         });
-        final transport = await WebSocketRpcTransport.connect(endpoint);
-        addTearDown(transport.close);
+      });
+      final transport = await WebSocketRpcTransport.connect(endpoint);
+      addTearDown(transport.close);
+      final firstEvent = Completer<void>();
+      final subscription = transport
+          .subscribe(const RpcRequest(method: 'events.watch'))
+          .listen((_) => firstEvent.complete());
 
-        var failures = 0;
-        try {
-          await transport.send(const RpcRequest(method: 'test.call'));
-          fail('The pending call should fail.');
-        } on RpcClientException {
-          failures++;
-        }
+      await firstEvent.future.timeout(const Duration(seconds: 2));
+      await subscription.cancel();
 
-        expect(failures, 1);
-        expect(transport.pendingCalls, 0);
-      },
-    );
+      expect(
+        await cancelReceived.future.timeout(const Duration(seconds: 2)),
+        '1',
+      );
+      expect(transport.pendingCalls, 0);
+    });
 
-    test(
-      'When a stream subscription is cancelled then the client sends one cancel frame',
-      () async {
+    for (final (name, late) in [
+      ('event', const RpcWebSocketNextFrame(id: '1', data: 2)),
+      ('completion', const RpcWebSocketCompleteFrame('1')),
+      (
+        'error',
+        const RpcWebSocketErrorFrame(
+          id: '1',
+          error: RpcErrorBody(code: 'CANCELLED', message: 'cancelled'),
+        ),
+      ),
+    ]) {
+      test('When its $name crosses the cancel of its stream then the other '
+          'calls go on', () async {
         const codec = RpcWebSocketFrameCodec();
-        final cancelReceived = Completer<String>();
         final endpoint = await _serveWebSocket((socket) {
           socket.listen((message) {
             switch (codec.decode(message)) {
-              case RpcWebSocketCallFrame(:final id):
+              case RpcWebSocketCallFrame(id: '1'):
                 socket.add(
-                  codec.encode(
-                    RpcWebSocketNextFrame(id: id, data: const {'value': 1}),
-                  ),
+                  codec.encode(const RpcWebSocketNextFrame(id: '1', data: 1)),
                 );
-              case RpcWebSocketCancelFrame(:final id):
-                if (!cancelReceived.isCompleted) {
-                  cancelReceived.complete(id);
-                }
+              case RpcWebSocketCancelFrame():
+                socket
+                  ..add(codec.encode(late))
+                  ..add(
+                    codec.encode(
+                      const RpcWebSocketResultFrame(id: '2', data: 'ok'),
+                    ),
+                  );
               default:
-                fail('Unexpected client frame.');
             }
           });
         });
         final transport = await WebSocketRpcTransport.connect(endpoint);
         addTearDown(transport.close);
-        final firstEvent = Completer<void>();
-        final subscription = transport
-            .subscribe(const RpcRequest(method: 'events.watch'))
-            .listen((_) => firstEvent.complete());
 
-        await firstEvent.future.timeout(const Duration(seconds: 2));
-        await subscription.cancel();
+        final event = transport
+            .subscribe(const RpcRequest(method: 'test.stream'))
+            .first;
+        final other = transport.send(const RpcRequest(method: 'test.call'));
 
-        expect(
-          await cancelReceived.future.timeout(const Duration(seconds: 2)),
-          '1',
-        );
-        expect(transport.pendingCalls, 0);
-      },
-    );
+        expect(await event, 1);
+        expect(await other, 'ok');
+        expect(transport.state, WebSocketConnectionState.connected);
+      });
+    }
 
     test('When close is called repeatedly then it is idempotent', () async {
       final endpoint = await _serveWebSocket((socket) {
