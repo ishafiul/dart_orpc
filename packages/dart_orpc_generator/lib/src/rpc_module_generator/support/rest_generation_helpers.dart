@@ -61,6 +61,30 @@ String _encodedOutput(
   return '$variable.toJson()';
 }
 
+/// [invocation] of the controller method, run inside the procedure's
+/// interceptors when it has any. [input] is the variable holding its input.
+String _interceptedInvocation(
+  _ResolvedProcedure procedure,
+  String invocation, {
+  required String? input,
+}) {
+  if (procedure.interceptorBindings.isEmpty) return invocation;
+  final interceptors = [
+    for (final binding in procedure.interceptorBindings)
+      'container.${binding.variableName}',
+  ].join(', ');
+  final (function, output) = procedure.isStream
+      ? ('runProcedureStreamInterceptors', procedure.outputTypeCode)
+      : (
+          'runProcedureInterceptors',
+          procedure.isVoid ? 'void' : procedure.outputTypeCode,
+        );
+  return '$function<$output>([$interceptors], rpcContext: context, '
+      "procedure: metadataRegistry['${_escapeDartString(procedure.rpcMethod)}']!, "
+      '${input == null ? '' : 'input: $input, '}'
+      'handler: (context) => $invocation)';
+}
+
 String _serverHandlerExpression(
   _ResolvedProcedure procedure,
   String invocationExpression,
@@ -68,10 +92,10 @@ String _serverHandlerExpression(
   if (!procedure.isVoid) {
     return '(context, input) => $invocationExpression';
   }
-  final invocation = procedure.returnsFuture
+  final invocation = procedure.handlerReturnsFuture
       ? 'await $invocationExpression;'
       : '$invocationExpression;';
-  final asyncModifier = procedure.returnsFuture ? 'async ' : '';
+  final asyncModifier = procedure.handlerReturnsFuture ? 'async ' : '';
   return '(context, input) $asyncModifier{ $invocation return null; }';
 }
 
@@ -234,7 +258,6 @@ void _ensureUniqueWireNames(
     }
   }
 }
-
 
 void _validateRestPathBindings(
   RestRoutePattern route,

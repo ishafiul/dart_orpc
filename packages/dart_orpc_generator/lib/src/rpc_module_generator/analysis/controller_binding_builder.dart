@@ -27,10 +27,15 @@ _ControllerBinding _buildControllerBinding(
     );
   }
 
-  final namespace = ConstantReader(
-    controllerAnnotation,
-  ).read('namespace').stringValue;
+  final namespace = ConstantReader(controllerAnnotation)
+      .read('namespace')
+      .stringValue;
   final controllerGuardBindings = _resolveGuardBindings(
+    controllerElement,
+    availableProviders: availableProviders,
+    ownerLabel: 'controller "${controllerElement.displayName}"',
+  );
+  final controllerInterceptorBindings = _resolveInterceptorBindings(
     controllerElement,
     availableProviders: availableProviders,
     ownerLabel: 'controller "${controllerElement.displayName}"',
@@ -55,6 +60,7 @@ _ControllerBinding _buildControllerBinding(
           method,
           availableProviders: availableProviders,
           inheritedGuardBindings: controllerGuardBindings,
+          inheritedInterceptorBindings: controllerInterceptorBindings,
           inheritedBearerAuth: controllerBearerAuthGuard,
           inheritedApiKeyAuth: controllerApiKeyAuth,
           inheritedCustomMetadata: controllerCustomMetadata,

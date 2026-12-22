@@ -8,6 +8,7 @@ const _controllerAnnotation = 'Controller';
 const _serviceAnnotation = 'Service';
 const _repositoryAnnotation = 'Repository';
 const _guardInterface = 'RpcGuard';
+const _interceptorClass = 'ProcedureInterceptor';
 const _rpcExceptionClass = 'RpcException';
 const _errorClass = 'Error';
 const _ioLibraries = {'dart:io', 'dart:_http'};
@@ -56,7 +57,8 @@ extension OrpcErrorTypes on DartType {
 }
 
 /// The architectural role of a class, from its dart_orpc annotation, or
-/// [guard] for an `RpcGuard` implementation.
+/// [guard] for an `RpcGuard` or a `ProcedureInterceptor`, which procedures use the
+/// same way.
 enum ProviderRole {
   controller('controller'),
   service('service'),
@@ -89,7 +91,8 @@ ProviderRole? roleOf(Element? element) {
   }
   final implementsGuard = element.allSupertypes.any(
     (type) =>
-        type.element.name == _guardInterface &&
+        (type.element.name == _guardInterface ||
+            type.element.name == _interceptorClass) &&
         isDeclaredUnder(type.element, _coreLibraryPrefix),
   );
   return implementsGuard ? ProviderRole.guard : null;

@@ -4,6 +4,7 @@ export 'src/cursor_page.dart';
 export 'src/delay.dart';
 export 'src/dto_schema_metadata.dart';
 export 'src/json_utils.dart';
+export 'src/procedure_interceptor.dart';
 export 'src/procedure_metadata.dart';
 export 'src/rest_route_template.dart';
 export 'src/rpc_app_metadata.dart';

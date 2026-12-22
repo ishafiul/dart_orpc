@@ -203,6 +203,16 @@ final class UseGuards {
   final List<Type> guards;
 }
 
+/// Runs a controller's procedures, or one method, inside `ProcedureInterceptor`s.
+///
+/// The first is outermost, and a controller's are outside its methods'. Each
+/// type must be a provider the module can inject, as a guard must.
+final class UseInterceptors {
+  const UseInterceptors(this.interceptors);
+
+  final List<Type> interceptors;
+}
+
 /// Declares that a procedure requires an HTTP Bearer token.
 ///
 /// This annotation describes the public API contract. Applications still
