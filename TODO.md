@@ -109,81 +109,72 @@ CR/LF can't split a response, the head has a fixed 30 s deadline, the h2,
 rustls and httparse crates are current, TLS uses rustls safe defaults, and
 prebuilt binaries are pinned by SHA-256.
 
-- [ ] **SEC-004 · P1 · Security:** HTTP/2 request bodies have no timeout
-  and are buffered whole. A stream whose body never finishes stays open
-  forever, and so does its connection: `expire` only closes connections
-  with no requests, and `body_timeout` is never applied in `h2.rs`. Each
-  connection may hold 128 streams, each buffering up to the body limit (1 MiB
-  in dart_orpc, 100 MiB in rust_http, no limit with
-  `maxRequestBodyBytes: null`). A few connections can pin gigabytes. Apply
-  the body timeout per stream (`RST_STREAM` or `408`), cap the bytes a
-  connection buffers, and add a test that stalls a stream. Found by reading
-  the code; confirm with the test first.
-- [ ] **SEC-005 · P1 · Security:** Nothing bounds a slow request body or
-  the number of connections. The body timeout restarts on every byte
-  (dart_orpc passes 121 s), so one byte every two minutes holds a connection
-  for as long as the body limit allows (a slow-POST attack). `maxConnections`
-  defaults to unlimited, so a few clients doing this run the process out of
-  file descriptors. Add a total body deadline or a minimum transfer rate,
-  and a default connection cap, and document both.
-- [ ] **SEC-006 · P1 · Security:** A Rust panic kills the whole Dart
-  process. Release builds use `panic = "abort"` and nothing catches a panic
-  per connection, so any reachable panic is a remote crash. Fuzzing covers
-  only head parsing and chunked bodies, for 60 s per pull request. Add fuzz
-  targets for the HTTP/1.1 connection state machine (pipelining, bodies,
-  upgrades), the h2 glue, WebSocket frames and response records, and run
-  them for longer on a schedule. Consider unwinding per connection so a
-  panic drops one connection instead of the server.
-- [ ] **SEC-007 · P2 · Security:** rust_http accepts requests RFC 9112
-  says to refuse. An HTTP/1.1 request without `Host`, or with two, gets
-  `200`; `dart:io` refuses a duplicate `Host`, and any handler calling
-  `headers.value('host')` throws on one. `CONNECT a:443` and `OPTIONS *`
-  reach handlers (the first one as path `443`). Methods aren't checked for
-  case: `get` reaches Dart, and dart_orpc's router uppercases it into a
-  `GET` match, though methods are case-sensitive. Refuse all of these with
-  `400` (or `405`/`501`) in Rust.
-- [ ] **SEC-008 · P2 · Security:** dart_orpc's WebSocket
-  `maxFrameBytes` (1 MiB) never reaches `RustWebSocket.upgrade`, so
-  rust_http accepts and buffers messages up to its own 16 MiB default before
-  Dart refuses them. Pass the limit through as `maxMessageSize`.
-- [ ] **SEC-009 · P2 · Security:** The rate limiter can be used to lock
-  everyone out. It is keyed by peer address, and once `maxKeys` identities
-  are tracked it refuses every new one. One client with an IPv6 /64 can
-  fill the table, and then no new client gets in. Key IPv6 peers by /64,
-  drop keys whose window has passed, and evict idle keys instead of refusing
-  new ones.
-- [ ] **SEC-010 · P2 · Security:** Nothing checks the supply chain: no
-  `cargo audit` or `cargo deny`, and no Dependabot for Cargo, pub or
-  Actions. Add a scheduled RustSec audit, `cargo deny` (advisories,
-  licenses, sources) and Dependabot.
-- [ ] **SEC-011 · P2 · Documentation:** There is no `SECURITY.md` (how to
-  report a vulnerability) and no threat model saying whether rust_http may
-  face the internet directly or belongs behind a reverse proxy. Add both,
-  plus a table of the security-relevant defaults (body, head and connection
-  limits, timeouts).
-- [ ] **SEC-012 · P3 · Security:** Small hardening items. The default
-  response headers include `x-xss-protection: 1; mode=block`, which is
-  deprecated and can cause XS-Leaks (set `0` or drop it). Heads accept bare
-  LF line endings while chunk lines refuse them; refuse both. The HTTP/2
-  path gives the multipart body limit to any type that starts with
-  `multipart/form-data`, where HTTP/1.1 compares the whole type.
-- [ ] **SEC-013 · P2 · Security:** WebSocket upgrades have no `Origin`
-  check, so a page on another site can open a WebSocket with the user's
-  cookies (cross-site WebSocket hijacking). Check the upgrade's `Origin`
-  against the same trusted origins as the HTTP CSRF check
-  (`RpcHttpCsrfOptions`, exact CORS origins). Found in SEC-003.
-- [ ] **TEST-001 · P2 · Test:** `dart test --coverage` of `dart_orpc_http`
-  (as `test:runtime:coverage` runs it) fails about one run in 20, on `main`
-  too: a random test file fails to load with "Connection closed before full
-  header was received, uri = http://127.0.0.1:<port>/<token>=/ws", the test
-  runner's VM-service connection. Find whether rust_http or the runner
-  closes it, and fix it, so the checks stop going RED at random. Found in
-  SEC-003.
-- [ ] **OAPI-009 · P3 · Bug:** The runtime accepts `multipart/form-data` for
-  any `@RpcInput` REST body route and any RPC call, but OpenAPI documents
-  multipart (and the CSRF `403`) only for inputs that hold files. Either limit
-  multipart to procedures whose input has files, or document it everywhere it
-  is accepted. Found in SEC-003.
+- [x] **SEC-004 · P1 · Security:** HTTP/2 request bodies had no timeout
+  and were buffered whole, so a stalled stream kept its connection open
+  forever and a few connections could pin gigabytes. Now the body timeout
+  applies per stream (a stalled stream gets `408`, and the connection goes
+  on). A connection buffers at most the larger of the body limit, the
+  multipart limit and 16 MiB across its streams. A stream that would go past
+  that gets `REFUSED_STREAM`
+  ([#195](https://github.com/ishafiul/dart_orpc/pull/195)).
+- [x] **SEC-005 · P1 · Security:** Nothing bounded a slow request body or
+  the number of connections. Now a body must also arrive at a minimum rate
+  (`minBodyBytesPerSecond`, default 240 B/s; `0` turns it off), on top of
+  the per-byte timeout. `maxConnections` defaults to 10,000; pass `null` for
+  no limit. ABI 7
+  ([#196](https://github.com/ishafiul/dart_orpc/pull/196)).
+- [x] **SEC-006 · P1 · Security:** Fuzzing covered only head parsing and
+  chunked bodies. Now there are fuzz targets for the event loop over
+  HTTP/1.1 (pipelining, bodies, streamed answers), WebSocket frames, h2 and
+  response records. They run for 60 s each per pull request and for 20 min
+  each nightly, with a cached corpus. `panic = "abort"` stays, for the reasons
+  given in the rust_http README
+  ([#197](https://github.com/ishafiul/dart_orpc/pull/197)).
+- [x] **SEC-007 · P2 · Security:** rust_http passed Dart requests that
+  RFC 9112 rules out. Now an HTTP/1.1 request with no `Host` or with two
+  gets `400`, and so does a target that is neither origin-form nor
+  absolute-form. `CONNECT`, `OPTIONS *` and methods with lowercase letters
+  get `501`, over HTTP/2 too
+  ([#189](https://github.com/ishafiul/dart_orpc/pull/189)).
+- [x] **SEC-008 · P2 · Security:** The WebSocket `maxFrameBytes` setting
+  never reached rust_http. It is now passed as `maxMessageSize`, so a
+  message over the limit is refused when its frame header is read and closes
+  with `1009`
+  ([#187](https://github.com/ishafiul/dart_orpc/pull/187)).
+- [x] **SEC-009 · P2 · Security:** The rate limiter could lock everyone
+  out. Now IPv6 peers are keyed by /64 (`peerRateLimitKey`), and when the
+  table is full a new identity evicts the one admitted least recently
+  instead of being refused
+  ([#190](https://github.com/ishafiul/dart_orpc/pull/190)).
+- [x] **SEC-010 · P2 · Security:** Nothing checked the supply chain. Now
+  `cargo deny` and `cargo audit` run daily and on Cargo changes, and
+  Dependabot covers Cargo, pub and Actions
+  ([#193](https://github.com/ishafiul/dart_orpc/pull/193)).
+- [x] **SEC-011 · P2 · Documentation:** There was no `SECURITY.md` and no
+  threat model. Added `SECURITY.md` and a security guide covering direct
+  versus reverse-proxy deployment, the defenses, known limits and a table of
+  the security-relevant defaults
+  ([#194](https://github.com/ishafiul/dart_orpc/pull/194)).
+- [x] **SEC-012 · P3 · Security:** Small hardening items. Heads with bare
+  LF line endings now get `400`. HTTP/2 compares the whole multipart media
+  type, as HTTP/1.1 does. `x-xss-protection` defaults to `0`
+  ([#188](https://github.com/ishafiul/dart_orpc/pull/188)).
+- [x] **SEC-013 · P2 · Security:** WebSocket upgrades had no `Origin`
+  check. Now a cross-site upgrade whose origin isn't trusted (same rules and
+  trusted origins as the HTTP CSRF check) gets `403` before the handler runs
+  ([#191](https://github.com/ishafiul/dart_orpc/pull/191)).
+- [x] **TEST-001 · P2 · Test:** `dart test --coverage` sometimes failed to
+  load a test file because the runner lost its VM-service WebSocket. rust_http
+  was not the cause: the failure reproduced in `dart_orpc_core`, which opens
+  no sockets, whenever something else churns loopback connections.
+  `tool/verify_runtime_coverage.dart` now reruns just those suites, up to
+  twice, when that is the only failure
+  ([#198](https://github.com/ishafiul/dart_orpc/pull/198)).
+- [x] **OAPI-009 · P3 · Bug:** The runtime accepted `multipart/form-data`
+  for inputs that OpenAPI documented as JSON only. Now generated apps answer
+  a multipart body with `415` unless the input holds an `RpcFile`, matching
+  OpenAPI. Both use one rule, `DtoSchemaRegistry.holdsFiles`
+  ([#192](https://github.com/ishafiul/dart_orpc/pull/192)).
 
 ## Backlog
 
