@@ -220,7 +220,7 @@ no finding.
   and answer `404` for names that can't be a file.
 - [x] **HTTP-015 · P2 · Bug:** `POST /rpc/%ff` answers `500` instead of
   `400`.
-- [ ] **SEC-018 · P2 · Security:** The request target `//evil/metrics` is
+- [x] **SEC-018 · P2 · Security:** The request target `//evil/metrics` is
   read as host `evil` with path `/metrics`, so it gets past a proxy rule for
   `/metrics`. A target that starts with `/` is a path only.
 - [ ] **SEC-019 · P2 · Security:** The docs page loads Scalar from a CDN

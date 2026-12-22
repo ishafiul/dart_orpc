@@ -189,6 +189,23 @@ void main() {
       },
     );
 
+    for (final path in ['//admin/users', '/admin//users']) {
+      test('When $path repeats a slash then the context path is that of the '
+          'matched route', () async {
+        final (status, body) = await get(path);
+
+        expect(status, HttpStatus.ok);
+        expect((body! as Map)['context'], '/admin/users');
+      });
+    }
+
+    test('When the path looks like a host then nothing before it is '
+        'dropped', () async {
+      final (status, _) = await get('//evil/admin/users');
+
+      expect(status, HttpStatus.notFound);
+    });
+
     test('When an escape is not UTF-8 then it is a bad request', () async {
       final (status, body) = await get('/users/%E2');
 
