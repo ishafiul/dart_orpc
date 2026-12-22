@@ -243,7 +243,7 @@ no finding.
 - [ ] **HTTP-017 · P3 · Bug:** Any `FormatException` thrown while handling
   a request, such as one from middleware, is answered with "Request body must
   be valid UTF-8."
-- [ ] **OBS-002 · P3 · Bug:** When an exporter kills its isolate with an
+- [x] **OBS-002 · P3 · Bug:** When an exporter kills its isolate with an
   uncaught error, `RpcLogger.close()` never completes and shutdown hangs.
 - [ ] **OBS-003 · P3 · Bug:** `/metrics` counts `uptime_seconds` from the
   first metrics request instead of the server's start.

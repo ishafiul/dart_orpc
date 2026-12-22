@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:dart_orpc_logger/dart_orpc_logger.dart';
 import 'package:test/test.dart';
@@ -83,6 +84,46 @@ void main() {
     });
   });
 
+  group('Given an exporter with a fault outside its future', () {
+    for (final (name, exporter, message) in [
+      ('leaves an error uncaught', _UncaughtExporter(), 'uncaught'),
+      ('exits its isolate', _ExitingExporter(), 'isolate stopped'),
+    ]) {
+      test('When it $name Then the failure is reported and closing '
+          'completes', () async {
+        final failures = <Object>[];
+        final logger = RpcLogger(
+          exporters: [exporter],
+          onExportError: (error, _) => failures.add(error),
+        );
+
+        logger.emit(record('first'));
+        await logger.flush().timeout(const Duration(seconds: 5));
+        logger.emit(record('second'));
+        await logger.close().timeout(const Duration(seconds: 5));
+
+        expect(failures, isNotEmpty);
+        expect('${failures.first}', contains(message));
+      });
+    }
+  });
+
+  test('Given an onExportError that throws When an export fails Then closing '
+      'completes', () async {
+    for (final background in [true, false]) {
+      final logger = RpcLogger(
+        exporters: [FailingExporter()],
+        backgroundExport: background,
+        onExportError: (_, _) => throw StateError('hook failed'),
+      );
+
+      logger.emit(record('one'));
+      await logger.close().timeout(const Duration(seconds: 5));
+
+      expect(logger.exportFailures, 1);
+    }
+  });
+
   group('Given an exporter that cannot move to another isolate', () {
     test('When records are flushed then it exports in this isolate', () async {
       final controller = StreamController<List<int>>();
@@ -102,4 +143,23 @@ void main() {
       );
     });
   });
+}
+
+final class _UncaughtExporter implements RpcTelemetryExporter {
+  @override
+  Future<void> export(RpcTelemetryBatch batch) async {
+    unawaited(Future.error(StateError('uncaught')));
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+
+  @override
+  Future<void> shutdown() async {}
+}
+
+final class _ExitingExporter implements RpcTelemetryExporter {
+  @override
+  Future<void> export(RpcTelemetryBatch batch) async => Isolate.exit();
+
+  @override
+  Future<void> shutdown() async {}
 }
