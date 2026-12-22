@@ -5,6 +5,7 @@ library dart_orpc_websocket;
 // existing imports.
 export 'package:dart_orpc_client/dart_orpc_client.dart'
     show
+        RpcWebSocketAuthFrame,
         RpcWebSocketCallFrame,
         RpcWebSocketCallKind,
         RpcWebSocketCancelFrame,

@@ -25,6 +25,7 @@ final class RpcWebSocketServerOptions {
     this.pingInterval = const Duration(seconds: 30),
     this.inputWindow = 16,
     this.authorize,
+    this.acceptBearerTokens = false,
   }) : assert(maxFrameBytes > 0),
        assert(inputWindow > 0),
        assert(maxActiveCallsPerConnection > 0),
@@ -56,7 +57,18 @@ final class RpcWebSocketServerOptions {
   /// handler slows the client instead of filling server memory.
   final int inputWindow;
 
+  /// Checks the upgrade request. It runs before the client can send a token
+  /// in a message, so it cannot see one [acceptBearerTokens] lets in.
   final RpcWebSocketConnectionAuthorizer? authorize;
+
+  /// Whether a client may send its bearer token in a message after
+  /// connecting, as a browser must; it cannot send headers with the upgrade.
+  ///
+  /// The token becomes the `Authorization: Bearer` header of the
+  /// connection's later calls, so guards read it as on any call. It replaces
+  /// the header of the upgrade, so leave this off when the app trusts that
+  /// header without verifying it because a proxy did.
+  final bool acceptBearerTokens;
 }
 
 final class RpcWebSocketUpgradeHandler
@@ -258,12 +270,13 @@ final class _RpcWebSocketConnection {
   _RpcWebSocketConnection({
     required this.socket,
     required this.procedures,
-    required this.baseContext,
+    required RpcContext baseContext,
     required this.codec,
     required this.options,
     required this.reportError,
     this.observer,
-  }) : _writer = _BoundedWebSocketWriter(
+  }) : _baseContext = baseContext,
+       _writer = _BoundedWebSocketWriter(
          socket: socket,
          codec: codec,
          options: options,
@@ -271,7 +284,10 @@ final class _RpcWebSocketConnection {
 
   final WebSocket socket;
   final RpcProcedureRegistry procedures;
-  final RpcContext baseContext;
+
+  /// What each call's context starts from: the upgrade's, with the token the
+  /// client sent since.
+  RpcContext _baseContext;
   final RpcWebSocketFrameCodec codec;
   final RpcWebSocketServerOptions options;
   final RpcUpgradeErrorReporter reportError;
@@ -321,6 +337,8 @@ final class _RpcWebSocketConnection {
     switch (frame) {
       case RpcWebSocketCallFrame():
         _start(frame);
+      case RpcWebSocketAuthFrame(:final bearerToken):
+        _authenticate(bearerToken);
       case RpcWebSocketCancelFrame(:final id):
         _cancel(id);
       case RpcWebSocketSendFrame(:final id, :final data):
@@ -335,6 +353,27 @@ final class _RpcWebSocketConnection {
           ),
         );
     }
+  }
+
+  /// Gives later calls [token]. Calls already running keep the context they
+  /// started with.
+  void _authenticate(String? token) {
+    if (!options.acceptBearerTokens) {
+      unawaited(
+        close(
+          WebSocketStatus.policyViolation,
+          'Server does not accept tokens in messages (acceptBearerTokens).',
+        ),
+      );
+      return;
+    }
+    _baseContext = _baseContext.copyWith(
+      headers: {
+        for (final MapEntry(:key, :value) in _baseContext.headers.entries)
+          if (key.toLowerCase() != HttpHeaders.authorizationHeader) key: value,
+        if (token != null) HttpHeaders.authorizationHeader: 'Bearer $token',
+      },
+    );
   }
 
   void _start(RpcWebSocketCallFrame frame) {
@@ -402,11 +441,11 @@ final class _RpcWebSocketConnection {
       kind: frame.kind,
     );
     _calls[frame.id] = call;
-    final context = baseContext.copyWith(
+    final context = _baseContext.copyWith(
       cancellation: call.cancellation.signal,
       bindings: resumeAfter == null
           ? null
-          : baseContext.bindings.withValue(rpcResumeCursorKey, resumeAfter),
+          : _baseContext.bindings.withValue(rpcResumeCursorKey, resumeAfter),
     );
     final request = RpcRequest(method: frame.method, input: frame.input);
 
@@ -445,9 +484,9 @@ final class _RpcWebSocketConnection {
       return observer.startCall(
         RpcObservedCallStart(
           transport: RpcTransportKind.webSocket,
-          method: baseContext.httpMethod,
-          path: baseContext.path,
-          header: baseContext.headerValue,
+          method: _baseContext.httpMethod,
+          path: _baseContext.path,
+          header: _baseContext.headerValue,
           rpcMethod: frame.method,
           callId: frame.id,
         ),
@@ -913,7 +952,7 @@ final class _RpcWebSocketConnection {
       toRpcException(
         error,
         stackTrace,
-        mapError: baseContext.binding(rpcErrorMapperKey),
+        mapError: _baseContext.binding(rpcErrorMapperKey),
       );
 
   /// Stops the stream of [call]. Never fails: an error its cleanup throws is

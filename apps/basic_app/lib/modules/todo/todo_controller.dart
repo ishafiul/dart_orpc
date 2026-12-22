@@ -95,8 +95,16 @@ final class TodoController {
   @RpcMethod(
     name: 'create',
     path: RestMapping.post('/todos'),
+    summary: 'Create a todo',
     description: 'Create a todo.',
     tags: ['todo'],
+    examples: [
+      RpcExample(
+        'groceries',
+        input: {'title': 'Buy milk'},
+        output: {'id': 1, 'title': 'Buy milk', 'completed': false},
+      ),
+    ],
   )
   Future<TodoResponseDto> create(
     RpcContext _,

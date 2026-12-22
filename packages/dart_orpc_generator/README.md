@@ -67,3 +67,7 @@ Global guard providers are reusable dependencies only. They do not execute
 automatically and do not add OpenAPI security metadata. Route execution still
 requires `@UseGuards`, while Bearer documentation still requires
 `@BearerAuth`.
+
+## TypeScript client
+
+Set `root_module` for the `dart_orpc_generator:dart_orpc_typescript` builder and the build writes `typescript/client.ts`, a dependency-free client for the same procedures. See [TypeScript clients](https://shafi.dev/dart-orpc/handbook/client#typescript-clients).

@@ -116,6 +116,7 @@ Set these through `RustHttpServer.bind` / `bindSecure`. dart_orpc passes its own
 | `serverOptions.maxHeaderBytes` | off | Larger heads get `431` (rust_http's 16 KiB limit applies first). |
 | `maxConcurrentRequests` | unlimited | Excess requests get `503 UNAVAILABLE`. |
 | `serverOptions.rateLimit` | off | Per-client sliding window. The default key is the peer address, with IPv6 grouped by /64. |
+| `serverOptions.maxRpcBatchSize` | batches refused | A batch is one request to `rateLimit` and `maxConcurrentRequests`, so a client can make this many times more calls. Limit sensitive procedures such as a login in a guard. |
 | `serverOptions.csrf` | on | Cross-site browser requests that send `multipart/form-data`, and WebSocket upgrades from untrusted origins, get `403`. |
 | `serverOptions.trustRequestId` | `false` | A client-sent `X-Request-ID` is replaced with a new one. |
 | WebSocket `maxFrameBytes` | 1 MiB | Larger messages close the socket with `1009`. |

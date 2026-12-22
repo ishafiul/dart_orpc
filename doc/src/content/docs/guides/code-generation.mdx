@@ -21,8 +21,11 @@ Run after changing modules, provider constructors, controller annotations, DTOs,
 | `*.g.dart` | Combined part output including DTO field references and serialization/schema output where configured | Matching `part` in source |
 | `*.freezed.dart` | Freezed data class implementation | Matching `part` in DTO library |
 | `contract/` | Opt-in contract package: copied DTO libraries, a `*.client.dart` typed client per module, `pubspec.yaml`, and a barrel | Client apps depend on it instead of on the server; see below |
+| `typescript/client.ts` | Opt-in TypeScript client for every procedure of the root module | Import it from a TypeScript app; see below |
 
 Without the contract builder, the generator emits no separate client file: the typed clients live in `.orpc.dart`. A missing generated extension often means you imported `app.dart` instead of `app.orpc.dart`.
+
+A type another package declares under its `lib/src/` is imported through the public library your own code imported it through. Only when no module, controller or provider library imports it publicly does the generated code import the `src/` library.
 
 ## Generated module helpers
 
@@ -40,7 +43,7 @@ Generated top-level functions/container APIs are also inspectable in the output.
 
 ## Optional builder filtering
 
-Actual builder keys are `dart_orpc_generator:dart_orpc`, `dart_orpc_generator:dart_orpc_module`, and `dart_orpc_generator:dart_orpc_contract`. The first contributes combined part output; the second writes `.orpc.dart`; the third writes the contract package and does nothing until configured. Restrict generation only when you understand which DTO libraries and modules need output. Do not use the nonexistent `module_builder` key.
+Actual builder keys are `dart_orpc_generator:dart_orpc`, `dart_orpc_generator:dart_orpc_module`, `dart_orpc_generator:dart_orpc_contract`, and `dart_orpc_generator:dart_orpc_typescript`. The first contributes combined part output; the second writes `.orpc.dart`; the third and fourth write the contract package and the TypeScript client, and do nothing until configured. Restrict generation only when you understand which DTO libraries and modules need output. Do not use the nonexistent `module_builder` key.
 
 ## Watch and restart
 
@@ -88,6 +91,22 @@ The build writes the package into `contract/` inside the server package:
 - `pubspec.yaml`, `analysis_options.yaml`, and `lib/<package_name>.dart`, which exports everything plus `dart_orpc_contract`
 
 Procedures stay declared on the controllers; the contract package is derived from them like REST and OpenAPI. Generation fails when the package would not be browser-safe: a DTO file importing server code or reaching `dart:io`/`dart:ffi`, a DTO using a server-only `dart_orpc` symbol, or a procedure type declared outside a DTO file. `apps/basic_app` turns the builder on; `apps/client_app` and `examples/flutter_web_client` depend only on the result. See [Monorepos and Layout](/dart-orpc/handbook/monorepo#share-the-api-through-a-generated-contract-package).
+
+### TypeScript
+
+The `dart_orpc_typescript` builder writes one dependency-free `.ts` file from the same procedures and DTO schemas:
+
+```yaml
+targets:
+  $default:
+    builders:
+      dart_orpc_generator:dart_orpc_typescript:
+        options:
+          root_module: lib/app.dart
+          output: typescript/client.ts # the default
+```
+
+`output` is a path inside the server package; copy the file to a frontend elsewhere, or import it by path in a monorepo. See [TypeScript clients](/dart-orpc/handbook/client#typescript-clients) for its use and type mapping.
 
 ## Generated diagnostics are design feedback
 

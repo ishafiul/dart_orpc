@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:dart_orpc_core/dart_orpc_core.dart';
 
+import 'rpc_call_options.dart';
 import 'rpc_client_exception.dart';
 import 'rpc_transport.dart';
 import 'rpc_websocket_protocol.dart';
@@ -57,11 +58,13 @@ final class WebSocketRpcTransport
   WebSocketRpcTransport._({
     required Uri uri,
     required Map<String, Object?> headers,
+    required RpcBearerTokenProvider? bearerTokenProvider,
     required RpcWebSocketChannel socket,
     required RpcWebSocketFrameCodec codec,
     required WebSocketReconnectPolicy? reconnect,
   }) : _uri = uri,
        _headers = headers,
+       _bearerTokenProvider = bearerTokenProvider,
        _codec = codec,
        _reconnect = reconnect {
     _attach(socket);
@@ -70,24 +73,37 @@ final class WebSocketRpcTransport
   /// Connects to [uri]. With a [reconnect] policy the transport survives
   /// connection loss as [WebSocketReconnectPolicy] describes; without one,
   /// a lost connection fails every call and closes the transport.
+  ///
+  /// [headers] go with the upgrade, which browsers do not allow. The token of
+  /// [bearerTokenProvider] is sent in the first message instead, so it works
+  /// on every platform and stays out of URLs and access logs. It is asked for
+  /// on each connection, and again by [refreshBearerToken]; `null` sends no
+  /// token. The server must set
+  /// `RpcWebSocketServerOptions(acceptBearerTokens: true)`.
   static Future<WebSocketRpcTransport> connect(
     Uri uri, {
     int maxFrameBytes = 1024 * 1024,
     Map<String, Object?> headers = const {},
+    RpcBearerTokenProvider? bearerTokenProvider,
     WebSocketReconnectPolicy? reconnect,
   }) async {
+    final codec = RpcWebSocketFrameCodec(maxFrameBytes: maxFrameBytes);
+    final token = await bearerTokenProvider?.call();
     final socket = await _open(uri, headers);
+    if (token != null) await _authenticate(socket, codec, token);
     return WebSocketRpcTransport._(
       uri: uri,
       headers: headers,
+      bearerTokenProvider: bearerTokenProvider,
       socket: socket,
-      codec: RpcWebSocketFrameCodec(maxFrameBytes: maxFrameBytes),
+      codec: codec,
       reconnect: reconnect,
     );
   }
 
   final Uri _uri;
   final Map<String, Object?> _headers;
+  final RpcBearerTokenProvider? _bearerTokenProvider;
   final RpcWebSocketFrameCodec _codec;
   final WebSocketReconnectPolicy? _reconnect;
   final Map<String, _PendingClientCall> _pending = {};
@@ -97,11 +113,37 @@ final class WebSocketRpcTransport
   StreamSubscription<Object?>? _incoming;
   var _state = WebSocketConnectionState.connected;
   var _nextId = 0;
+  var _tokenRefreshes = 0;
   Future<void>? _closing;
 
   int get pendingCalls => _pending.length;
 
   WebSocketConnectionState get state => _state;
+
+  /// Asks the `bearerTokenProvider` for a token and gives it to the server.
+  ///
+  /// Call it when the token changes: after a sign-in, before it expires, or
+  /// when a call fails with `UNAUTHORIZED`. Calls started after it completes
+  /// use the new token; calls already running keep theirs. A `null` token
+  /// signs later calls out.
+  ///
+  /// Throws a [StateError] when the transport has no provider.
+  Future<void> refreshBearerToken() async {
+    final provider = _bearerTokenProvider;
+    if (provider == null) {
+      throw StateError(
+        'refreshBearerToken needs WebSocketRpcTransport.connect('
+        'bearerTokenProvider: ...).',
+      );
+    }
+    final refresh = ++_tokenRefreshes;
+    final token = await provider();
+    if (_closed) throw _closedTransport;
+    // A refresh that started later has a token at least as new.
+    if (refresh != _tokenRefreshes) return;
+    // While reconnecting, the new connection asks for the token itself.
+    _socket?.sendText(_codec.encode(RpcWebSocketAuthFrame(token)));
+  }
 
   /// Every change of [state], as it happens.
   Stream<WebSocketConnectionState> get stateChanges => _states.stream;
@@ -364,11 +406,20 @@ final class WebSocketRpcTransport
           policy.retry.backoff(attempt, random: policy.random),
           cancellation: cancellation,
         );
+        var refresh = _tokenRefreshes;
+        var token = await _tokenForReconnect();
+        if (_closed) return;
         final socket = await _open(_uri, _headers);
+        // A refresh meanwhile found no connection to give its token to.
+        while (!_closed && refresh != _tokenRefreshes) {
+          refresh = _tokenRefreshes;
+          token = await _tokenForReconnect();
+        }
         if (_closed) {
           await socket.close(rpcWebSocketNormalClosure, 'Client closed.');
           return;
         }
+        if (token != null) await _authenticate(socket, _codec, token);
         _attach(socket);
         _setState(WebSocketConnectionState.connected);
         for (final MapEntry(key: id, value: call)
@@ -394,6 +445,20 @@ final class WebSocketRpcTransport
         cause: failure,
       ),
     );
+  }
+
+  /// The token for a new connection. A provider that fails, as one that
+  /// fetches the token does while offline, counts as a failed attempt.
+  Future<String?> _tokenForReconnect() async {
+    try {
+      return await _bearerTokenProvider?.call();
+    } on Object catch (error) {
+      throw RpcClientException(
+        'The bearer token provider failed: $error',
+        kind: RpcClientErrorKind.connection,
+        cause: error,
+      );
+    }
   }
 
   void _onMessage(Object? message) {
@@ -578,6 +643,21 @@ final class WebSocketRpcTransport
       );
     }
     return socket;
+  }
+
+  /// Sends [token] as the first message on [socket], or closes it when that
+  /// fails.
+  static Future<void> _authenticate(
+    RpcWebSocketChannel socket,
+    RpcWebSocketFrameCodec codec,
+    String token,
+  ) async {
+    try {
+      socket.sendText(codec.encode(RpcWebSocketAuthFrame(token)));
+    } on Object {
+      await socket.close(rpcWebSocketNormalClosure, 'Client closed.');
+      rethrow;
+    }
   }
 
   static RpcClientException _asClientException(

@@ -27,15 +27,20 @@ _ControllerBinding _buildControllerBinding(
     );
   }
 
-  final namespace = ConstantReader(
-    controllerAnnotation,
-  ).read('namespace').stringValue;
+  final namespace = ConstantReader(controllerAnnotation)
+      .read('namespace')
+      .stringValue;
   final controllerGuardBindings = _resolveGuardBindings(
     controllerElement,
     availableProviders: availableProviders,
     ownerLabel: 'controller "${controllerElement.displayName}"',
   );
-  final controllerBearerAuthGuard = _readBearerAuthGuard(
+  final controllerInterceptorBindings = _resolveInterceptorBindings(
+    controllerElement,
+    availableProviders: availableProviders,
+    ownerLabel: 'controller "${controllerElement.displayName}"',
+  );
+  final controllerBearerAuth = _readBearerAuth(
     controllerElement,
     guardBindings: controllerGuardBindings,
   );
@@ -55,7 +60,8 @@ _ControllerBinding _buildControllerBinding(
           method,
           availableProviders: availableProviders,
           inheritedGuardBindings: controllerGuardBindings,
-          inheritedBearerAuth: controllerBearerAuthGuard,
+          inheritedInterceptorBindings: controllerInterceptorBindings,
+          inheritedBearerAuth: controllerBearerAuth,
           inheritedApiKeyAuth: controllerApiKeyAuth,
           inheritedCustomMetadata: controllerCustomMetadata,
         ),

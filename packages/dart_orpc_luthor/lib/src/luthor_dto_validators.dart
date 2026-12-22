@@ -234,11 +234,28 @@ final class LuthorDtoValidators {
     if (constraints.pattern case final pattern?) {
       string = string.regex(RegExp(pattern));
     }
+    if (constraints.startsWith case final text?) {
+      string = string.startsWith(text);
+    }
+    if (constraints.endsWith case final text?) string = string.endsWith(text);
+    if (constraints.contains case final text?) string = string.contains(text);
+    final schemes = constraints.allowedSchemes.isEmpty
+        ? null
+        : constraints.allowedSchemes;
     return switch (constraints.format) {
       DtoStringFormat.email => string.email(),
       DtoStringFormat.dateTime => string.dateTime(),
-      DtoStringFormat.uri => string.uri(),
+      DtoStringFormat.uri => string.uri(allowedSchemes: schemes),
+      DtoStringFormat.url => string.url(allowedSchemes: schemes),
       DtoStringFormat.uuid => string.uuid(),
+      DtoStringFormat.ip => string.ip(),
+      DtoStringFormat.ipv4 => string.ip(version: IpVersion.v4),
+      DtoStringFormat.ipv6 => string.ip(version: IpVersion.v6),
+      DtoStringFormat.cuid => string.cuid(),
+      DtoStringFormat.cuid2 => string.cuid2(),
+      DtoStringFormat.emoji => string.emoji(),
+      // JSON cannot carry file content, so no string is any.
+      DtoStringFormat.binary => string.custom((_) => false),
       null => string,
     };
   }

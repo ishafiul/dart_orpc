@@ -13,3 +13,7 @@ Uint8List? decodeBase64Url(String value) {
     return null;
   }
 }
+
+/// [bytes] as unpadded base64url (RFC 7515).
+String encodeBase64Url(List<int> bytes) =>
+    base64Url.encode(bytes).replaceAll('=', '');

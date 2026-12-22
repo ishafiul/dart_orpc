@@ -270,6 +270,97 @@ void main() {
     });
   });
 
+  group('Given a string field with text rules', () {
+    bool accepts(DtoFieldConstraints constraints, String value) {
+      final result = LuthorDtoValidators(
+        DtoSchemaRegistry([
+          DtoSchemaMetadata(
+            name: 'A',
+            fields: [
+              DtoFieldMetadata(
+                wireName: 'a',
+                type: const DtoStringType(),
+                constraints: constraints,
+              ),
+            ],
+          ),
+        ]),
+      ).validateJson('A', {'a': value});
+      return result is ValidationSuccess;
+    }
+
+    for (final (name, constraints, valid, invalid) in const [
+      (
+        'url',
+        DtoFieldConstraints(format: DtoStringFormat.url),
+        'https://a.dev',
+        'mailto:a@b.dev',
+      ),
+      (
+        'url schemes',
+        DtoFieldConstraints(
+          format: DtoStringFormat.url,
+          allowedSchemes: ['https'],
+        ),
+        'https://a.dev',
+        'http://a.dev',
+      ),
+      (
+        'uri schemes',
+        DtoFieldConstraints(
+          format: DtoStringFormat.uri,
+          allowedSchemes: ['mailto'],
+        ),
+        'mailto:a@b.dev',
+        'https://a.dev',
+      ),
+      ('ip', DtoFieldConstraints(format: DtoStringFormat.ip), '::1', '1.2.3'),
+      (
+        'ipv4',
+        DtoFieldConstraints(format: DtoStringFormat.ipv4),
+        '127.0.0.1',
+        '::1',
+      ),
+      (
+        'ipv6',
+        DtoFieldConstraints(format: DtoStringFormat.ipv6),
+        '::1',
+        '127.0.0.1',
+      ),
+      (
+        'cuid',
+        DtoFieldConstraints(format: DtoStringFormat.cuid),
+        'cjld2cjxh0000qzrmn831i7rn',
+        'x-1',
+      ),
+      (
+        'cuid2',
+        DtoFieldConstraints(format: DtoStringFormat.cuid2),
+        'tz4a98xxat96iws9zmbrgj3a',
+        'A1',
+      ),
+      ('emoji', DtoFieldConstraints(format: DtoStringFormat.emoji), '🎉', 'a'),
+      ('prefix', DtoFieldConstraints(startsWith: 'a.'), 'a.b', 'ab'),
+      ('suffix', DtoFieldConstraints(endsWith: 'z'), 'az', 'za'),
+      ('contained text', DtoFieldConstraints(contains: 'm'), 'ama', 'aa'),
+    ]) {
+      test('When the rule is $name Then it is enforced', () {
+        expect(accepts(constraints, valid), isTrue);
+        expect(accepts(constraints, invalid), isFalse);
+      });
+    }
+
+    test('When the rule is a file Then no JSON string passes', () {
+      expect(
+        accepts(
+          const DtoFieldConstraints(format: DtoStringFormat.binary),
+          'bytes',
+        ),
+        isFalse,
+      );
+    });
+  });
+
   group('Given a component without metadata', () {
     test('When it is validated then it fails loudly', () {
       expect(

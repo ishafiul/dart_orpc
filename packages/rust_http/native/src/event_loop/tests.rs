@@ -1534,6 +1534,57 @@ fn an_answered_request_is_not_reported_gone() {
     assert!(later.iter().all(|r| r.kind() != REQUEST_GONE), "{later:?}");
 }
 
+/// Starts a streamed answer to `request`, sends "ab", closes the client's
+/// writing side, and returns the records that follow and the client.
+fn leave_a_stream(request: &[u8], lines: &[u8]) -> (Vec<Rec>, u64, EventLoop, StdStream) {
+    let (mut core, port) = new_core(limits());
+    let mut inb = vec![0u8; 1 << 18];
+    let s = connect(port);
+    (&s).write_all(request).unwrap();
+    let request = collect(&mut core, &mut inb, 1)[0].clone();
+    let mut out = Vec::new();
+    let first = [&1u64.to_le_bytes()[..], b"ab"].concat();
+    respond_with(&mut out, request.id, 200, 6, lines, &first);
+    core.run_us(&out, &mut inb, 0).unwrap();
+    s.shutdown(std::net::Shutdown::Write).unwrap();
+    let later = records_for(&mut core, &mut inb, Duration::from_millis(300));
+    (later, request.id, core, s)
+}
+
+#[test]
+fn a_client_that_leaves_a_quiet_stream_is_reported_once() {
+    // The stream has nothing to send, so no write would notice.
+    for request in [
+        &b"GET /events HTTP/1.1\r\nHost: a\r\n\r\n"[..],
+        b"GET /events HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n",
+    ] {
+        let (later, id, _core, _s) = leave_a_stream(request, b"");
+
+        let gone: Vec<_> = later.iter().filter(|r| r.kind() == REQUEST_GONE).collect();
+        assert_eq!(gone.len(), 1, "{later:?}");
+        assert_eq!(gone[0].id, id);
+    }
+}
+
+#[test]
+fn a_stream_of_known_length_goes_on_for_a_client_that_only_stopped_writing() {
+    let (later, _, mut core, mut s) = leave_a_stream(
+        b"GET /file HTTP/1.1\r\nHost: a\r\n\r\n",
+        b"content-length: 5\r\n",
+    );
+    assert!(later.iter().all(|r| r.kind() != REQUEST_GONE), "{later:?}");
+
+    let mut inb = vec![0u8; 1 << 18];
+    let mut out = Vec::new();
+    respond_with(&mut out, 1, 0, 7, b"", b"cde");
+    respond_with(&mut out, 1, 0, 8, b"", b"");
+    core.run_us(&out, &mut inb, 0).unwrap();
+    records_for(&mut core, &mut inb, Duration::from_millis(100));
+    let mut body = String::new();
+    s.read_to_string(&mut body).unwrap();
+    assert!(body.ends_with("\r\n\r\nabcde"), "{body:?}");
+}
+
 // ---- TLS ------------------------------------------------------------------
 
 /// A self-signed certificate for `localhost`: (certificate PEM, key PEM,

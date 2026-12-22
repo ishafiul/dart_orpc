@@ -147,6 +147,36 @@ void main() {
     expect(answer, ('1.1', 200, 'GET /old null 0'));
   });
 
+  test('Given a streamed answer with nothing to send When the HTTP/2 client '
+      'leaves Then done fails', () async {
+    if (!curlHttp2) return markTestSkipped('curl has no HTTP/2');
+    final server = await RustHttpServer.bind(0, address: 'localhost');
+    addTearDown(() => server.close(force: true));
+    final source = StreamController<List<int>>();
+    addTearDown(source.close);
+    final left = Completer<Object>();
+    server.listen((request) {
+      request.response.bufferOutput = false;
+      unawaited(request.response.done.then((_) {}, onError: left.complete));
+      unawaited(request.response.addStream(source.stream));
+      source.add([97]);
+    });
+
+    final result = await Process.run('curl', [
+      '--silent',
+      '--http2-prior-knowledge',
+      '--max-time',
+      '1',
+      'http://localhost:${server.port}/events',
+    ]);
+
+    expect(result.stdout, 'a');
+    expect(
+      await left.future.timeout(const Duration(seconds: 5)),
+      isA<HttpException>(),
+    );
+  });
+
   test(
     'Given a server that streams request bodies When a client uploads over '
     'HTTP/2 Then the handler reads the start before the rest is sent',

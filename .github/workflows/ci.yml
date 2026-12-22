@@ -30,6 +30,14 @@ jobs:
       - name: Check the contract package pubspec is up to date
         run: git diff --exit-code apps/basic_app/contract
 
+      - name: Type-check the generated TypeScript client
+        run: >-
+          npx --yes --package=typescript@5.9.3 tsc
+          --noEmit --strict --exactOptionalPropertyTypes
+          --noUncheckedIndexedAccess --erasableSyntaxOnly
+          --target es2022 --module esnext --lib es2022,dom
+          apps/basic_app/typescript/client.ts
+
       - name: Analyze workspace
         run: dart run melos run analyze
 

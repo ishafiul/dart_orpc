@@ -59,7 +59,7 @@ These opinions provide application structure. Database, ORM, identity provider, 
 | WebSocket | Opt-in `/rpc/ws`, subprotocol `dart-orpc.v1` | JSON text frames with call IDs | Unary and server streams |
 | SSE | Explicit `RestMapping.sse` GET path | `text/event-stream` | Server streams |
 
-The HTTP envelope is framework-specific, **not JSON-RPC 2.0**. Client streaming, bidirectional application streams, automatic reconnect/replay, browser WebSocket transport, and non-Dart SDK generation are not implemented. A bidirectional WebSocket connection does not imply bidirectional RPC streaming.
+The HTTP envelope is framework-specific, **not JSON-RPC 2.0**. Client streaming, bidirectional application streams, automatic reconnect/replay, and browser WebSocket transport are not implemented. Clients are generated for Dart and [TypeScript](/dart-orpc/handbook/client#typescript-clients). A bidirectional WebSocket connection does not imply bidirectional RPC streaming.
 
 ## Request state is explicit
 

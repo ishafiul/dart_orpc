@@ -277,6 +277,7 @@ JsonObject _buildOperation(
             else
               'application/json': {
                 'schema': schemas.type(procedure.outputTypeCode),
+                'examples': ?_examples(procedure, (example) => example.output),
               },
           },
       },
@@ -297,6 +298,7 @@ JsonObject _buildOperation(
     operation['x-dart-orpc-stream'] = {
       'kind': 'server-stream',
       'eventSchema': schemas.type(procedure.outputTypeCode),
+      'eventExamples': ?_examples(procedure, (example) => example.output),
       'terminalEvents': {
         'complete': 'dart-orpc-complete',
         'error': 'dart-orpc-error',
@@ -337,6 +339,10 @@ JsonObject _buildOperation(
         requestBodySchema,
         schemas.schemas[_nonNullableTypeCode(bodyParameter.typeCode)],
         schemas,
+        examples: _examples(
+          procedure,
+          (example) => _bodyExample(example.input, procedure.parameters),
+        ),
       ),
     };
   }
@@ -376,6 +382,13 @@ JsonObject _buildRpcOperation(
                     : schemas.type(procedure.outputTypeCode),
               },
             },
+            'examples': ?_examples(
+              procedure,
+              (example) => switch (example.output) {
+                final output? => {'data': output},
+                null => null,
+              },
+            ),
           },
         },
       },
@@ -415,7 +428,15 @@ JsonObject _buildRpcOperation(
     operation['requestBody'] = {
       // An empty body means no input, which only a nullable input accepts.
       'required': !_isNullableTypeCode(inputTypeCode),
-      'content': _requestContent(schema, inputSchema, schemas),
+      'content': _requestContent(
+        schema,
+        inputSchema,
+        schemas,
+        examples: _examples(
+          procedure,
+          (example) => _bodyExample(example.input, headerParameters),
+        ),
+      ),
     };
   }
   return operation;
@@ -423,15 +444,18 @@ JsonObject _buildRpcOperation(
 
 /// The request content for an input of [schema]: JSON, or multipart form
 /// data when [input] has file fields, as `RpcMultipart` encodes them.
+///
+/// Only JSON takes the [examples]: an example cannot hold a file.
 JsonObject _requestContent(
   JsonObject schema,
   DtoSchemaMetadata? input,
-  JsonSchemaGenerator schemas,
-) {
+  JsonSchemaGenerator schemas, {
+  JsonObject? examples,
+}) {
   final registry = schemas.schemas;
   if (input == null || !registry.holdsFiles(input)) {
     return {
-      'application/json': {'schema': schema},
+      'application/json': {'schema': schema, 'examples': ?examples},
     };
   }
   final properties = <String, Object?>{
@@ -511,20 +535,75 @@ JsonObject _jsonPartSchema(JsonObject schema, DtoSchemaMetadata input) {
 bool _isMultipartInput(DtoSchemaMetadata? input, JsonSchemaGenerator schemas) =>
     input != null && schemas.schemas.holdsFiles(input);
 
-/// Adds [procedure]'s description and security requirements to [operation].
+/// Adds [procedure]'s summary, description, deprecation and security
+/// requirements to [operation].
 void _describeOperation(JsonObject operation, ProcedureMetadata procedure) {
-  if (procedure.description case final description?
-      when description.isNotEmpty) {
-    operation['description'] = description;
+  if (procedure.summary case final summary? when summary.isNotEmpty) {
+    operation['summary'] = summary;
   }
+  final description = [
+    ?procedure.description,
+    // OpenAPI marks an operation as deprecated but has no field for why.
+    if (procedure.deprecation case final reason? when reason.isNotEmpty)
+      'Deprecated: $reason',
+  ].where((text) => text.isNotEmpty).join('\n\n');
+  if (description.isNotEmpty) operation['description'] = description;
+  if (procedure.deprecation != null) operation['deprecated'] = true;
   if (procedure.securityRequirements.isNotEmpty) {
-    operation['security'] = [
-      {
-        for (final requirement in procedure.securityRequirements)
-          requirement.schemeName: <String>[],
-      },
+    operation['security'] = _securityAlternatives(
+      procedure.securityRequirements,
+    );
+  }
+}
+
+/// The combinations of credentials a call may carry: every required scheme,
+/// with each subset of the optional ones. OpenAPI has no optional scheme, only
+/// alternatives, where `{}` is an anonymous call.
+List<JsonObject> _securityAlternatives(
+  List<ProcedureSecurityRequirement> requirements,
+) {
+  var alternatives = <JsonObject>[{}];
+  for (final requirement in requirements) {
+    alternatives = [
+      for (final alternative in alternatives) ...[
+        {...alternative, requirement.schemeName: <String>[]},
+        if (requirement.optional) alternative,
+      ],
     ];
   }
+  return alternatives;
+}
+
+/// The OpenAPI `examples` of [procedure] whose value, as [valueOf] reads it,
+/// is not `null`, by name; `null` when there are none.
+JsonObject? _examples(
+  ProcedureMetadata procedure,
+  Object? Function(ProcedureExampleMetadata example) valueOf,
+) {
+  final examples = <String, Object?>{
+    for (final example in procedure.examples)
+      if (valueOf(example) case final value?)
+        example.name: {'summary': ?example.summary, 'value': value},
+  };
+  return examples.isEmpty ? null : examples;
+}
+
+/// The part of an example's [input] the request body carries: all but the
+/// fields sent as [parameters].
+Object? _bodyExample(
+  Object? input,
+  Iterable<ProcedureParameterMetadata> parameters,
+) {
+  if (input is! Map<String, Object?>) return input;
+  final elsewhere = {
+    for (final parameter in parameters)
+      if (parameter.source != ProcedureParameterSourceKind.body)
+        parameter.parameterName,
+  };
+  return {
+    for (final MapEntry(:key, :value) in input.entries)
+      if (!elsewhere.contains(key)) key: value,
+  };
 }
 
 /// The error responses of [procedure], one per status: the errors it
@@ -662,6 +741,13 @@ JsonObject _buildParameter(
     'in': location,
     'required': parameter.required,
     'schema': schemas.parameter(parameter),
+    'examples': ?_examples(
+      procedure,
+      (example) => switch (example.input) {
+        final Map<String, Object?> input => input[parameter.parameterName],
+        _ => null,
+      },
+    ),
     'x-rpc-parameter': parameter.parameterName,
     'x-rpc-method': procedure.rpcMethod,
   };

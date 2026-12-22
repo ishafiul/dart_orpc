@@ -23,3 +23,11 @@ builders:
     auto_apply: dependents
     build_to: source
     required_inputs: [".g.dart", ".freezed.dart"]
+  dart_orpc_typescript:
+    import: "package:dart_orpc_generator/dart_orpc_generator.dart"
+    builder_factories: ["dartOrpcTypeScriptBuilder"]
+    # Off until a target sets `root_module`; see TypeScriptClientOptions.
+    build_extensions: {"$package$": ["typescript/client.ts"]}
+    auto_apply: dependents
+    build_to: source
+    required_inputs: [".g.dart", ".freezed.dart"]

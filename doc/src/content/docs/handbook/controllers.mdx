@@ -48,8 +48,11 @@ Generation reads RpcMethod and the Dart signature to derive invocation code, val
 | --- | --- | --- |
 | `name` | Dart method name | Set a stable public RPC identifier independent of internal naming |
 | `path` | null | Add a REST/SSE view when consumers need standard HTTP access |
+| `summary` | null | Title the operation in API docs, such as `Create a todo` |
 | `description` | null | Explain behavior, constraints, and side effects in API docs |
 | `tags` | Empty list | Group related operations in docs |
+| `errors` | Empty list | Document the errors the procedure can answer with |
+| `examples` | Empty list | Show example inputs and outputs in API docs |
 
 You can omit name when the Dart method name is already suitable. An override preserves the wire name when refactoring, but generated Dart client method names still follow the Dart method. Consider both compatibility surfaces.
 

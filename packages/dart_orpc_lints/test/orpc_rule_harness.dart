@@ -45,6 +45,8 @@ final class RpcException implements Exception {
 abstract interface class RpcGuard {
   void canActivate(Object context);
 }
+
+abstract class ProcedureInterceptor {}
 ''';
 
 const _rustHttpStub = '''

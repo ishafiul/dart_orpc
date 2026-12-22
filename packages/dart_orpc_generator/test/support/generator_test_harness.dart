@@ -2,9 +2,13 @@ import 'package:build/build.dart';
 import 'package:build_test/build_test.dart';
 import 'package:dart_orpc_generator/dart_orpc_generator.dart';
 
+/// Builds [source] as `a|lib/example.dart`. [additionalSources] are more
+/// files of package `a`, by path; [packageSources] are files of other
+/// packages, by asset id such as `b|lib/b.dart`.
 Future<GeneratorBuilderRun> runModuleBuilder(
   String source, {
   Map<String, String> additionalSources = const {},
+  Map<String, String> packageSources = const {},
 }) async {
   final readerWriter = TestReaderWriter(rootPackage: 'a');
   await readerWriter.testing.loadIsolateSources();
@@ -13,6 +17,7 @@ Future<GeneratorBuilderRun> runModuleBuilder(
     'a|lib/example.dart': source,
     for (final entry in additionalSources.entries)
       'a|${entry.key}': entry.value,
+    ...packageSources,
   };
 
   final partResult = await testBuilder(

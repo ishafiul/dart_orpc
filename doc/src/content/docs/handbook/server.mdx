@@ -127,6 +127,7 @@ final ids = decodeRestValues(
 | `handlerTimeout` | null | Deadline for response construction |
 | `maxHeaderBytes` | null | Bound total application header bytes |
 | `compress` | false | Negotiated gzip output |
+| `maxRpcBatchSize` | null | Accept [batches](/dart-orpc/handbook/client#batch-calls) of at most this many calls |
 | `requestIdFactory` | null | Supply correlation IDs |
 | `trustRequestId` | false | Accept bounded safe incoming IDs |
 | `onError` | null | Observe original exception/stack |

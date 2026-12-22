@@ -112,7 +112,7 @@ final class JsonSchemaGenerator {
         ...writer.typeCode(typeCode, root: true)
       else ...{
         ...writer.parameterValue(valueType, parameter.format),
-        ..._constraints(valueType, parameter.constraints),
+        ..._constraints(valueType, parameter.constraints, style),
       },
       'default': ?parameter.defaultValue,
     });
@@ -268,6 +268,7 @@ final class _SchemaWriter {
     final formatted = _constraints(
       const DtoStringType(),
       DtoFieldConstraints(format: format),
+      _style,
     );
     return switch (type) {
       DtoListType(:final element) => {
@@ -281,7 +282,7 @@ final class _SchemaWriter {
   JsonObject _field(DtoFieldMetadata field) {
     final schema = {
       ..._fieldType(field.type),
-      ..._constraints(field.type, field.constraints),
+      ..._constraints(field.type, field.constraints, _style),
       'default': ?field.defaultValue,
     };
     // Extension keywords are OpenAPI's; strict JSON Schema consumers, such
@@ -376,7 +377,11 @@ final class _SchemaWriter {
   }
 }
 
-JsonObject _constraints(DtoFieldType type, DtoFieldConstraints constraints) {
+JsonObject _constraints(
+  DtoFieldType type,
+  DtoFieldConstraints constraints,
+  JsonSchemaStyle style,
+) {
   final (minKey, maxKey) = switch (type) {
     DtoStringType() => ('minLength', 'maxLength'),
     DtoListType() => ('minItems', 'maxItems'),
@@ -393,17 +398,66 @@ JsonObject _constraints(DtoFieldType type, DtoFieldConstraints constraints) {
       schema[maxKey] = length;
     }
   }
-  if (constraints.pattern case final pattern?) schema['pattern'] = pattern;
   if (constraints.format case final format?) {
-    schema['format'] = switch (format) {
-      DtoStringFormat.email => 'email',
-      DtoStringFormat.dateTime => 'date-time',
-      DtoStringFormat.uri => 'uri',
-      DtoStringFormat.uuid => 'uuid',
-    };
+    schema.addAll(_format(format, style));
+  }
+  final patterns = [
+    ?constraints.pattern,
+    if (constraints.startsWith case final text?) '^${RegExp.escape(text)}',
+    if (constraints.endsWith case final text?) '${RegExp.escape(text)}\$',
+    if (constraints.contains case final text?) RegExp.escape(text),
+    if (constraints.allowedSchemes case final schemes when schemes.isNotEmpty)
+      '^(?:${schemes.map(_caseInsensitivePattern).join('|')}):',
+    switch (constraints.format) {
+      DtoStringFormat.cuid => r'^[cC][^\s-]{8,}$',
+      DtoStringFormat.cuid2 => r'^[a-z][a-z0-9]*$',
+      _ => null,
+    },
+  ].nonNulls.toList();
+  // A schema holds one `pattern`; `allOf` adds the others.
+  if (patterns.isNotEmpty) schema['pattern'] = patterns.first;
+  if (patterns.length > 1) {
+    schema['allOf'] = [
+      for (final pattern in patterns.skip(1)) {'pattern': pattern},
+    ];
   }
   return schema;
 }
+
+JsonObject _format(DtoStringFormat format, JsonSchemaStyle style) =>
+    switch (format) {
+      DtoStringFormat.email => {'format': 'email'},
+      DtoStringFormat.dateTime => {'format': 'date-time'},
+      DtoStringFormat.uri || DtoStringFormat.url => {'format': 'uri'},
+      DtoStringFormat.uuid => {'format': 'uuid'},
+      DtoStringFormat.ipv4 => {'format': 'ipv4'},
+      DtoStringFormat.ipv6 => {'format': 'ipv6'},
+      DtoStringFormat.ip => {
+        'anyOf': [
+          {'format': 'ipv4'},
+          {'format': 'ipv6'},
+        ],
+      },
+      DtoStringFormat.binary => {'format': 'binary'},
+      // Not a registered format. OpenAPI readers show one they do not know;
+      // strict JSON Schema consumers, such as LLM tool APIs, reject it.
+      DtoStringFormat.emoji when style == JsonSchemaStyle.openApiComponent => {
+        'format': 'emoji',
+      },
+      DtoStringFormat.emoji ||
+      DtoStringFormat.cuid ||
+      DtoStringFormat.cuid2 => const {},
+    };
+
+/// A regular expression for [text] in any case: JSON Schema patterns have no
+/// flag for it.
+String _caseInsensitivePattern(String text) => [
+  for (final character in text.split(''))
+    if (character.toLowerCase() != character.toUpperCase())
+      '[${character.toLowerCase()}${character.toUpperCase()}]'
+    else
+      RegExp.escape(character),
+].join();
 
 /// The field type of a scalar type code, or `null` for any other.
 DtoFieldType? _scalarType(String typeCode) => switch (typeCode) {

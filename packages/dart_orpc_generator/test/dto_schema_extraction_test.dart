@@ -226,6 +226,33 @@ class RulesDto {
 }
 
 @luthor
+class TextRulesDto {
+  const TextRulesDto({
+    @IsUrl(allowedSchemes: ['https']) required this.site,
+    @IsUri(allowedSchemes: ['mailto', 'tel']) required this.contact,
+    @IsIp() required this.anyIp,
+    @IsIp(version: IpVersion.v4) required this.ipv4,
+    @IsIp(version: IpVersion.v6) required this.ipv6,
+    @IsCuid() required this.cuid,
+    @IsCuid2() required this.cuid2,
+    @IsEmoji() required this.emoji,
+    @StartsWith('a.') @EndsWith('z') @Contains('m') required this.code,
+    @IsFile() required this.file,
+  });
+
+  final String site;
+  final String contact;
+  final String anyIp;
+  final String ipv4;
+  final String ipv6;
+  final String cuid;
+  final String cuid2;
+  final String emoji;
+  final String code;
+  final Object file;
+}
+
+@luthor
 class BadJsonValueDto {
   const BadJsonValueDto({required this.bad});
 
@@ -615,6 +642,36 @@ void main() {
         expect(fields['link']!.constraints.format, DtoStringFormat.uri);
         expect(fields['ref']!.constraints.format, DtoStringFormat.uuid);
         expect(fields['cross']!.customValidation, isTrue);
+      });
+    });
+  });
+
+  group('Given the luthor text rule annotations', () {
+    test('When extracted then each is recorded', () {
+      return _extract('TextRulesDto', (extraction) {
+        final constraints = {
+          for (final MapEntry(:key, :value) in _byName(extraction).entries)
+            key: value.constraints,
+        };
+
+        expect(constraints.map((name, value) => MapEntry(name, value.format)), {
+          'site': DtoStringFormat.url,
+          'contact': DtoStringFormat.uri,
+          'anyIp': DtoStringFormat.ip,
+          'ipv4': DtoStringFormat.ipv4,
+          'ipv6': DtoStringFormat.ipv6,
+          'cuid': DtoStringFormat.cuid,
+          'cuid2': DtoStringFormat.cuid2,
+          'emoji': DtoStringFormat.emoji,
+          'code': null,
+          'file': DtoStringFormat.binary,
+        });
+        expect(constraints['site']!.allowedSchemes, ['https']);
+        expect(constraints['contact']!.allowedSchemes, ['mailto', 'tel']);
+        expect(constraints['code']!.startsWith, 'a.');
+        expect(constraints['code']!.endsWith, 'z');
+        expect(constraints['code']!.contains, 'm');
+        expect(_byName(extraction)['file']!.type, isA<DtoStringType>());
       });
     });
   });

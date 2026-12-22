@@ -253,6 +253,10 @@ final class DtoFieldConstraints {
     this.length,
     this.pattern,
     this.format,
+    this.startsWith,
+    this.endsWith,
+    this.contains,
+    this.allowedSchemes = const [],
   });
 
   final num? min;
@@ -264,15 +268,70 @@ final class DtoFieldConstraints {
 
   final DtoStringFormat? format;
 
+  /// The text the string value must start with.
+  final String? startsWith;
+
+  /// The text the string value must end with.
+  final String? endsWith;
+
+  /// The text the string value must contain.
+  final String? contains;
+
+  /// The schemes a [DtoStringFormat.uri] or [DtoStringFormat.url] value may
+  /// use, compared without case; empty when any is allowed.
+  final List<String> allowedSchemes;
+
   bool get isEmpty =>
       min == null &&
       max == null &&
       length == null &&
       pattern == null &&
-      format == null;
+      format == null &&
+      startsWith == null &&
+      endsWith == null &&
+      contains == null &&
+      allowedSchemes.isEmpty;
+
+  /// These constraints with [format] in place of their own.
+  DtoFieldConstraints withFormat(DtoStringFormat? format) =>
+      DtoFieldConstraints(
+        min: min,
+        max: max,
+        length: length,
+        pattern: pattern,
+        format: format,
+        startsWith: startsWith,
+        endsWith: endsWith,
+        contains: contains,
+        allowedSchemes: allowedSchemes,
+      );
 }
 
-enum DtoStringFormat { email, dateTime, uri, uuid }
+enum DtoStringFormat {
+  email,
+  dateTime,
+
+  /// An absolute URI.
+  uri,
+
+  /// An absolute URI with a host.
+  url,
+  uuid,
+
+  /// An IPv4 or IPv6 address.
+  ip,
+  ipv4,
+  ipv6,
+  cuid,
+  cuid2,
+
+  /// One or more emoji and nothing else.
+  emoji,
+
+  /// File content, from `@IsFile`. JSON cannot carry it: an input with files
+  /// uses `RpcFile` fields instead.
+  binary,
+}
 
 /// DTO schemas indexed by name.
 final class DtoSchemaRegistry {

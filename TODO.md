@@ -312,7 +312,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
 
 ## Backlog
 
-- [ ] **GEN-007 · P2 · DX:** Generated `.orpc.dart` libraries import a
+- [x] **GEN-007 · P2 · DX:** Generated `.orpc.dart` libraries import a
   provider type from the library that declares it, even when that is under
   another package's `lib/src/` (ShopChat's `LlmClient` comes in as
   `package:agent_harness/src/llm/llm_client.dart`). Prefer the public
@@ -320,34 +320,35 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
   doesn't depend on another package's private layout.
 - [x] **HTTP-006 · P2 · Feature:** Finish HTTP/2: stream request bodies to Dart,
   gzip on the helper thread, and WebSockets over HTTP/2 (RFC 8441).
-- [ ] **CLIENT-003 · P1 · Feature:** Add RPC batching.
-- [ ] **CLIENTGEN-001 · P1 · Feature:** Add non-Dart client generation.
-- [ ] **HTTP-009 · P2 · Fix:** On the `dart:io` backend, an SSE response (REST
-  or RPC) notices a client that went away only on its next write, so with
-  `sseHeartbeatInterval: Duration.zero` a quiet stream whose client left is
-  never cancelled. Cancel it when the connection closes, as rust_http does
-  (BUG-008). Found while adding TRANSPORT-007.
-- [ ] **OAPI-003 · P2 · Feature:** Add operation summaries, deprecation, examples,
+- [x] **CLIENT-003 · P1 · Feature:** Add RPC batching.
+- [x] **CLIENTGEN-001 · P1 · Feature:** Add non-Dart client generation.
+- [x] **HTTP-009 · P2 · Fix:** An SSE response (REST or RPC) that has started
+  noticed a client that went away only on its next write, so with
+  `sseHeartbeatInterval: Duration.zero` a quiet stream whose client left was
+  never cancelled. rust_http now reports the closed connection for a streamed
+  answer too (BUG-008 covered only one that had not started). Reported
+  against the `dart:io` backend, which #115 removed.
+- [x] **OAPI-003 · P2 · Feature:** Add operation summaries, deprecation, examples,
   and schema mappings for the remaining Luthor annotations to OpenAPI output:
   `@IsUrl`, `@IsIp`, `@IsCuid`, `@IsCuid2`, `@IsEmoji`, `@StartsWith`,
   `@EndsWith`, `@Contains`, and `@IsFile`.
-- [ ] **CORE-002 · P2 · Feature:** Add procedure-level interceptors with access to
+- [x] **CORE-002 · P2 · Feature:** Add procedure-level interceptors with access to
   procedure metadata.
-- [ ] **AUTH-003 · P1 · Feature:** Authenticate browser WebSocket connections.
+- [x] **AUTH-003 · P1 · Feature:** Authenticate browser WebSocket connections.
   Browsers can't send handshake headers, and `RpcContext` doesn't expose the
   upgrade URL's query, so `JwtAuthGuard` can't read a token on a WebSocket
   call from Flutter web. Add a supported way (a query credential source fed
   from the upgrade request, or an auth frame after connecting) that keeps the
   token out of access logs. Found while designing ShopChat's web client.
-- [ ] **AUTH-004 · P2 · Feature:** An optional-auth mode for `JwtAuthGuard`
+- [x] **AUTH-004 · P2 · Feature:** An optional-auth mode for `JwtAuthGuard`
   and `ApiKeyAuthGuard`: bind the principal when a valid credential is sent,
   continue anonymously when none is, and still reject a bad one. ShopChat
   needed separate `admin*` procedures because a public procedure can't tell
   whether a staff member is calling.
-- [ ] **AUTH-005 · P2 · DX:** A JWT signer to pair with `JwtVerifier.hmac`
+- [x] **AUTH-005 · P2 · DX:** A JWT signer to pair with `JwtVerifier.hmac`
   (claims, `exp`/`iat`/`iss`, HS256), so apps that verify with
   `dart_orpc_auth` don't need `dart_jsonwebtoken` only to issue tokens.
-- [ ] **CORE-005 · P3 · DX:** `EnvReader` helpers for optional strings and
+- [x] **CORE-005 · P3 · DX:** `EnvReader` helpers for optional strings and
   booleans (`optionalString`, `boolean(name, fallback:)`); ShopChat's config
   parses `DEMO_MODE` and `TRUST_PROXY` by hand.
 
