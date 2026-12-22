@@ -223,6 +223,74 @@ void main() {
       });
     }
   });
+
+  group('Given a client that cancels each call right away', () {
+    test('When the handlers go on Then they count as active calls until they '
+        'end', () async {
+      final handlers = <Completer<Object?>>[];
+      final server = await _Server.start(
+        options: const RpcWebSocketServerOptions(
+          maxActiveCallsPerConnection: 3,
+        ),
+        procedures: [
+          _unary('wait', () {
+            final handler = Completer<Object?>();
+            handlers.add(handler);
+            return handler.future;
+          }),
+        ],
+      );
+      final socket = await server.connect();
+      final frames = StreamIterator(socket.map(_decode));
+
+      for (var id = 0; id < 20; id++) {
+        socket
+          ..add(_call('$id', 'wait'))
+          ..add(_cancel('$id'));
+      }
+      for (var id = 3; id < 20; id++) {
+        expect(await _next(frames), {
+          'type': 'error',
+          'id': '$id',
+          'error': containsPair('code', 'RESOURCE_EXHAUSTED'),
+        });
+      }
+      expect(handlers, hasLength(3));
+
+      for (final handler in handlers.toList()) {
+        handler.complete(null);
+      }
+      await pumpEventQueue();
+      socket.add(_call('again', 'wait'));
+      await _until(() => handlers.length == 4);
+      handlers.last.complete('done');
+      expect(await _next(frames), containsPair('data', 'done'));
+    });
+
+    test('When its streams never stop Then the connection runs a bounded '
+        'number of them', () async {
+      var running = 0;
+      final server = await _Server.start(
+        procedures: [
+          _stream('stuck', () async* {
+            running++;
+            await Completer<void>().future;
+          }),
+        ],
+      );
+      final socket = await server.connect();
+      final frames = StreamIterator(socket.map(_decode));
+
+      for (var id = 0; id < 1025; id++) {
+        socket.add(_call('$id', 'stuck', kind: RpcWebSocketCallKind.stream));
+        await _until(() => running == id + 1 || id == 1024);
+        socket.add(_cancel('$id'));
+      }
+
+      expect(await _next(frames), containsPair('id', '1024'));
+      expect(running, 1024);
+    });
+  });
 }
 
 Future<void> _until(bool Function() condition) async {
