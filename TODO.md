@@ -218,7 +218,7 @@ no finding.
   `/static/a%2Fb` and `/static///host/x` answer `500`, and on Windows the
   last would open a network share. Build the file path from decoded segments
   and answer `404` for names that can't be a file.
-- [ ] **HTTP-015 · P2 · Bug:** `POST /rpc/%ff` answers `500` instead of
+- [x] **HTTP-015 · P2 · Bug:** `POST /rpc/%ff` answers `500` instead of
   `400`.
 - [ ] **SEC-018 · P2 · Security:** The request target `//evil/metrics` is
   read as host `evil` with path `/metrics`, so it gets past a proxy rule for
