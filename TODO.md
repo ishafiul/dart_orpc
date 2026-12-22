@@ -279,7 +279,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
 - [ ] **SEC-026 · P2 · Security:** An HTTP/2 request may carry a `host`
   header that differs from `:authority`, or several of them, and handlers see
   both. A proxy and the app can then disagree on the host. Answer `400`.
-- [ ] **GEN-010 · P2 · Bug:** A `void` procedure without input that has
+- [x] **GEN-010 · P2 · Bug:** A `void` procedure without input that has
   `@BearerAuth` or `@ApiKeyAuth`, such as `logout()`, generates a client that
   is not valid Dart.
 - [ ] **GEN-011 · P2 · Bug:** A `@FromHeader` field that is not a `String`

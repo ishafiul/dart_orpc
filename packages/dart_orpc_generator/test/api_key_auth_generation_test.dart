@@ -37,6 +37,14 @@ void main() {
         contains('Future<int> count({RpcCallOptions? options})'),
       );
     });
+
+    test('When a procedure has no input and no output Then its client method '
+        'takes only call options', () {
+      expect(
+        run.compactOutput,
+        contains('Future<void> reset({RpcCallOptions? options}) async {'),
+      );
+    });
   });
 
   group('Given bearer and API key auth on one procedure', () {
@@ -160,5 +168,8 @@ final class KeyController {
   $otherMethodAnnotations
   @RpcMethod()
   int total() => 2;
+
+  @RpcMethod()
+  void reset() {}
 }
 ''';
