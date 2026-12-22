@@ -74,6 +74,11 @@ final class RpcHttpServerOptions {
 /// trusted. Requests with neither header, such as those from curl or a
 /// Dart VM client, are not browser requests and pass.
 ///
+/// WebSocket upgrades are checked the same way for any method and content
+/// type, whatever [protectAllUnsafeMethods] says: an untrusted cross-site
+/// upgrade gets `403 FORBIDDEN` before the upgrade handler runs, so a page
+/// on another site cannot open a socket with the user's cookies.
+///
 /// An origin is trusted when [trustedOrigins] lists it, or when the CORS
 /// options allow it exactly (`allowOrigin`, `allowedOrigins`) or their
 /// `allowOriginPredicate` accepts it. The wildcard `allowOrigin: '*'`
@@ -180,11 +185,17 @@ final class RpcHttpRateLimitOptions {
   final int maxRequests;
   final Duration window;
 
-  /// Hard bound on identities in each limiter instance. New identities are rejected
-  /// while full; active entries are never evicted to bypass a limit.
+  /// Bound on the identities each limiter tracks. Identities whose window
+  /// has passed are dropped first; when the table is still full, a new
+  /// identity evicts the one admitted least recently, so filling the table
+  /// never locks new clients out. An evicted identity starts a fresh window,
+  /// as a new one would.
   final int maxKeys;
 
-  /// Defaults to the direct peer address. Proxy headers are never trusted implicitly.
+  /// The identity a request counts against. Defaults to the direct peer
+  /// address, with IPv6 peers grouped by their /64 prefix: one host usually
+  /// holds a whole /64, so per-address keys would let it pass as many
+  /// clients. Proxy headers are never trusted implicitly.
   final String Function(RpcHttpRequest request)? key;
 }
 
@@ -220,15 +231,11 @@ final class RpcHttpRateLimiter {
         _entries.values.first.requests.last <= cutoff) {
       _entries.remove(_entries.keys.first);
     }
-    final key =
-        options.key?.call(request) ?? request.remoteAddress ?? 'unknown';
+    final key = options.key?.call(request) ?? peerRateLimitKey(request);
     final entry = _entries[key];
     if (entry == null) {
       if (_entries.length >= options.maxKeys) {
-        return Duration(
-          microseconds:
-              _entries.values.first.requests.last + _windowMicroseconds - now,
-        );
+        _entries.remove(_entries.keys.first);
       }
       _entries[key] = _RateLimitBucket(now);
       return null;
@@ -246,6 +253,30 @@ final class RpcHttpRateLimiter {
     _entries[key] = entry;
     return null;
   }
+}
+
+/// The default rate limit identity of [request]: its peer address, or for
+/// an IPv6 peer its /64 prefix, such as `2001:db8:0:1::/64`. An IPv4 address
+/// mapped into IPv6 counts as the IPv4 address.
+String peerRateLimitKey(RpcHttpRequest request) {
+  final address = request.remoteAddress;
+  if (address == null) return 'unknown';
+  if (!address.contains(':')) return address;
+  final parsed = InternetAddress.tryParse(address);
+  if (parsed == null || parsed.type != InternetAddressType.IPv6) {
+    return address;
+  }
+  final bytes = parsed.rawAddress;
+  final mapped =
+      bytes.take(10).every((byte) => byte == 0) &&
+      bytes[10] == 0xff &&
+      bytes[11] == 0xff;
+  if (mapped) return bytes.skip(12).join('.');
+  final groups = [
+    for (var index = 0; index < 8; index += 2)
+      ((bytes[index] << 8) | bytes[index + 1]).toRadixString(16),
+  ];
+  return '${groups.join(':')}::/64';
 }
 
 final class _RateLimitBucket {

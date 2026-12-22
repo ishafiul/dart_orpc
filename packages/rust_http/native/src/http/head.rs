@@ -117,10 +117,7 @@ impl<'a> HeaderFacts<'a> {
                 }
                 Some(b'c') if name.eq_ignore_ascii_case(b"content-type") => {
                     // The last `content-type` decides the body limit.
-                    let mime = value.split(|&c| c == b';').next().unwrap_or_default();
-                    facts.multipart = mime
-                        .trim_ascii()
-                        .eq_ignore_ascii_case(b"multipart/form-data");
+                    facts.multipart = is_multipart_form_data(value);
                 }
                 Some(b't') if name.eq_ignore_ascii_case(b"transfer-encoding") => {
                     if http10 || facts.chunked {
@@ -216,6 +213,45 @@ fn is_absolute_form(target: &[u8]) -> bool {
     lower(b"http://") || lower(b"https://")
 }
 
+/// The length of the complete head that httparse found in `data`, or what to
+/// answer instead.
+fn head_length(status: httparse::Result<usize>, data: &[u8]) -> Result<usize, HeadParse> {
+    match status {
+        Ok(httparse::Status::Complete(len)) if len > MAX_HEAD => Err(HeadParse::Reject(431)),
+        Ok(httparse::Status::Complete(len)) if has_bare_lf(&data[..len]) => {
+            Err(HeadParse::Reject(400))
+        }
+        Ok(httparse::Status::Complete(len)) => Ok(len),
+        Ok(httparse::Status::Partial) if data.len() > MAX_HEAD => Err(HeadParse::Reject(431)),
+        Ok(httparse::Status::Partial) => Err(HeadParse::Incomplete),
+        Err(httparse::Error::TooManyHeaders) => Err(HeadParse::Reject(431)),
+        Err(_) => Err(HeadParse::Reject(400)),
+    }
+}
+
+/// Whether `head` has a line feed without a carriage return before it.
+///
+/// httparse accepts bare LF line endings; RFC 9112 section 2.2 lets a server
+/// do so, but chunk lines already refuse them, and a proxy in front that
+/// splits lines differently could see other headers than this server.
+fn has_bare_lf(head: &[u8]) -> bool {
+    head.iter()
+        .enumerate()
+        .any(|(i, &byte)| byte == b'\n' && (i == 0 || head[i - 1] != b'\r'))
+}
+
+/// Whether a `content-type` value names `multipart/form-data`, comparing the
+/// whole media type (without parameters), case-insensitively.
+#[must_use]
+pub fn is_multipart_form_data(value: &[u8]) -> bool {
+    value
+        .split(|&c| c == b';')
+        .next()
+        .unwrap_or_default()
+        .trim_ascii()
+        .eq_ignore_ascii_case(b"multipart/form-data")
+}
+
 /// Parses one request from `data` and writes its record to `out[at..]`.
 #[must_use]
 pub fn parse_request(
@@ -229,13 +265,9 @@ pub fn parse_request(
 ) -> HeadParse {
     let mut storage = [const { MaybeUninit::<httparse::Header>::uninit() }; MAX_HEADERS];
     let mut request = httparse::Request::new(&mut []);
-    let head_len = match request.parse_with_uninit_headers(data, &mut storage) {
-        Ok(httparse::Status::Complete(len)) if len > MAX_HEAD => return HeadParse::Reject(431),
-        Ok(httparse::Status::Complete(len)) => len,
-        Ok(httparse::Status::Partial) if data.len() > MAX_HEAD => return HeadParse::Reject(431),
-        Ok(httparse::Status::Partial) => return HeadParse::Incomplete,
-        Err(httparse::Error::TooManyHeaders) => return HeadParse::Reject(431),
-        Err(_) => return HeadParse::Reject(400),
+    let head_len = match head_length(request.parse_with_uninit_headers(data, &mut storage), data) {
+        Ok(len) => len,
+        Err(parse) => return parse,
     };
     let http10 = request.version == Some(0);
     let method = request.method.unwrap_or_default().as_bytes();
@@ -505,6 +537,27 @@ mod tests {
             rejected(b"GET HTTPS://a/x HTTP/1.1\r\nHost: a\r\n\r\n"),
             None
         );
+    }
+
+    #[test]
+    fn bare_line_feeds_are_refused() {
+        assert_eq!(rejected(b"GET / HTTP/1.1\nHost: a\n\n"), Some(400));
+        assert_eq!(rejected(b"GET / HTTP/1.1\r\nHost: a\n\r\n"), Some(400));
+        assert_eq!(rejected(b"GET / HTTP/1.1\r\nHost: a\r\n\n"), Some(400));
+        assert_eq!(rejected(b"\nGET / HTTP/1.1\r\nHost: a\r\n\r\n"), Some(400));
+        assert_eq!(rejected(b"GET / HTTP/1.1\r\nHost: a\r\n\r\n"), None);
+    }
+
+    #[test]
+    fn only_the_whole_multipart_form_data_type_is_multipart() {
+        assert!(is_multipart_form_data(b"multipart/form-data"));
+        assert!(is_multipart_form_data(b" Multipart/Form-Data ; boundary=x"));
+        assert!(!is_multipart_form_data(b"multipart/form-dataX; boundary=x"));
+        assert!(!is_multipart_form_data(b"multipart/form-data-extra"));
+        assert!(!is_multipart_form_data(b"multipart/mixed"));
+        assert!(!is_multipart_form_data(
+            b"text/plain; x=multipart/form-data"
+        ));
     }
 
     #[test]

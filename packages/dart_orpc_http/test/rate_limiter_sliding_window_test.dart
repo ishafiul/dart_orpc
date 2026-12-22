@@ -53,7 +53,7 @@ void main() {
     expect(limiter.check(one), isNull);
   });
 
-  test('capacity follows the most recent admission without evicting keys', () {
+  test('a full table evicts the identity admitted least recently', () {
     final start = DateTime.utc(2026);
     var now = start;
     final limiter = RpcHttpRateLimiter(
@@ -70,13 +70,26 @@ void main() {
     expect(limiter.check(two), isNull);
     now = start.add(const Duration(seconds: 2));
     expect(limiter.check(one), isNull);
-    expect(limiter.check(three), const Duration(seconds: 9));
-    now = start.add(const Duration(seconds: 10));
-    expect(limiter.check(three), const Duration(seconds: 1));
-    now = start.add(const Duration(seconds: 11));
+    // Full: three evicts two, admitted at 1, not one, admitted again at 2.
     expect(limiter.check(three), isNull);
+    expect(limiter.check(one), const Duration(seconds: 8));
+    // Two starts a fresh window, as a new identity would.
+    expect(limiter.check(two), isNull);
+    expect(limiter.check(two), isNull);
+    expect(limiter.check(two), const Duration(seconds: 10));
+  });
+
+  test('a client with many identities cannot lock new clients out', () {
+    final limiter = RpcHttpRateLimiter(
+      const RpcHttpRateLimitOptions(maxRequests: 1, maxKeys: 100),
+    );
+    for (var index = 0; index < 1000; index++) {
+      limiter.check(
+        RpcHttpRequest(method: 'GET', path: '/', remoteAddress: 'a$index'),
+      );
+    }
+
     expect(limiter.check(one), isNull);
-    expect(limiter.check(one), const Duration(seconds: 1));
   });
 
   test('custom keys share limits across peer addresses and request paths', () {
@@ -133,7 +146,7 @@ void main() {
     expect(limiter.check(one), const Duration(seconds: 9));
   });
 
-  test('backward clock changes cannot reorder identity expiry', () {
+  test('backward clock changes cannot reorder identity eviction', () {
     final start = DateTime.utc(2026);
     var now = start;
     final limiter = RpcHttpRateLimiter(
@@ -151,10 +164,10 @@ void main() {
     now = start.add(const Duration(seconds: 1));
     expect(limiter.check(one), isNull);
     expect(limiter.check(one), const Duration(seconds: 5));
-    now = start.add(const Duration(seconds: 10));
-    expect(limiter.check(three), const Duration(seconds: 5));
-    now = start.add(const Duration(seconds: 15));
+    now = start.add(const Duration(seconds: 9));
+    // One was admitted after two, though the clock went back: two goes.
     expect(limiter.check(three), isNull);
+    expect(limiter.check(one), const Duration(seconds: 1));
   });
 
   test(
@@ -181,18 +194,17 @@ void main() {
         admitted.removeWhere((_, timestamps) => timestamps.isEmpty);
         final timestamps = admitted[key];
         Duration? expected;
-        if (timestamps == null && admitted.length == 3) {
-          final earliestExpiry = admitted.values
-              .map((timestamps) => timestamps.last)
-              .reduce((left, right) => left.isBefore(right) ? left : right)
-              .add(const Duration(microseconds: 100));
-          expected = earliestExpiry.difference(now);
-        } else if (timestamps != null && timestamps.length == 7) {
+        if (timestamps != null && timestamps.length == 7) {
           expected = timestamps.first
               .add(const Duration(microseconds: 100))
               .difference(now);
         } else {
-          (admitted[key] ??= []).add(now);
+          // A full table evicts the identity admitted least recently; an
+          // admission moves its identity to the end.
+          if (timestamps == null && admitted.length == 3) {
+            admitted.remove(admitted.keys.first);
+          }
+          admitted[key] = [...?admitted.remove(key), now];
         }
         expect(
           limiter.check(
@@ -204,6 +216,58 @@ void main() {
       }
     },
   );
+
+  group('peerRateLimitKey', () {
+    String keyOf(String? address) => peerRateLimitKey(
+      RpcHttpRequest(method: 'GET', path: '/', remoteAddress: address),
+    );
+
+    test('IPv4 peers are keyed by address', () {
+      expect(keyOf('192.0.2.7'), '192.0.2.7');
+    });
+
+    test('IPv6 peers in one /64 share a key', () {
+      expect(keyOf('2001:db8:0:1::1'), '2001:db8:0:1::/64');
+      expect(keyOf('2001:0db8:0000:0001:ffff:1:2:3'), '2001:db8:0:1::/64');
+      expect(keyOf('2001:db8:0:2::1'), '2001:db8:0:2::/64');
+    });
+
+    test('IPv4-mapped IPv6 peers count as the IPv4 address', () {
+      expect(keyOf('::ffff:192.0.2.7'), '192.0.2.7');
+    });
+
+    test('a missing or unparsable address keeps a key of its own', () {
+      expect(keyOf(null), 'unknown');
+      expect(keyOf('not:an:address'), 'not:an:address');
+    });
+  });
+
+  test('one IPv6 /64 shares one limit by default', () {
+    final limiter = RpcHttpRateLimiter(
+      const RpcHttpRateLimitOptions(maxRequests: 1),
+    );
+
+    expect(
+      limiter.check(
+        const RpcHttpRequest(
+          method: 'GET',
+          path: '/',
+          remoteAddress: '2001:db8::1',
+        ),
+      ),
+      isNull,
+    );
+    expect(
+      limiter.check(
+        const RpcHttpRequest(
+          method: 'GET',
+          path: '/',
+          remoteAddress: '2001:db8::2',
+        ),
+      ),
+      isNotNull,
+    );
+  });
 
   test('invalid rate limit values are rejected', () {
     for (final options in [

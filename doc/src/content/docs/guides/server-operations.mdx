@@ -79,7 +79,7 @@ Credentialed CORS requires exact origin configuration through `allowOrigin`, `al
 
 ## Rate limiting and request IDs
 
-`RpcHttpRateLimitOptions` accepts required `maxRequests`, `window` (one minute), `maxKeys` (10,000), and optional `key(request)`. Default key uses direct peer address. Proxy headers are not trusted implicitly. The bounded in-memory limiter is local to a process/worker; use coordinated app/proxy policy when you need a shared quota. Rejections include `Retry-After` and use 429 `RESOURCE_EXHAUSTED`.
+`RpcHttpRateLimitOptions` accepts required `maxRequests`, `window` (one minute), `maxKeys` (10,000), and optional `key(request)`. Default key, `peerRateLimitKey`, uses the direct peer address, grouping IPv6 peers by /64; a full store evicts the identity admitted least recently. Proxy headers are not trusted implicitly. The bounded in-memory limiter is local to a process/worker; use coordinated app/proxy policy when you need a shared quota. Rejections include `Retry-After` and use 429 `RESOURCE_EXHAUSTED`.
 
 The adapter issues `X-Request-ID` and exposes `rpcRequestIdKey`. Incoming IDs are ignored unless `trustRequestId: true`; accepted values are bounded and header-safe. A custom `requestIdFactory` can supply application IDs.
 

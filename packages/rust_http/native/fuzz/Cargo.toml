@@ -25,3 +25,31 @@ path = "fuzz_targets/chunked_body.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "connection"
+path = "fuzz_targets/connection.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "websocket"
+path = "fuzz_targets/websocket.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "h2"
+path = "fuzz_targets/h2.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "response_records"
+path = "fuzz_targets/response_records.rs"
+test = false
+doc = false
+bench = false

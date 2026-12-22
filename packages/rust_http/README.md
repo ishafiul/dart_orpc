@@ -236,6 +236,13 @@ runtime statically.
   `CONNECT`, `OPTIONS *` and methods with a lowercase letter get `501`:
   methods are case-sensitive, so `get` is not `GET`. Over HTTP/2,
   `CONNECT` and lowercase methods get `501` too.
+- Request heads must end their lines with CRLF; a bare LF gets `400`, as
+  in chunk lines, so a proxy in front can't read different headers.
+- `multipart/form-data` gets the `maxMultipartSize` limit only when it is
+  the whole media type, over HTTP/1.1 and HTTP/2 alike.
+- The default response headers match `dart:io`'s, except
+  `x-xss-protection: 0`: `1; mode=block` turns on the XSS auditor of old
+  browsers, which leaks information across sites.
 
 ## Development
 
@@ -297,6 +304,56 @@ Fuzzing needs nightly Rust and `cargo install cargo-fuzz`:
 ```bash
 cd packages/rust_http/native
 cargo +nightly fuzz run parse_head -- -max_total_time=60
+```
+
+The fuzz targets:
+
+- `parse_head` and `chunked_body` cover the request head parser and the
+  chunked body decoder.
+- `connection` covers the HTTP/1.1 connection state machine over a real
+  loopback socket: pipelining, whole and streamed bodies, upgrades, and
+  every kind of answer.
+- `websocket` covers client frames after an accepted upgrade.
+- `h2` covers HTTP/2 frames after the preface, which exercises the glue
+  between h2, the loop and Dart.
+- `response_records` covers the records Dart sends back, valid or not.
+
+The loop targets share `fuzz/common/mod.rs`. It drives an `EventLoop` the
+way Dart does, and its answers are steered by the fuzz input.
+
+`main` runs every target for 60 seconds. The `rust_http fuzz` workflow runs
+each one for 20 minutes every night, keeping its corpus between runs, and
+uploads the input of any crash.
+
+The library is built with `panic = "abort"`, so a panic ends the process.
+Catching panics per connection was considered and rejected for now:
+
+- A panic part way through a turn can leave the loop's shared tables
+  (streams, WebSockets, timers, Dart's request accounting) pointing at a
+  connection that is gone.
+- Carrying on after that would trade a crash for wrong answers.
+
+Fuzzing is the defense instead.
+
+### Dependencies
+
+The `rust_supply_chain` workflow checks the dependencies every day and
+whenever a `Cargo.toml` or `Cargo.lock` changes:
+
+- `cargo deny` applies `native/deny.toml` to the library: no known
+  advisory, yanked or unmaintained crate, only permissive licenses, and
+  crates from crates.io only.
+- `cargo audit` checks both lockfiles, the fuzz crate's included, against
+  the RustSec database.
+
+Dependabot proposes updates to the Cargo, pub and GitHub Actions
+dependencies every week. To run the checks locally:
+
+```bash
+cargo install cargo-deny cargo-audit --locked
+cd packages/rust_http/native
+cargo deny check
+cargo audit --deny warnings
 ```
 
 ### Layout

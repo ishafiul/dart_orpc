@@ -1,0 +1,46 @@
+# cargo deny check: what rust_http may depend on. CI runs it on every change
+# to the Rust dependencies and daily on a schedule (rust_supply_chain.yml).
+
+[graph]
+# Every platform the prebuilt libraries are built for.
+targets = [
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-apple-darwin",
+  "aarch64-apple-darwin",
+  "x86_64-pc-windows-msvc",
+]
+all-features = true
+
+[advisories]
+# Any RustSec advisory, including unmaintained and unsound crates, fails;
+# so does a yanked version. Ignore one only with a reason and an issue.
+yanked = "deny"
+unmaintained = "all"
+ignore = []
+
+[licenses]
+# Permissive licenses compatible with the MIT-licensed package.
+allow = [
+  "0BSD",
+  "Apache-2.0",
+  "BSD-3-Clause",
+  "ISC",
+  "MIT",
+  "Unicode-3.0",
+  "Zlib",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# The crate itself and the fuzz package are path dependencies.
+allow-wildcard-paths = true
+
+[sources]
+# crates.io only: no git dependencies, no other registries.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

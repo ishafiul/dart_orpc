@@ -85,7 +85,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [parse_head, chunked_body]
+        # The parsers take big inputs; the loop targets (a socket session
+        # per input) stay small to keep runs fast. The rust_http fuzz
+        # workflow runs them all for longer every night.
+        include:
+          - { target: parse_head, max_len: 32768 }
+          - { target: chunked_body, max_len: 32768 }
+          - { target: connection, max_len: 4096 }
+          - { target: websocket, max_len: 4096 }
+          - { target: h2, max_len: 4096 }
+          - { target: response_records, max_len: 4096 }
     defaults:
       run:
         working-directory: packages/rust_http/native
@@ -95,4 +104,4 @@ jobs:
       - name: Install cargo-fuzz
         run: cargo install cargo-fuzz --locked
       - name: Fuzz ${{ matrix.target }} for 60 seconds
-        run: cargo +nightly fuzz run ${{ matrix.target }} -- -max_total_time=60 -max_len=32768
+        run: cargo +nightly fuzz run ${{ matrix.target }} -- -max_total_time=60 -max_len=${{ matrix.max_len }}

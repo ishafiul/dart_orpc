@@ -51,11 +51,11 @@ Use typed DTOs rather than manually rebuilding maps in controllers. Type convers
 A REST route that takes a body checks the request's `Content-Type` before guards, decoding and validation run:
 
 - JSON is accepted: `application/json` or any `+json` type, such as `application/merge-patch+json`, in any case and with parameters like `charset`.
-- `multipart/form-data` is accepted only on routes whose body is an `@RpcInput` DTO, which is how files are sent. An `@Body` parameter takes JSON only.
+- `multipart/form-data` is accepted only on routes whose body is an `@RpcInput` DTO that holds an `RpcFile` (directly, or in a list, map, nested DTO or union variant), which is how files are sent, and exactly the inputs OpenAPI documents as multipart. An `@Body` parameter, and an `@RpcInput` without files, take JSON only.
 - Anything else, such as `text/plain` or `application/x-www-form-urlencoded`, answers `415 UNSUPPORTED_MEDIA_TYPE`, the error OpenAPI lists for every operation with a body.
 - A body with no `Content-Type` at all, even whitespace, answers `415` too. A request with no body and no `Content-Type` is accepted, so an optional body can be left out.
 
-Routes without a body, such as `GET` routes, and hand-written `RpcHttpRoute`s are not checked. `POST /rpc` and `POST /rpc/{method}` accept JSON or `multipart/form-data`, and also need a `Content-Type` whenever there is a body. `HttpRpcTransport` and the generated clients always send one. A cross-site browser upload can also get `403`; see [CSRF](/dart-orpc/handbook/cors#cross-site-request-forgery-csrf).
+Routes without a body, such as `GET` routes, and hand-written `RpcHttpRoute`s are not checked. The file rule needs the DTO schemas the generated `buildRpcApp` passes as `appMetadata`; a handler built by hand without them (`createRpcHttpHandler(dtoSchemas:)`) takes multipart for any `@RpcInput` body and any RPC call. `POST /rpc` and `POST /rpc/{method}` accept JSON, and `multipart/form-data` for the same inputs with files; they also need a `Content-Type` whenever there is a body. `HttpRpcTransport` and the generated clients always send one. A cross-site browser upload can also get `403`; see [CSRF](/dart-orpc/handbook/cors#cross-site-request-forgery-csrf).
 
 ## Encoded paths
 

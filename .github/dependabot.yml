@@ -1,0 +1,45 @@
+# Weekly update PRs for every dependency source. Minor and patch updates of
+# an ecosystem come as one grouped PR; major updates get a PR each, so a
+# breaking change is reviewed on its own. Security updates are not grouped
+# or delayed: Dependabot opens them as soon as an advisory is published.
+version: 2
+updates:
+  # rust_http's native library and its fuzz targets.
+  - package-ecosystem: cargo
+    directories:
+      - /packages/rust_http/native
+      - /packages/rust_http/native/fuzz
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      cargo-minor-and-patch:
+        update-types: [minor, patch]
+
+  # The pub workspace: one pubspec.lock at the root covers every package.
+  - package-ecosystem: pub
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      pub-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      actions:
+        patterns: ["*"]

@@ -140,6 +140,8 @@ The client throws an `RpcException` with `details` for unary calls and emits it 
 
 If an error frame is larger than `maxFrameBytes`, the server re-sends it without details. If the message alone is still too large, it sends the real code with a short fixed message, and only if even that cannot fit does it close the connection with a policy violation. Each fallback is reported through `serverOptions.onError`.
 
+A client message larger than `maxFrameBytes` never reaches Dart: the server closes the connection with 1009 (message too big) as soon as the frame header announces it.
+
 `serverOptions.onError` receives WebSocket events, with `transport: RpcTransportKind.webSocket`, the call's `rpcMethod`, and its `callId`, for:
 
 - unexpected failures that are not `RpcException`s. The client receives `INTERNAL_ERROR`, and the event carries the original exception;
@@ -151,7 +153,7 @@ An `RpcException` thrown by a procedure is an expected, client-facing error: it 
 
 `RpcWebSocketServerOptions` bounds frame size, active calls per connection, connection count, and buffered frames/bytes. Defaults are listed in the [API Reference](/dart-orpc/reference/transports). Slow consumers cannot accumulate unbounded server output; handle terminal errors and recover at the application layer.
 
-Connection `authorize` runs before upgrade. Procedure guards run for each invocation. Client connection `headers` can carry bearer credentials on VM/native clients. No per-call WebSocket token override is implemented by the bundled transport.
+An upgrade from a page on another site gets `403` unless its `Origin` is trusted, as for cross-site HTTP requests; see [CSRF](/dart-orpc/handbook/cors#cross-site-request-forgery-csrf). Connection `authorize` runs before upgrade. Procedure guards run for each invocation. Client connection `headers` can carry bearer credentials on VM/native clients. No per-call WebSocket token override is implemented by the bundled transport.
 
 ## Scope and guarantees
 

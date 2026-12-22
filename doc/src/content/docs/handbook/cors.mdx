@@ -83,7 +83,7 @@ CORS controls which pages may *read* responses. It does not stop a page on anoth
 
 dart_orpc closes most of this with two checks:
 
-- **Content types.** REST body routes accept only JSON (and multipart for `@RpcInput` bodies), and every body needs a `Content-Type`; anything else answers `415`. A JSON request from another site always needs a preflight, which CORS already controls. See [request body content types](/dart-orpc/guides/rest-and-sse#request-body-content-types).
+- **Content types.** REST body routes accept only JSON (and multipart for `@RpcInput` bodies that hold files), and every body needs a `Content-Type`; anything else answers `415`. A JSON request from another site always needs a preflight, which CORS already controls. See [request body content types](/dart-orpc/guides/rest-and-sse#request-body-content-types).
 - **Origin check.** `RpcHttpApp` rejects a cross-site browser request with `403 FORBIDDEN` before it reads the body or runs middleware.
 
 A request with an unsafe method (`POST`, `PUT`, `PATCH` or `DELETE`) is cross-site when:
@@ -91,7 +91,9 @@ A request with an unsafe method (`POST`, `PUT`, `PATCH` or `DELETE`) is cross-si
 - its `Sec-Fetch-Site` header is `cross-site` or `same-site` (`same-origin` and `none` pass). `same-site` counts because sibling subdomains are a common CSRF source.
 - without `Sec-Fetch-Site`, its `Origin` is `null`, or names another host or port than the request's `Host`. A `Host` without a port stands for the default port of the origin's scheme, so this fallback does not tell http from https on the same host; current browsers send `Sec-Fetch-Site` and never reach it.
 
-A request with neither header is not from a browser, so curl, native apps and `HttpRpcTransport` on the Dart VM pass. `GET` requests and WebSocket upgrades are not checked.
+A request with neither header is not from a browser, so curl, native apps and `HttpRpcTransport` on the Dart VM pass. `GET` requests are not checked.
+
+WebSocket upgrades are always checked, by the same rules and trusted origins, whatever `protectAllUnsafeMethods` says. A browser lets any page open a WebSocket to any server, with the user's cookies, and CORS does not apply to it; without this check a page on another site could talk to the API as the user (cross-site WebSocket hijacking). Browsers send `Origin` on every handshake, so an upgrade without one passes, and a refused upgrade gets `403 FORBIDDEN` before the upgrade handler or `authorize` runs.
 
 By default the check covers `multipart/form-data` only: once JSON is required everywhere else, it is the one body a browser can still send cross-site without a preflight. An app whose browsers sign in with cookies should cover every unsafe method:
 

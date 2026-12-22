@@ -627,6 +627,7 @@ void main() {
       'application/json; charset=utf-8',
     ]);
     expect(res.headers.value('x-frame-options'), 'SAMEORIGIN');
+    expect(res.headers.value('x-xss-protection'), '0');
     expect(await utf8.decodeStream(res), '{"a":1}');
   });
 
