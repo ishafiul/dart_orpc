@@ -11,6 +11,162 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 Packages with breaking changes:
 
+ - [`dart_orpc_http` - `v0.1.0-dev.22`](#dart_orpc_http---v010-dev22)
+
+Packages with other changes:
+
+ - [`dart_orpc` - `v0.1.0-dev.23`](#dart_orpc---v010-dev23)
+ - [`dart_orpc_annotations` - `v0.1.0-dev.9`](#dart_orpc_annotations---v010-dev9)
+ - [`dart_orpc_auth` - `v0.1.0-dev.4`](#dart_orpc_auth---v010-dev4)
+ - [`dart_orpc_cli` - `v0.1.0-dev.6`](#dart_orpc_cli---v010-dev6)
+ - [`dart_orpc_client` - `v0.1.0-dev.15`](#dart_orpc_client---v010-dev15)
+ - [`dart_orpc_core` - `v0.1.0-dev.14`](#dart_orpc_core---v010-dev14)
+ - [`dart_orpc_generator` - `v0.1.0-dev.19`](#dart_orpc_generator---v010-dev19)
+ - [`dart_orpc_lints` - `v0.1.0-dev.5`](#dart_orpc_lints---v010-dev5)
+ - [`dart_orpc_logger` - `v0.1.0-dev.12`](#dart_orpc_logger---v010-dev12)
+ - [`dart_orpc_luthor` - `v0.1.0-dev.14`](#dart_orpc_luthor---v010-dev14)
+ - [`dart_orpc_openapi` - `v0.1.0-dev.15`](#dart_orpc_openapi---v010-dev15)
+ - [`dart_orpc_websocket` - `v0.1.0-dev.23`](#dart_orpc_websocket---v010-dev23)
+ - [`rust_http` - `v0.1.0-dev.13`](#rust_http---v010-dev13)
+ - [`dart_orpc_contract` - `v0.1.0-dev.5`](#dart_orpc_contract---v010-dev5)
+
+Packages with dependency updates only:
+
+> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
+
+ - `dart_orpc_contract` - `v0.1.0-dev.5`
+
+---
+
+#### `dart_orpc_http` - `v0.1.0-dev.22`
+
+ - **REFACTOR**(http): split rpc_http_app.dart and break up its request handling.
+ - **REFACTOR**(http): split rpc_http_handler.dart into message, routing and endpoint libraries.
+ - **FIX**(rust_http): report a client that leaves a quiet stream.
+ - **FIX**(http): accept every method and header for a CORS wildcard.
+ - **FIX**(http): send download names outside ASCII.
+ - **FIX**(websocket): hold the connection limit and shutdown during an upgrade.
+ - **FIX**(http): count the metrics uptime from the start of the app.
+ - **FIX**(http): send the right content type for modules, wasm, fonts and more.
+ - **FIX**(http): compare the docs credentials in constant time.
+ - **FIX**(http): stop blaming the body for every FormatException.
+ - **FIX**(http): answer 400 for a malformed escape in an RPC path.
+ - **FIX**(http): read a request target that starts with // as a path.
+ - **FIX**(http): answer 404 for static paths that name no file.
+ - **FIX**(core): report errors of a stream's cleanup instead of leaving them uncaught.
+ - **FEAT**(rust_http): stream HTTP/2 request bodies, gzip off-thread and serve WebSockets over HTTP/2.
+ - **FEAT**(client,http): batch unary RPC calls (CLIENT-003).
+ - **BREAKING** **FIX**(http): hide dotfiles from static file serving.
+
+#### `dart_orpc` - `v0.1.0-dev.23`
+
+ - **FIX**(rust_http): report a client that leaves a quiet stream.
+ - **FEAT**(client,http): batch unary RPC calls (CLIENT-003).
+ - **FEAT**(core): add optional string and boolean EnvReader helpers.
+
+#### `dart_orpc_annotations` - `v0.1.0-dev.9`
+
+ - **FEAT**(core): add procedure interceptors.
+ - **FEAT**(openapi): add summaries, deprecation, examples and the remaining Luthor rules.
+ - **FEAT**(auth): add an optional mode to the JWT and API key guards.
+
+#### `dart_orpc_auth` - `v0.1.0-dev.4`
+
+ - **FIX**(auth): reject a jti that is not a string and accept the latest exp.
+ - **FIX**(auth): keep key material out of JWK errors.
+ - **FIX**(auth): use JWKS keys that have no alg or share a kid.
+ - **FIX**(auth): bound how long and how often RemoteJwks fetches.
+ - **FEAT**(auth): add an optional mode to the JWT and API key guards.
+ - **FEAT**(auth): add a JWT signer to pair with JwtVerifier.hmac.
+
+#### `dart_orpc_cli` - `v0.1.0-dev.6`
+
+ - **FIX**(cli): keep running when a child prints invalid UTF-8.
+ - **FEAT**(cli): create apps that are linted, tested and ready to run (CLI-002).
+
+#### `dart_orpc_client` - `v0.1.0-dev.15`
+
+ - **FIX**(client): cancel a paused stream at once.
+ - **FIX**(client): ignore WebSocket frames for calls that have ended.
+ - **FEAT**(client,http): batch unary RPC calls (CLIENT-003).
+ - **FEAT**(websocket): let clients send their bearer token in a message.
+
+#### `dart_orpc_core` - `v0.1.0-dev.14`
+
+ - **FIX**(generator): support header fields that are not strings over RPC.
+ - **FIX**(core): do not let a broken input stream look like a complete one.
+ - **FIX**(core): report errors of a stream's cleanup instead of leaving them uncaught.
+ - **FEAT**(core): add procedure interceptors.
+ - **FEAT**(openapi): add summaries, deprecation, examples and the remaining Luthor rules.
+ - **FEAT**(auth): add an optional mode to the JWT and API key guards.
+
+#### `dart_orpc_generator` - `v0.1.0-dev.19`
+
+ - **FIX**(generator): import other packages' types through their public libraries.
+ - **FIX**(generator): escape names and paths in generated strings.
+ - **FIX**(generator): keep the timeout and cancellation of request options.
+ - **FIX**(generator): support header fields that are not strings over RPC.
+ - **FIX**(generator): generate valid clients for void procedures with auth.
+ - **FEAT**(generator): document summaries, deprecation and the new string rules in the TypeScript client.
+ - **FEAT**(generator): generate a TypeScript client (CLIENTGEN-001).
+ - **FEAT**(core): add procedure interceptors.
+ - **FEAT**(openapi): add summaries, deprecation, examples and the remaining Luthor rules.
+ - **FEAT**(auth): add an optional mode to the JWT and API key guards.
+
+#### `dart_orpc_lints` - `v0.1.0-dev.5`
+
+ - **FEAT**(core): add procedure interceptors.
+
+#### `dart_orpc_logger` - `v0.1.0-dev.12`
+
+ - **FIX**(logger): export attributes that are NaN or infinite.
+ - **FIX**(logger): survive an exporter that breaks its isolate.
+ - **FIX**(logger): escape and shorten what clients put in the logs.
+
+#### `dart_orpc_luthor` - `v0.1.0-dev.14`
+
+ - **FEAT**(openapi): add summaries, deprecation, examples and the remaining Luthor rules.
+
+#### `dart_orpc_openapi` - `v0.1.0-dev.15`
+
+ - **FIX**(openapi): pin the docs script to a version and an integrity hash.
+ - **FEAT**(openapi): add summaries, deprecation, examples and the remaining Luthor rules.
+ - **FEAT**(auth): add an optional mode to the JWT and API key guards.
+
+#### `dart_orpc_websocket` - `v0.1.0-dev.23`
+
+ - **FIX**(websocket): slow streams down for a client that reads slowly.
+ - **FIX**(websocket): hold the connection limit and shutdown during an upgrade.
+ - **FIX**(websocket): count cancelled calls until their handler ends.
+ - **FIX**(websocket): keep a cancelled call away from the next call with its id.
+ - **FIX**(core): report errors of a stream's cleanup instead of leaving them uncaught.
+ - **FIX**(websocket): fail only the call whose event cannot be sent.
+ - **FIX**(websocket): keep a long client frame type from stopping the server.
+ - **FEAT**(websocket): let clients send their bearer token in a message.
+
+#### `rust_http` - `v0.1.0-dev.13`
+
+ - **REFACTOR**(rust_http): split event_loop.rs by part of the work.
+ - **FIX**(rust_http): report a client that leaves a quiet stream.
+ - **FIX**(websocket): slow streams down for a client that reads slowly.
+ - **FIX**(rust_http): do not block the isolate after each streamed event.
+ - **FIX**(rust_http): refuse HTTP/2 requests that name two hosts.
+ - **FIX**(rust_http): give up on HTTP/2 answers the client does not read.
+ - **FIX**(rust_http): drop HTTP/2 clients that never close.
+ - **FIX**(websocket): hold the connection limit and shutdown during an upgrade.
+ - **FIX**(http): read a request target that starts with // as a path.
+ - **FEAT**(rust_http): Use the prebuilt native libraries from rust_http-native-9144874c528a2169.
+ - **FEAT**(rust_http): stream HTTP/2 request bodies, gzip off-thread and serve WebSockets over HTTP/2.
+
+
+## 2026-12-22
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
  - [`dart_orpc_core` - `v0.1.0-dev.13`](#dart_orpc_core---v010-dev13)
  - [`dart_orpc_generator` - `v0.1.0-dev.18`](#dart_orpc_generator---v010-dev18)
  - [`dart_orpc_http` - `v0.1.0-dev.21`](#dart_orpc_http---v010-dev21)

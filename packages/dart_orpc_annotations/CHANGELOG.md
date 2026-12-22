@@ -1,3 +1,9 @@
+## 0.1.0-dev.9
+
+ - **FEAT**(core): add procedure interceptors.
+ - **FEAT**(openapi): add summaries, deprecation, examples and the remaining Luthor rules.
+ - **FEAT**(auth): add an optional mode to the JWT and API key guards.
+
 ## 0.1.0-dev.8
 
  - **FEAT**: Add RestMapping.ssePost for POST server-sent event streams (HTTP-007).

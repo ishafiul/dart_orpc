@@ -1,3 +1,16 @@
+## 0.1.0-dev.19
+
+ - **FIX**(generator): import other packages' types through their public libraries.
+ - **FIX**(generator): escape names and paths in generated strings.
+ - **FIX**(generator): keep the timeout and cancellation of request options.
+ - **FIX**(generator): support header fields that are not strings over RPC.
+ - **FIX**(generator): generate valid clients for void procedures with auth.
+ - **FEAT**(generator): document summaries, deprecation and the new string rules in the TypeScript client.
+ - **FEAT**(generator): generate a TypeScript client (CLIENTGEN-001).
+ - **FEAT**(core): add procedure interceptors.
+ - **FEAT**(openapi): add summaries, deprecation, examples and the remaining Luthor rules.
+ - **FEAT**(auth): add an optional mode to the JWT and API key guards.
+
 ## 0.1.0-dev.18
 
 > Note: This release has breaking changes.

@@ -1,3 +1,7 @@
+## 0.1.0-dev.14
+
+ - **FEAT**(openapi): add summaries, deprecation, examples and the remaining Luthor rules.
+
 ## 0.1.0-dev.13
 
  - Update a dependency to the latest release.

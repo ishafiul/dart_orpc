@@ -1,3 +1,17 @@
+## 0.1.0-dev.13
+
+ - **REFACTOR**(rust_http): split event_loop.rs by part of the work.
+ - **FIX**(rust_http): report a client that leaves a quiet stream.
+ - **FIX**(websocket): slow streams down for a client that reads slowly.
+ - **FIX**(rust_http): do not block the isolate after each streamed event.
+ - **FIX**(rust_http): refuse HTTP/2 requests that name two hosts.
+ - **FIX**(rust_http): give up on HTTP/2 answers the client does not read.
+ - **FIX**(rust_http): drop HTTP/2 clients that never close.
+ - **FIX**(websocket): hold the connection limit and shutdown during an upgrade.
+ - **FIX**(http): read a request target that starts with // as a path.
+ - **FEAT**(rust_http): Use the prebuilt native libraries from rust_http-native-9144874c528a2169.
+ - **FEAT**(rust_http): stream HTTP/2 request bodies, gzip off-thread and serve WebSockets over HTTP/2.
+
 ## 0.1.0-dev.12
 
 > Note: This release has breaking changes.

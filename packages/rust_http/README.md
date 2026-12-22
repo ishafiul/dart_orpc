@@ -312,16 +312,17 @@ bash benchmark/run.sh io            # dart:io, for comparison
 
 After the Rust sources change, and before publishing the package:
 
-1. Run the `rust_http prebuilt` workflow on `main`. It builds every
-   supported platform and publishes the release `rust_http-native-<fingerprint>`.
-2. In `packages/rust_http`, run `dart run tool/prebuilt.dart update` and
+1. On an Apple Silicon Mac, run `bash tool/release_native.sh` in
+   `packages/rust_http`. It registers the Mac as a runner for one job, runs
+   the `rust_http prebuilt` workflow on `main`, and removes the runner. The
+   Mac builds the macOS and Linux libraries and GitHub builds the Windows one.
+   The workflow publishes the release `rust_http-native-<fingerprint>`.
+2. In the same folder, run `dart run tool/prebuilt.dart update` and
    commit `lib/src/native_build/prebuilt_manifest.dart`.
 
-GitHub's `macos-latest` runners can queue for a long time. To build
-macos-arm64 on an Apple Silicon Mac instead, register it as a repository
-runner with the label `rust-http-release` (`--ephemeral` unregisters it after
-one job), and run the workflow with `macos_arm64_runner: self-hosted`. Only a
-manual run can choose it, so pull requests never reach that Mac.
+Without a Mac, run the workflow from the Actions tab with `runner: github`.
+GitHub's `macos-latest` runners can queue for a long time. Only a manual run
+starts the workflow, so pull requests never reach the Mac.
 
 Fuzzing needs nightly Rust and `cargo install cargo-fuzz`:
 
