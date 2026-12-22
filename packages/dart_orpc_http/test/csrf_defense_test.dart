@@ -275,8 +275,25 @@ void main() {
       },
     );
 
+    test('When a cross-site WebSocket upgrade arrives then it gets 403 before '
+        'the upgrade handler runs', () async {
+      final response = await _send(
+        harness.uri('/ws'),
+        method: 'GET',
+        headers: {
+          'connection': 'Upgrade',
+          'upgrade': 'websocket',
+          'sec-fetch-site': 'cross-site',
+          'origin': _evil,
+        },
+      );
+
+      expect(response.statusCode, 403);
+      expect(harness.calls, isEmpty);
+    });
+
     test(
-      'When a cross-site WebSocket upgrade arrives then it still upgrades',
+      'When a same-origin WebSocket upgrade arrives then it upgrades',
       () async {
         final response = await _send(
           harness.uri('/ws'),
@@ -284,8 +301,8 @@ void main() {
           headers: {
             'connection': 'Upgrade',
             'upgrade': 'websocket',
-            'sec-fetch-site': 'cross-site',
-            'origin': _evil,
+            'sec-fetch-site': 'same-origin',
+            'origin': harness.uri('/').origin,
           },
         );
 
@@ -295,7 +312,7 @@ void main() {
     );
 
     test('When a cross-site multipart request reaches an upgrade handler then '
-        'the handler still takes it', () async {
+        'it gets 403', () async {
       final payload = _multipart({'title': 'Notes'});
       final response = await _send(
         harness.uri('/ws'),
@@ -307,8 +324,8 @@ void main() {
         body: payload.body,
       );
 
-      expect(response.statusCode, 200);
-      expect(harness.calls, ['upgrade']);
+      expect(response.statusCode, 403);
+      expect(harness.calls, isEmpty);
     });
   });
 
