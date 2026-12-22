@@ -199,7 +199,7 @@ no finding.
   call as soon as it is cancelled, though its handler still runs. A client
   that calls and cancels in a loop ran 2,000 handlers at once. Count a call
   until its handler ends.
-- [ ] **BUG-012 · P1 · Bug:** A WebSocket call that reuses the id of a
+- [x] **BUG-012 · P1 · Bug:** A WebSocket call that reuses the id of a
   cancelled call gets the old call's `CANCELLED` error and never its own
   result. Late results of an old call must not touch the new one.
 - [ ] **CLIENT-005 · P1 · Bug:** When a frame for a call the client just
