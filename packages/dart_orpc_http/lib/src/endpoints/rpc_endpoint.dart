@@ -165,10 +165,6 @@ final class _InvalidRpcJsonBody implements Exception {
 }
 
 /// The procedure `/rpc/{method}` names, percent-decoded.
-String _methodFromPath(String path) {
-  try {
-    return Uri.decodeComponent(path.substring(_rpcMethodPathPrefix.length));
-  } on ArgumentError {
-    throw RpcException.badRequest('RPC method in the path is malformed.');
-  }
-}
+String _methodFromPath(String path) =>
+    decodePathSegment(path.substring(_rpcMethodPathPrefix.length)) ??
+    (throw RpcException.badRequest('RPC method in the path is malformed.'));

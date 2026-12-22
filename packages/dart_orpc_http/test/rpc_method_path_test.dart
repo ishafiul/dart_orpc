@@ -96,6 +96,16 @@ void main() {
       expect(status, HttpStatus.ok);
     });
 
+    for (final escape in ['%ff', '%zz', 'é%20']) {
+      test('When the method holds the malformed escape $escape then it answers '
+          'BAD_REQUEST', () async {
+        final (status, body) = await post('/rpc/$escape');
+
+        expect(status, HttpStatus.badRequest);
+        expect(((body! as Map)['error'] as Map)['code'], 'BAD_REQUEST');
+      });
+    }
+
     test('When the method is unknown then it answers NOT_FOUND', () async {
       final (status, body) = await post('/rpc/user.missing');
 
