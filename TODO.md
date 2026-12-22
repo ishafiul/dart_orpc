@@ -312,7 +312,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
 
 ## Backlog
 
-- [ ] **GEN-007 · P2 · DX:** Generated `.orpc.dart` libraries import a
+- [x] **GEN-007 · P2 · DX:** Generated `.orpc.dart` libraries import a
   provider type from the library that declares it, even when that is under
   another package's `lib/src/` (ShopChat's `LlmClient` comes in as
   `package:agent_harness/src/llm/llm_client.dart`). Prefer the public
