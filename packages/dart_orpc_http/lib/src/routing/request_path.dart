@@ -32,6 +32,7 @@ String? decodePathSegment(String segment) {
 
 /// See [RpcHttpRequest.decodedPath].
 String decodeRequestPath(String path) {
+  if (path.contains('//')) path = path.replaceAll(_repeatedSlashes, '/');
   if (!path.contains('%')) return path;
   return path
       .split('/')
@@ -45,6 +46,8 @@ String decodeRequestPath(String path) {
       )
       .join('/');
 }
+
+final _repeatedSlashes = RegExp('//+');
 
 /// What [decodeRequestPath] leaves encoded: the separator, the escape character and
 /// control characters, which would forge log lines.

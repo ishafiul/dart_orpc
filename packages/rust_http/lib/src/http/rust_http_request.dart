@@ -219,12 +219,30 @@ final class RustHttpRequest extends Stream<Uint8List>
         !target.startsWith('//') &&
         !target.contains('?') &&
         !target.contains('#');
-    final uri = plain ? Uri(path: target) : Uri.parse(target);
+    final uri = plain
+        ? Uri(path: target)
+        : target.startsWith('//')
+        ? _parsePathTarget(target)
+        : Uri.parse(target);
     if (target.length <= _maxCachedTarget) {
       if (_uris.length >= _maxCachedUris) _uris.clear();
       _uris[target] = uri;
     }
     return uri;
+  }
+
+  /// A target that starts with `/` is a path. [Uri.parse] would take what
+  /// follows `//` for a host and drop it from the path.
+  static Uri _parsePathTarget(String target) {
+    final fragment = target.indexOf('#');
+    final end = fragment < 0 ? target.length : fragment;
+    final query = target.indexOf('?');
+    return query < 0 || query > end
+        ? Uri(path: target.substring(0, end))
+        : Uri(
+            path: target.substring(0, query),
+            query: target.substring(query + 1, end),
+          );
   }
 
   static const int _maxCachedUris = 256;

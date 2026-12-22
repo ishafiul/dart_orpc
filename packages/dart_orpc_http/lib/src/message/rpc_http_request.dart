@@ -79,8 +79,8 @@ final class RpcHttpRequest {
 
   /// [path] with each segment percent-decoded, as REST routes match it. A
   /// `/`, `%` or control character inside a segment stays encoded, so the
-  /// segments are still the ones that were requested. [RpcContext.path] is
-  /// this value.
+  /// segments are still the ones that were requested. Repeated slashes are
+  /// one, as routes ignore them. [RpcContext.path] is this value.
   String get decodedPath => decodeRequestPath(path);
   final Map<String, String> headers;
   final Map<String, String> queryParameters;

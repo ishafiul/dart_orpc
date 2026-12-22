@@ -63,6 +63,39 @@ void main() {
     });
   });
 
+  group('Given a target that starts with two slashes', () {
+    Uri uriOf(String target) => RustHttpRequest(
+      _NoChannel(),
+      _NoHost(),
+      RequestRecord(
+        id: 1,
+        method: 'GET',
+        target: target,
+        rawHeaders: Uint8List(2),
+        body: Uint8List(0),
+        remoteIp: Uint8List(16),
+        remotePort: 0,
+        http10: false,
+        isWebSocketUpgrade: false,
+      ),
+    ).uri;
+
+    for (final (target, path, query) in [
+      ('//evil/metrics', '//evil/metrics', ''),
+      ('//evil:80/metrics?a=1?b', '//evil:80/metrics', 'a=1?b'),
+      ('//user@evil/#x?y', '//user@evil/', ''),
+      ('//[', '//%5B', ''),
+    ]) {
+      test('When $target is parsed Then all of it is path, not host', () {
+        final uri = uriOf(target);
+
+        expect(uri.host, isEmpty);
+        expect(uri.path, path);
+        expect(uri.query, query);
+      });
+    }
+  });
+
   test('IPv4-mapped peers are reported as IPv4, like dart:io', () {
     final record = RequestRecord(
       id: 1,
