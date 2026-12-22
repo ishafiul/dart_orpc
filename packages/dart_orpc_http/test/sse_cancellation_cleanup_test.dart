@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:dart_orpc_core/dart_orpc_core.dart';
 import 'package:dart_orpc_http/dart_orpc_http.dart';
+import 'package:dart_orpc_http/src/server/cancellation.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -73,6 +74,55 @@ void main() {
       expect(source.hasListener, isFalse);
     },
   );
+
+  group('Given SSE events whose cleanup throws', () {
+    Stream<Object?> events() async* {
+      try {
+        while (true) {
+          yield double.nan;
+        }
+      } finally {
+        throw StateError('cleanup failed');
+      }
+    }
+
+    test('When an event cannot be encoded Then the body ends and both errors '
+        'are reported', () async {
+      final errors = <Object>[];
+
+      final body = await utf8.decodeStream(
+        encodeSseResponseBody(
+          events(),
+          onError: (error, _) => errors.add(error),
+        ),
+      );
+
+      expect(body, contains('event: dart-orpc-error'));
+      expect(errors, [isA<JsonUnsupportedObjectError>(), isA<StateError>()]);
+    });
+  });
+
+  test('Given body chunks whose cleanup throws When the request is cancelled '
+      'Then the listener gets the error', () async {
+    Stream<List<int>> chunks() async* {
+      try {
+        while (true) {
+          yield [0];
+          await Future<void>.delayed(Duration.zero);
+        }
+      } finally {
+        throw StateError('cleanup failed');
+      }
+    }
+
+    final cancellation = RpcCancellationSource();
+    final body = cancellableChunks(chunks(), cancellation.signal);
+
+    await expectLater(
+      body.forEach((_) => cancellation.cancel()),
+      throwsStateError,
+    );
+  });
 }
 
 final class _Signal implements RpcCancellationListenerSignal {

@@ -190,9 +190,11 @@ no finding.
 - [x] **BUG-010 · P1 · Bug:** A WebSocket stream event that is over
   `maxFrameBytes` or can't be encoded as JSON (`NaN`) stops the server. Fail
   that call with an error frame and report the cause instead.
-- [ ] **BUG-011 · P1 · Bug:** A stream procedure whose cleanup throws after
-  a cancel or disconnect stops a WebSocket server. Report the error through
-  `onError` instead.
+- [x] **BUG-011 · P1 · Bug:** A stream procedure whose cleanup throws after
+  a cancel or disconnect stopped a WebSocket server, and an SSE one after an
+  event that can't be encoded. The error now goes to `onError`. A WebSocket
+  connection also hung on closing, and so did shutdown, while a handler
+  waited for an input; closing no longer waits for handlers.
 - [ ] **SEC-015 · P1 · Security:** `maxActiveCallsPerConnection` forgets a
   call as soon as it is cancelled, though its handler still runs. A client
   that calls and cancels in a loop ran 2,000 handlers at once. Count a call

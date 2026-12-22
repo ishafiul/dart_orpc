@@ -28,6 +28,20 @@ Stream<List<int>> encodeSseResponseBody(
     }
   }
 
+  /// Cancels [events]. Never fails: an error its cleanup throws can't reach
+  /// the client any more, so it goes to [onError].
+  Future<void> stopEvents() async {
+    heartbeat?.cancel();
+    final events = subscription;
+    subscription = null;
+    try {
+      await events?.cancel();
+    } on Object catch (error, stack) {
+      if (error is RpcException && error.code == RpcErrorCode.cancelled) return;
+      onError?.call(error, stack);
+    }
+  }
+
   Future<void> terminateWithError(Object error, StackTrace stack) async {
     if (terminated) {
       return;
@@ -46,8 +60,7 @@ Stream<List<int>> encodeSseResponseBody(
       'event: dart-orpc-error\n'
       'data: ${jsonEncode(encoding.json)}\n\n',
     );
-    heartbeat?.cancel();
-    await subscription?.cancel();
+    await stopEvents();
     await controller.close();
   }
 
@@ -70,8 +83,7 @@ Stream<List<int>> encodeSseResponseBody(
     terminated = true;
     cancellationRegistration?.dispose();
     cancellationRegistration = null;
-    heartbeat?.cancel();
-    await subscription?.cancel();
+    await stopEvents();
     if (!controller.isClosed) {
       await controller.close();
     }
@@ -118,8 +130,7 @@ Stream<List<int>> encodeSseResponseBody(
       terminated = true;
       cancellationRegistration?.dispose();
       cancellationRegistration = null;
-      heartbeat?.cancel();
-      await subscription?.cancel();
+      await stopEvents();
     },
   );
 

@@ -255,8 +255,8 @@ final class _RpcWebSocketConnection {
   Future<void> run() async {
     _incoming = socket.listen(
       _onMessage,
-      onError: (_, _) => unawaited(_terminate()),
-      onDone: () => unawaited(_terminate()),
+      onError: (_, _) => _terminate(),
+      onDone: () => _terminate(),
       cancelOnError: true,
     );
     await done;
@@ -351,6 +351,7 @@ final class _RpcWebSocketConnection {
     }
 
     final call = _ActiveServerCall(
+      method: frame.method,
       observation: _observe(frame),
       streaming: frame.kind != RpcWebSocketCallKind.unary,
     );
@@ -532,7 +533,7 @@ final class _RpcWebSocketConnection {
   void _rejectDuplicate(String id) {
     final existing = _removeCall(id, disconnected: true);
     existing?.cancellation.cancel();
-    unawaited(_cancelSubscription(existing?.subscription));
+    if (existing != null) unawaited(_stop(id, existing));
     _sendError(
       id,
       RpcException.conflict('RPC call id "$id" is already active.'),
@@ -751,7 +752,7 @@ final class _RpcWebSocketConnection {
       return;
     }
     call.cancellation.cancel();
-    await _cancelSubscription(call.subscription);
+    await _stop(id, call);
     _sendError(
       id,
       RpcException.resourceExhausted(
@@ -767,13 +768,28 @@ final class _RpcWebSocketConnection {
       return;
     }
     call.cancellation.cancel();
-    await _cancelSubscription(call.subscription);
+    await _stop(id, call);
   }
 
   Future<void> _finish(String id) async {
     final call = _removeCall(id);
-    call?.cancellation.cancel();
-    await _cancelSubscription(call?.subscription);
+    if (call == null) {
+      return;
+    }
+    call.cancellation.cancel();
+    await _stop(id, call);
+  }
+
+  /// Ends every call because the connection is going away. It does not wait
+  /// for their handlers, which may be waiting for an input themselves.
+  void _stopAll() {
+    final calls = Map.of(_calls);
+    _calls.clear();
+    for (final MapEntry(key: id, value: call) in calls.entries) {
+      call.cancellation.cancel();
+      call.end(disconnected: true);
+      unawaited(_stop(id, call));
+    }
   }
 
   void beginDrain() {
@@ -786,12 +802,7 @@ final class _RpcWebSocketConnection {
     }
     _closed = true;
     await _incoming?.cancel();
-    for (final call in _calls.values.toList(growable: false)) {
-      call.cancellation.cancel();
-      call.end(disconnected: true);
-      await _cancelSubscription(call.subscription);
-    }
-    _calls.clear();
+    _stopAll();
     try {
       await _writer.close(code, _closeReason(reason));
     } on Object catch (error, stackTrace) {
@@ -803,7 +814,7 @@ final class _RpcWebSocketConnection {
     }
   }
 
-  Future<void> _terminate() async {
+  void _terminate() {
     if (_closed) {
       if (!_done.isCompleted) {
         _done.complete();
@@ -811,12 +822,7 @@ final class _RpcWebSocketConnection {
       return;
     }
     _closed = true;
-    for (final call in _calls.values.toList(growable: false)) {
-      call.cancellation.cancel();
-      call.end(disconnected: true);
-      await _cancelSubscription(call.subscription);
-    }
-    _calls.clear();
+    _stopAll();
     _writer.dispose();
     if (!_done.isCompleted) {
       _done.complete();
@@ -847,16 +853,18 @@ final class _RpcWebSocketConnection {
         mapError: baseContext.binding(rpcErrorMapperKey),
       );
 
-  static Future<void> _cancelSubscription(
-    StreamSubscription<Object?>? subscription,
-  ) async {
+  /// Stops the stream of [call]. Never fails: an error its cleanup throws is
+  /// the procedure's, so it is reported.
+  Future<void> _stop(String id, _ActiveServerCall call) async {
+    final subscription = call.subscription;
     try {
       subscription?.resume();
       await subscription?.cancel();
-    } on RpcException catch (error) {
-      if (error.code != RpcErrorCode.cancelled) {
-        rethrow;
+    } on Object catch (error, stackTrace) {
+      if (error is RpcException && error.code == RpcErrorCode.cancelled) {
+        return;
       }
+      reportError(error, stackTrace, rpcMethod: call.method, callId: id);
     }
   }
 }
@@ -882,9 +890,13 @@ final class _Oversize extends _ErrorEnqueue {
 }
 
 final class _ActiveServerCall {
-  _ActiveServerCall({required this.observation, required this.streaming})
-    : _watch = observation == null ? null : (Stopwatch()..start());
+  _ActiveServerCall({
+    required this.method,
+    required this.observation,
+    required this.streaming,
+  }) : _watch = observation == null ? null : (Stopwatch()..start());
 
+  final String method;
   final RpcCancellationSource cancellation = RpcCancellationSource();
   final RpcCallObservation? observation;
   final bool streaming;

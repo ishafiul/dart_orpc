@@ -13,6 +13,7 @@ Stream<List<int>> cancellableChunks(
   StreamSubscription<List<int>>? subscription;
   var ended = false;
   var failed = false;
+  var cleanupErrorSent = false;
   controller = StreamController<List<int>>(
     onListen: () {
       if (signal.isCancelled) {
@@ -35,7 +36,14 @@ Stream<List<int>> cancellableChunks(
         signal.cancelled.then((_) async {
           if (!ended) {
             ended = true;
-            await subscription?.cancel();
+            try {
+              await subscription?.cancel();
+            } on Object catch (error, stack) {
+              // Nobody awaits this, so an error of the input's cleanup goes
+              // to the listener.
+              cleanupErrorSent = true;
+              controller.addError(error, stack);
+            }
             await controller.close();
           }
         }),
@@ -46,7 +54,12 @@ Stream<List<int>> cancellableChunks(
     onCancel: () async {
       if (!ended && !failed && !signal.isCancelled) onConsumerCancel?.call();
       ended = true;
-      await subscription?.cancel();
+      try {
+        await subscription?.cancel();
+      } on Object {
+        // Also runs when the stream is done, after its errors.
+        if (!cleanupErrorSent) rethrow;
+      }
     },
   );
   return controller.stream;
