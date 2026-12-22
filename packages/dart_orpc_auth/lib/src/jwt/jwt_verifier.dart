@@ -252,7 +252,8 @@ final class JwtVerifier {
       if (requireExpiration) {
         _fail(JwtFailure.expired, 'The token has no exp claim.');
       }
-    } else if (!now.isBefore(expiresAt.add(leeway))) {
+    } else if (now.difference(expiresAt) >= leeway) {
+      // Not `expiresAt.add(leeway)`, which can lie beyond the last DateTime.
       _fail(JwtFailure.expired, 'The token expired at $expiresAt.');
     }
     final notBefore = _numericDate(claims, 'nbf');
@@ -286,8 +287,10 @@ final class JwtVerifier {
         'The audience $audience names none of $audiences.',
       );
     }
-    if (claims['sub'] case final Object subject when subject is! String) {
-      _fail(JwtFailure.invalidClaim, 'The sub claim is not a string.');
+    for (final name in const ['sub', 'jti']) {
+      if (claims[name] case final Object value when value is! String) {
+        _fail(JwtFailure.invalidClaim, 'The $name claim is not a string.');
+      }
     }
   }
 }

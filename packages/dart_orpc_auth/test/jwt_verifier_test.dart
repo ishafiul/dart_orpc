@@ -283,6 +283,24 @@ void main() {
 
       expect(_verifier().verify(token), _rejectedAs(JwtFailure.invalidClaim));
     });
+
+    test(
+      'When exp is the last date there is Then the token is valid',
+      () async {
+        final token = signToken(validClaims({'exp': 8.64e12}));
+
+        expect(
+          (await _verifier().verify(token)).expiresAt,
+          DateTime.fromMillisecondsSinceEpoch(8640000000000000, isUtc: true),
+        );
+      },
+    );
+
+    test('When exp is the first date there is Then the token expired', () {
+      final token = signToken(validClaims({'exp': -8.64e12}));
+
+      expect(_verifier().verify(token), _rejectedAs(JwtFailure.expired));
+    });
   });
 
   group('Given issuer and audience checks', () {
@@ -315,6 +333,12 @@ void main() {
         _verifier().verify(token),
         _rejectedAs(JwtFailure.invalidAudience),
       );
+    });
+
+    test('When jti is not a string Then the claim is invalid', () {
+      final token = signToken(validClaims({'jti': 7}));
+
+      expect(_verifier().verify(token), _rejectedAs(JwtFailure.invalidClaim));
     });
 
     test('When aud is not a string or strings Then the claim is invalid', () {

@@ -300,7 +300,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
   generated code, which then is not valid Dart.
 - [ ] **OBS-004 · P3 · Bug:** One `NaN` or infinite log attribute makes the
   OTLP exporter drop the whole batch.
-- [ ] **AUTH-008 · P3 · Bug:** A verified token whose `jti` is not a string
+- [x] **AUTH-008 · P3 · Bug:** A verified token whose `jti` is not a string
   throws a `TypeError` when `VerifiedJwt.id` is read, and an `exp` at the
   largest date fails with an `ArgumentError`. Reject the first as an invalid
   claim and accept the second.
