@@ -9,7 +9,7 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
-  analyzer: ^14.7.0
+  analyzer: ^14.8.0
   build: ^4.0.11
   dart_orpc_annotations: ^0.1.0-dev.7
   dart_orpc_core: ^0.1.0-dev.12
