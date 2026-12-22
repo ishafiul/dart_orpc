@@ -158,9 +158,10 @@ heartbeats provide detection even while no application events are flowing;
 disabling heartbeats delays detection until another write. No adapter can
 forcibly stop an arbitrary Dart Future.
 
-Rate limiting uses a bounded process-local fixed-window store, keyed by direct
-peer address unless a `key` function is supplied. `maxKeys` bounds identities;
-new identities are rejected while full. Multiple processes need coordinated
+Rate limiting uses a bounded process-local sliding-window store, keyed by the
+direct peer address (an IPv6 peer by its /64 prefix) unless a `key` function is
+supplied. `maxKeys` bounds identities; when full, a new identity evicts the one
+admitted least recently instead of being refused. Multiple processes need coordinated
 application/proxy limits when a shared quota is required. Rejections include
 `Retry-After`. Admission limits and rate limits are independent.
 

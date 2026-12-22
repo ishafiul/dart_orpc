@@ -271,52 +271,44 @@ void main() {
     },
   );
 
-  test(
-    'repeated rate-limit hits preserve sliding expiry and identity capacity',
-    () {
-      var now = DateTime.utc(2026);
-      final limiter = RpcHttpRateLimiter(
-        const RpcHttpRateLimitOptions(
-          maxRequests: 3,
-          maxKeys: 2,
-          window: Duration(seconds: 10),
-        ),
-        clock: () => now,
-      );
-      const one = RpcHttpRequest(
-        method: 'GET',
-        path: '/',
-        remoteAddress: 'one',
-      );
-      const two = RpcHttpRequest(
-        method: 'GET',
-        path: '/',
-        remoteAddress: 'two',
-      );
-      const three = RpcHttpRequest(
-        method: 'GET',
-        path: '/',
-        remoteAddress: 'three',
-      );
-      expect(limiter.check(one), isNull);
-      now = now.add(const Duration(seconds: 2));
+  test('repeated rate-limit hits preserve sliding expiry and evict the oldest identity', () {
+    var now = DateTime.utc(2026);
+    final limiter = RpcHttpRateLimiter(
+      const RpcHttpRateLimitOptions(
+        maxRequests: 3,
+        maxKeys: 2,
+        window: Duration(seconds: 10),
+      ),
+      clock: () => now,
+    );
+    const one = RpcHttpRequest(method: 'GET', path: '/', remoteAddress: 'one');
+    const two = RpcHttpRequest(method: 'GET', path: '/', remoteAddress: 'two');
+    const three = RpcHttpRequest(
+      method: 'GET',
+      path: '/',
+      remoteAddress: 'three',
+    );
+    expect(limiter.check(one), isNull);
+    now = now.add(const Duration(seconds: 2));
+    expect(limiter.check(two), isNull);
+    expect(limiter.check(one), isNull);
+    expect(limiter.check(one), isNull);
+    expect(limiter.check(one), const Duration(seconds: 8));
+    // Refused hits do not extend the window.
+    expect(limiter.check(one), const Duration(seconds: 8));
+    now = now.add(const Duration(seconds: 8));
+    expect(limiter.check(one), isNull);
+    expect(limiter.check(one), const Duration(seconds: 2));
+    // Full: three evicts two, the identity admitted least recently.
+    expect(limiter.check(three), isNull);
+    expect(limiter.check(one), const Duration(seconds: 2));
+    // Two comes back with a fresh window, evicting one in turn.
+    for (var index = 0; index < 3; index++) {
       expect(limiter.check(two), isNull);
-      expect(limiter.check(one), isNull);
-      expect(limiter.check(one), isNull);
-      expect(limiter.check(one), const Duration(seconds: 8));
-      expect(limiter.check(three), isNotNull);
-      now = now.add(const Duration(seconds: 8));
-      expect(limiter.check(three), const Duration(seconds: 2));
-      expect(limiter.check(one), isNull);
-      expect(limiter.check(one), const Duration(seconds: 2));
-      now = now.add(const Duration(seconds: 2));
-      expect(limiter.check(three), isNull);
-      expect(limiter.check(two), const Duration(seconds: 8));
-      now = now.add(const Duration(seconds: 2));
-      expect(limiter.check(one), isNull);
-      expect(limiter.check(three), isNull);
-    },
-  );
+    }
+    expect(limiter.check(two), const Duration(seconds: 10));
+    expect(limiter.check(one), isNull);
+  });
 }
 
 bool _matches(String template, List<String> parts) {
