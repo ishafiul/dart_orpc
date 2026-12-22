@@ -36,8 +36,8 @@ Using serverOptions.cors makes CORS apply to adapter errors too, including rate 
 | `allowOrigin` | `*` | Simple wildcard/noncredentialed or exact-origin configuration |
 | `allowedOrigins` | Empty | Explicit list of accepted browser origins |
 | `allowOriginPredicate` | null | App function checking dynamic origins |
-| `allowMethods` | GET, POST, PUT, DELETE, PATCH, OPTIONS, HEAD | HTTP methods accepted by preflight |
-| `allowHeaders` | Content-Type, Authorization, X-Requested-With | Request headers accepted by preflight |
+| `allowMethods` | GET, POST, PUT, DELETE, PATCH, OPTIONS, HEAD | HTTP methods accepted by preflight; `*` for all, without credentials |
+| `allowHeaders` | Content-Type, Authorization, X-Requested-With | Request headers accepted by preflight; `*` for all but Authorization, without credentials |
 | `allowCredentials` | false | Allow browser credentialed access, such as cookies |
 | `exposeHeaders` | Empty | Response headers browser JavaScript may read |
 | `maxAge` | null | Preflight cache lifetime in seconds |

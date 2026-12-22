@@ -32,7 +32,14 @@ final class CorsOptions {
   final String allowOrigin;
   final List<String> allowedOrigins;
   final bool Function(String origin)? allowOriginPredicate;
+
+  /// The request methods a preflight accepts, or `*` for every one. As
+  /// browsers do, `*` counts as a plain name with [allowCredentials].
   final List<String> allowMethods;
+
+  /// The request headers a preflight accepts, or `*` for every one, except
+  /// `Authorization`, which browsers want listed by name. As browsers do,
+  /// `*` counts as a plain name with [allowCredentials].
   final List<String> allowHeaders;
   final bool allowCredentials;
   final List<String> exposeHeaders;

@@ -295,7 +295,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
   the call until the listener resumes, so the server keeps sending.
 - [x] **HTTP-018 · P2 · Bug:** `RpcHttpResponse.download` with a file name
   outside ASCII, such as `résumé.pdf`, answers `500`.
-- [ ] **HTTP-019 · P2 · Bug:** CORS with `*` in `allowMethods` or
+- [x] **HTTP-019 · P2 · Bug:** CORS with `*` in `allowMethods` or
   `allowHeaders` answers `403` to every preflight request, as `*` is compared
   like a name.
 - [ ] **GEN-012 · P3 · Bug:** A quote or `$` in an RPC method name,
