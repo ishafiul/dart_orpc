@@ -332,7 +332,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
   and schema mappings for the remaining Luthor annotations to OpenAPI output:
   `@IsUrl`, `@IsIp`, `@IsCuid`, `@IsCuid2`, `@IsEmoji`, `@StartsWith`,
   `@EndsWith`, `@Contains`, and `@IsFile`.
-- [ ] **CORE-002 · P2 · Feature:** Add procedure-level interceptors with access to
+- [x] **CORE-002 · P2 · Feature:** Add procedure-level interceptors with access to
   procedure metadata.
 - [x] **AUTH-003 · P1 · Feature:** Authenticate browser WebSocket connections.
   Browsers can't send handshake headers, and `RpcContext` doesn't expose the

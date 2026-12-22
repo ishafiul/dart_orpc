@@ -22,7 +22,9 @@ void _writeOverridesClass(StringBuffer buffer, _ModuleGenerationPlan context) {
     ..writeln('/// Replacements for the providers of an app built from')
     ..writeln('/// [${context.moduleName}], for tests.')
     ..writeln('///')
-    ..writeln('/// Each field that is set replaces that provider for everything')
+    ..writeln(
+      '/// Each field that is set replaces that provider for everything',
+    )
     ..writeln('/// that depends on it. The app does not build, initialize or')
     ..writeln('/// dispose a replacement: whoever passes it owns it.')
     ..writeln('final class $name {')
@@ -65,7 +67,9 @@ void _writeContainerClass(StringBuffer buffer, _ModuleGenerationPlan context) {
   }
   buffer
     ..writeln()
-    ..writeln('  /// Disposes what the container built, in reverse build order.')
+    ..writeln(
+      '  /// Disposes what the container built, in reverse build order.',
+    )
     ..writeln('  Future<void> dispose() => _scope.dispose();')
     ..writeln('}');
 }
@@ -136,8 +140,14 @@ void _writeLocalProcedureRegistry(
         'bidiStream' => 'RpcBidiStreamProcedure',
         _ => 'RpcUnaryProcedure',
       };
-      final invocationExpression =
-          'container.${controller.instanceName}.${procedure.methodName}(${procedure.serverInvocationArguments})';
+      final invocationExpression = _interceptedInvocation(
+        procedure,
+        'container.${controller.instanceName}.${procedure.methodName}(${procedure.serverInvocationArguments})',
+        // A stream of inputs is the handler's to read.
+        input: procedure.hasInput && !procedure.takesInputStream
+            ? 'input'
+            : null,
+      );
       buffer
         ..writeln(
           '    $procedureClass<$inputTypeCode, ${procedure.outputTypeCode}>(',

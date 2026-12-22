@@ -11,7 +11,7 @@ Do not write logging middleware. A middleware cannot see the RPC method, the mat
 
 Its type is RpcHttpHandler Function(RpcHttpHandler next). The returned handler receives RpcHttpRequest and returns `Future<RpcHttpResponse>`. `await next(request)` continues the chain; returning your own response stops it for that request.
 
-Guards are different: they inspect resolved procedure metadata/decoded input and control procedure access across supported transports. HTTP middleware is not authorization for later WebSocket calls.
+Guards are different: they inspect resolved procedure metadata/decoded input and control procedure access across supported transports. HTTP middleware is not authorization for later WebSocket calls. To run code around the procedure itself on every transport, use an [interceptor](/dart-orpc/handbook/guards#run-code-around-a-procedure).
 
 ## Create two middleware functions
 
