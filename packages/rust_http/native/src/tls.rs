@@ -58,7 +58,7 @@ pub fn server_config(
 mod tests {
     use super::*;
 
-    fn certified() -> rcgen::CertifiedKey {
+    fn certified() -> rcgen::CertifiedKey<rcgen::KeyPair> {
         rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap()
     }
 
@@ -68,7 +68,7 @@ mod tests {
 
         let config = server_config(
             certified.cert.pem().as_bytes(),
-            certified.key_pair.serialize_pem().as_bytes(),
+            certified.signing_key.serialize_pem().as_bytes(),
         )
         .unwrap();
 
@@ -81,7 +81,7 @@ mod tests {
     #[test]
     fn missing_or_broken_pem_is_reported() {
         let certified = certified();
-        let key = certified.key_pair.serialize_pem();
+        let key = certified.signing_key.serialize_pem();
         let certificate = certified.cert.pem();
 
         assert_eq!(
@@ -101,7 +101,7 @@ mod tests {
     #[test]
     fn a_key_that_does_not_fit_the_certificate_is_rejected() {
         let certificate = certified().cert.pem();
-        let other_key = certified().key_pair.serialize_pem();
+        let other_key = certified().signing_key.serialize_pem();
 
         assert_eq!(
             server_config(certificate.as_bytes(), other_key.as_bytes()).unwrap_err(),
