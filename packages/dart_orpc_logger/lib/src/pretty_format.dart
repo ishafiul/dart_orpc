@@ -60,15 +60,17 @@ final class RpcPrettyFormat {
   List<String> _accessColumns(RpcLogRecord record) {
     final attributes = record.attributes;
     final webSocket = attributes['network.transport'] == 'websocket';
-    final method = webSocket ? 'WS' : '${attributes['http.request.method']}';
+    final method = webSocket
+        ? 'WS'
+        : _escaped('${attributes['http.request.method']}');
     final status = attributes['http.response.status_code'];
     final seconds = attributes['http.server.request.duration'];
     return [
       _paint(method.padRight(6), _methodColour(method)),
-      '${attributes['url.path']}'.padRight(_pathWidth),
+      _escaped('${attributes['url.path']}').padRight(_pathWidth),
       _paint(
         switch (attributes['rpc.method']) {
-          final String rpcMethod => rpcMethod,
+          final String rpcMethod => _escaped(rpcMethod),
           _ => '',
         }.padRight(_rpcMethodWidth),
         _bold,
@@ -92,7 +94,7 @@ final class RpcPrettyFormat {
   List<String> _recordColumns(RpcLogRecord record) => [
     _paint(record.scope, _cyan),
     _paint(
-      record.message,
+      record.message.split('\n').map(_escaped).join('\n    '),
       record.severity.isAtLeast(RpcLogSeverity.warn) ? _bold : '',
     ),
     for (final MapEntry(:key, :value) in record.attributes.entries)
@@ -178,10 +180,10 @@ final class RpcPrettyFormat {
     _ => _green,
   };
 
-  String _value(Object value) => switch (value) {
+  String _value(Object value) => _escaped(switch (value) {
     Iterable() => '[${value.join(', ')}]',
     _ => '$value',
-  };
+  });
 
   String _clock(DateTime time) {
     final local = time.toLocal();
@@ -193,3 +195,23 @@ final class RpcPrettyFormat {
   String _paint(String text, String style) =>
       colors && style.isNotEmpty ? '\x1B[${style}m$text$_reset' : text;
 }
+
+/// [text] with its control characters written as escapes. Clients choose
+/// some of it, such as the name of the method they call, and could otherwise
+/// forge a log line or send the terminal commands.
+String _escaped(String text) => text.replaceAllMapped(
+  _controlCharacters,
+  (match) => switch (match[0]!) {
+    '\n' => r'\n',
+    '\r' => r'\r',
+    '\t' => r'\t',
+    final other when other.codeUnitAt(0) < 0x100 =>
+      '\\x${other.codeUnitAt(0).toRadixString(16).padLeft(2, '0')}',
+    final other => '\\u${other.codeUnitAt(0).toRadixString(16)}',
+  },
+);
+
+/// Also the marks that reorder or break lines of text.
+final _controlCharacters = RegExp(
+  r'[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]',
+);
