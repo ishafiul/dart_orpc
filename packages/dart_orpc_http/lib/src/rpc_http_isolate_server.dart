@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'rpc_http_app.dart';
+import 'rpc_http_server.dart';
 import 'rpc_http_options.dart';
 
 /// Boots independent apps; limits, metrics, and DI singletons are worker-local.
