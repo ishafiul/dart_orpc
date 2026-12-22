@@ -1,3 +1,7 @@
+## 0.1.0-dev.25
+
+ - Update a dependency to the latest release.
+
 ## 0.1.0-dev.24
 
  - **DOCS**(dart_orpc): describe the package on pub.dev and mark the TypeScript client as released.

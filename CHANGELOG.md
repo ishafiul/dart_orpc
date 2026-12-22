@@ -15,6 +15,52 @@ Packages with breaking changes:
 
 Packages with other changes:
 
+ - [`dart_orpc_core` - `v0.1.0-dev.15`](#dart_orpc_core---v010-dev15)
+ - [`dart_orpc` - `v0.1.0-dev.25`](#dart_orpc---v010-dev25)
+ - [`dart_orpc_auth` - `v0.1.0-dev.5`](#dart_orpc_auth---v010-dev5)
+ - [`dart_orpc_client` - `v0.1.0-dev.16`](#dart_orpc_client---v010-dev16)
+ - [`dart_orpc_contract` - `v0.1.0-dev.6`](#dart_orpc_contract---v010-dev6)
+ - [`dart_orpc_generator` - `v0.1.0-dev.21`](#dart_orpc_generator---v010-dev21)
+ - [`dart_orpc_http` - `v0.1.0-dev.23`](#dart_orpc_http---v010-dev23)
+ - [`dart_orpc_luthor` - `v0.1.0-dev.15`](#dart_orpc_luthor---v010-dev15)
+ - [`dart_orpc_openapi` - `v0.1.0-dev.16`](#dart_orpc_openapi---v010-dev16)
+ - [`dart_orpc_websocket` - `v0.1.0-dev.24`](#dart_orpc_websocket---v010-dev24)
+ - [`dart_orpc_logger` - `v0.1.0-dev.13`](#dart_orpc_logger---v010-dev13)
+
+Packages with dependency updates only:
+
+> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
+
+ - `dart_orpc` - `v0.1.0-dev.25`
+ - `dart_orpc_auth` - `v0.1.0-dev.5`
+ - `dart_orpc_client` - `v0.1.0-dev.16`
+ - `dart_orpc_contract` - `v0.1.0-dev.6`
+ - `dart_orpc_generator` - `v0.1.0-dev.21`
+ - `dart_orpc_http` - `v0.1.0-dev.23`
+ - `dart_orpc_luthor` - `v0.1.0-dev.15`
+ - `dart_orpc_openapi` - `v0.1.0-dev.16`
+ - `dart_orpc_websocket` - `v0.1.0-dev.24`
+ - `dart_orpc_logger` - `v0.1.0-dev.13`
+
+---
+
+#### `dart_orpc_core` - `v0.1.0-dev.15`
+
+ - **FIX**(core): stop context.invoke letting the client override explicit header-bound input.
+
+
+## 2026-12-23
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
  - [`dart_orpc` - `v0.1.0-dev.24`](#dart_orpc---v010-dev24)
 
 ---
