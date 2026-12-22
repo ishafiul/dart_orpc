@@ -10,14 +10,28 @@ dart run dart_orpc_cli:dart_orpc --help
 
 ## Create an app
 
-Generate a minimal hello-world server:
-
 ```sh
 dart_orpc create hello_app
 cd hello_app
-dart run build_runner build
 dart run bin/server.dart
 ```
 
-The generated app exposes `hello.say` through `POST /rpc` and `GET /hello`.
-Pass `--no-pub-get` to skip dependency resolution during creation.
+Then open <http://127.0.0.1:3000>. The app has one module, `hello`, served over
+RPC and `GET /hello/:name`, an HTML page that calls it, tests, a CI workflow
+and a `.gitignore`.
+
+`create` gets the latest dependencies, generates the code and lints the app
+with `dart_orpc_lints`. The lint rules are always on, and the app's CI fails on
+any issue. `--no-pub-get` only writes the files.
+
+## Changing the template
+
+The app is in `template/`, under the name `orpc_starter`. The published package
+has no such folder, so the files are embedded in
+`lib/src/project_template_files.dart`. After a change, run:
+
+```sh
+dart run tool/embed_template.dart
+dart test
+dart test --run-skipped --tags e2e # creates an app, checks it and calls it
+```

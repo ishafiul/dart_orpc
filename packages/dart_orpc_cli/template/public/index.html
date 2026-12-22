@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>orpc_starter</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/style.css">
+    <script src="/main.js" type="module"></script>
+  </head>
+  <body>
+    <main>
+      <h1>orpc_starter is running</h1>
+      <p>This page calls <code>GET /hello/:name</code>, which is defined in <code>lib/src/hello/hello_controller.dart</code>.</p>
+
+      <form id="hello-form">
+        <label for="name">Your name</label>
+        <div class="row">
+          <input id="name" name="name" value="World" required autocomplete="given-name" enterkeyhint="send" aria-describedby="result">
+          <button type="submit">Say hello</button>
+        </div>
+        <p id="result" role="status"></p>
+      </form>
+
+      <p class="links">
+        <a href="/docs">API docs</a>
+        <a href="/openapi.json">OpenAPI</a>
+        <a href="https://shafi.dev/dart-orpc">dart_orpc guide</a>
+      </p>
+    </main>
+  </body>
+</html>

@@ -6,3 +6,6 @@ analyzer:
     - examples/**
     # Third-party reference sources, gitignored.
     - resources/**
+    # The app `dart_orpc create` writes. It isn't a workspace package; the
+    # e2e test in dart_orpc_cli creates, lints and runs it.
+    - packages/dart_orpc_cli/template/**

@@ -361,6 +361,12 @@ No item in progress.
 No blocked items.
 
 ## Done
+- [x] **CLI-002 · P1 · Feature:** `dart_orpc create` writes an app that is
+  ready to work on: one validated `hello` module, an HTML page, tests, a CI
+  workflow, `.gitignore`, and both lint packages, always on. It gets the
+  latest dependencies, generates the code and fails on any lint issue. The
+  template is a real app in `packages/dart_orpc_cli/template`, embedded in the
+  CLI, and a nightly job creates, checks and runs an app.
 - [x] **BUG-009 · P1 · Bug:** REST path parameters are percent-decoded. The
   path is split into segments before decoding, so `%2F` stays inside its
   parameter, and an escape that is not UTF-8 is a `BAD_REQUEST`.

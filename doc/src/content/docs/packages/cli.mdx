@@ -21,10 +21,30 @@ dart run dart_orpc_cli:dart_orpc --help
 
 ```sh
 dart_orpc create hello_app
-dart_orpc create another_app --no-pub-get
+dart_orpc create services/another_app
 ```
 
-Requires one destination path with a valid lowercase Dart package basename. Refuses non-empty directories. Creates a minimal controller, module graph, app export, and server, then runs pub get unless disabled. Run code generation before starting it. Review template dependency constraints when using newer checkout features.
+Writes an app that runs right away, then:
+
+1. raises its dependencies to their latest versions, with `dart pub upgrade --major-versions --tighten`
+2. generates its code
+3. lints it, and fails if there is any issue
+
+| File | What it is |
+| --- | --- |
+| `bin/server.dart` | Starts the server on `PORT`, or 3000 |
+| `lib/src/hello/` | The one module: a controller, a service and validated DTOs |
+| `public/` | An HTML page, served at `/`, that calls the API |
+| `test/hello_test.dart` | Tests through the generated client |
+| `analysis_options.yaml` | Turns on `dart_orpc_lints` and `strict_dart_lints` |
+| `.github/workflows/ci.yml` | Checks formatting, lints and tests every push to `main` and pull request |
+| `.gitignore` | Ignores build output, generated code, secrets and IDE files; keeps `pubspec.lock` |
+
+There is no option to leave the lint rules out. See [Strict Linting](/dart-orpc/guides/strict-linting) for what they check. `serve` and `watch` don't lint, so an unfinished edit never stops your server.
+
+The last part of the path is the package name: lowercase letters, digits and underscores, and not a Dart keyword or the name of a package the app uses. The folder must be new or empty. If a step fails, the files stay, and the command prints what is left to run.
+
+`--no-pub-get` only writes the files, such as when you are offline, and prints the remaining steps.
 
 ## serve
 
