@@ -22,6 +22,7 @@ final class BindConfig {
     required this.maxBodySize,
     required this.maxMultipartSize,
     required this.bodyTimeout,
+    this.minBodyBytesPerSecond = 0,
     required this.maxConnections,
     required this.idleTimeout,
     this.shared = false,
@@ -43,6 +44,10 @@ final class BindConfig {
 
   /// Max idle time between body bytes.
   final Duration bodyTimeout;
+
+  /// Least average body bytes per second once [bodyTimeout] has passed,
+  /// or 0 for no minimum.
+  final int minBodyBytesPerSecond;
 
   /// Max open connections, or null for no limit.
   final int? maxConnections;

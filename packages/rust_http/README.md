@@ -227,8 +227,15 @@ runtime statically.
   allowed body (and at least 16 MiB) across its streams; a stream that
   would pass that is refused with `REFUSED_STREAM`, which clients may
   retry.
+- `bodyTimeout` restarts with every byte, so on its own a client could
+  hold a request open by trickling a byte just before each timeout. Once
+  `bodyTimeout` has passed, a body must also average
+  `minBodyBytesPerSecond` (240 by default) or it gets `408`.
+- At most `maxConnections` connections are open, 10000 by default. Pass
+  `null` for no limit.
 - Set limits that fit your app: `maxBodySize`, `maxMultipartSize`,
-  `bodyTimeout`, `maxConnections` and `idleTimeout`.
+  `bodyTimeout`, `minBodyBytesPerSecond`, `maxConnections` and
+  `idleTimeout`.
 - `request.uri` is the target as sent: `..` is not removed. Check paths
   before using them for files.
 - Framing ambiguities that could smuggle requests get `400`: two different

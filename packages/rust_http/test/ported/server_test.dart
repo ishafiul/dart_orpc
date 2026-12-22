@@ -563,6 +563,8 @@ void main() {
       maxBodySize: 10,
       maxMultipartSize: 100,
       bodyTimeout: const Duration(milliseconds: 200),
+      // This test is about the idle timeout alone.
+      minBodyBytesPerSecond: 0,
     );
     small.listen(handle);
     String body = 'a' * 50;
@@ -606,6 +608,42 @@ void main() {
     String slow = await raw(small.port, '${post('text/plain', 5)}ab');
     expect(slow, startsWith('HTTP/1.1 408'));
     await small.close();
+  });
+
+  test('a body trickled below minBodyBytesPerSecond gets 408', () async {
+    RustHttpServer strict = await RustHttpServer.bind(
+      0,
+      address: '127.0.0.1',
+      bodyTimeout: const Duration(milliseconds: 300),
+      minBodyBytesPerSecond: 1000,
+    );
+    strict.listen(handle);
+    Socket trickle = await Socket.connect('127.0.0.1', strict.port);
+    trickle.write(
+      'POST /echo HTTP/1.1\r\nHost: a\r\nContent-Length: 100\r\n\r\n',
+    );
+    List<int> answer = <int>[];
+    StreamSubscription<List<int>> reading = trickle.listen(
+      answer.addAll,
+      onError: (Object _) {},
+    );
+    Stopwatch watch = Stopwatch()..start();
+    // A byte every 100 ms never idles for 300 ms, but is 10 bytes a second.
+    while (answer.isEmpty && watch.elapsed < const Duration(seconds: 5)) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      try {
+        trickle.write('a');
+        await trickle.flush();
+      } on SocketException {
+        break;
+      }
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await reading.cancel();
+    trickle.destroy();
+    expect(latin1.decode(answer), startsWith('HTTP/1.1 408'));
+    expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    await strict.close();
   });
 
   test('a large body and response (5 MB)', () async {
@@ -768,6 +806,10 @@ void main() {
     );
     await expectLater(
       RustHttpServer.bind(0, idleTimeout: Duration.zero),
+      throwsArgumentError,
+    );
+    await expectLater(
+      RustHttpServer.bind(0, minBodyBytesPerSecond: -1),
       throwsArgumentError,
     );
   });

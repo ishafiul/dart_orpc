@@ -44,7 +44,8 @@ Numbers above are examples; choose capacity from measured workload, stream count
 - `serverOptions.handlerTimeout`: disabled by default; bounds response creation including context, guards, and middleware. Does not bound returned stream lifetime.
 - `serverOptions.maxHeaderBytes`: optional application header-size policy.
 - `serverOptions.idleTimeout`: 30 seconds by default. Closes keep-alive connections that stay idle, and bounds how long a request head may take to arrive. Behind a proxy or load balancer, set it above the proxy's own idle timeout (for example 65 seconds for Nginx or AWS ALB), so the server never closes a connection the proxy is about to reuse.
-- `serverOptions.maxConnections`: unlimited by default. At the limit the server stops accepting until a connection closes; new clients wait in the OS listen queue instead of being refused.
+- `serverOptions.maxConnections`: 10000 by default; `null` removes the limit. At the limit the server stops accepting until a connection closes; new clients wait in the OS listen queue instead of being refused.
+- `serverOptions.minBodyBytesPerSecond`: 240 by default. Once the native body timeout has passed (about two minutes, or the longest of `bodyTimeout` and `requestBodyIdleTimeout`), a request body must average at least this many bytes per second or it gets 408. This stops a client from holding a request open by trickling a byte just before each timeout ("slow POST"). `0` turns it off.
 - Low-level `RpcHttpApp.maxRequestBodyBytes`: default 1 MiB. The generated `buildRpcApp` helper currently does not expose this argument. Do not copy it into the helper call.
 
 Timeouts and disconnects signal cooperative cancellation. Arbitrary Futures may continue unless their implementation observes it.

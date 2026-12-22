@@ -2,6 +2,7 @@ import 'dart:collection';
 import 'dart:io';
 
 import 'package:dart_orpc_core/dart_orpc_core.dart';
+import 'package:rust_http/rust_http.dart' show RustHttpServer;
 
 import 'rpc_http_handler.dart';
 import 'middleware/cors.dart';
@@ -20,7 +21,8 @@ final class RpcHttpServerOptions {
     this.compress = false,
     this.rateLimit,
     this.idleTimeout,
-    this.maxConnections,
+    this.maxConnections = RustHttpServer.defaultMaxConnections,
+    this.minBodyBytesPerSecond = RustHttpServer.defaultMinBodyBytesPerSecond,
     this.mapError,
     this.csrf,
   });
@@ -46,10 +48,17 @@ final class RpcHttpServerOptions {
   /// closes a connection the proxy is about to reuse.
   final Duration? idleTimeout;
 
-  /// The most connections the server keeps open. At the limit it stops
-  /// accepting until one closes, and new clients wait in the OS listen queue.
-  /// Null means no limit.
+  /// The most connections the server keeps open, 10000 by default. At the
+  /// limit it stops accepting until one closes, and new clients wait in the
+  /// OS listen queue. Null means no limit.
   final int? maxConnections;
+
+  /// The least average rate, in bytes per second, at which a request body
+  /// must arrive once the native body timeout (about two minutes, or the
+  /// longest of [bodyTimeout] and `requestBodyIdleTimeout`) has passed;
+  /// 240 by default. A slower body gets `408`, so a client that trickles a
+  /// byte now and then cannot hold a request open. 0 turns it off.
+  final int minBodyBytesPerSecond;
 
   /// Turns application exceptions into the [RpcException] clients get, for
   /// HTTP RPC, REST, SSE and WebSocket calls alike. Errors it returns null

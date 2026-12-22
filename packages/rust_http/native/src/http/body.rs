@@ -46,6 +46,8 @@ pub struct BodyReader {
     too_big: bool,
     whole: bool,
     streaming: bool,
+    /// When the body began, for the minimum body rate.
+    started: Instant,
     /// When the last body bytes came, for the body timeout.
     last_progress: Instant,
 }
@@ -73,6 +75,7 @@ impl BodyReader {
             too_big: false,
             whole: false,
             streaming: false,
+            started: now,
             last_progress: now,
         }
     }
@@ -92,6 +95,12 @@ impl BodyReader {
     #[must_use]
     pub fn last_progress(&self) -> Instant {
         self.last_progress
+    }
+
+    /// When the body times out under `limits`; see [`Limits::body_due`].
+    #[must_use]
+    pub fn due(&self, limits: &crate::limits::Limits) -> Instant {
+        limits.body_due(self.started, self.last_progress, self.seen)
     }
 
     /// Records that body bytes came at `now`.
