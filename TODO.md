@@ -344,7 +344,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
   continue anonymously when none is, and still reject a bad one. ShopChat
   needed separate `admin*` procedures because a public procedure can't tell
   whether a staff member is calling.
-- [ ] **AUTH-005 · P2 · DX:** A JWT signer to pair with `JwtVerifier.hmac`
+- [x] **AUTH-005 · P2 · DX:** A JWT signer to pair with `JwtVerifier.hmac`
   (claims, `exp`/`iat`/`iss`, HS256), so apps that verify with
   `dart_orpc_auth` don't need `dart_jsonwebtoken` only to issue tokens.
 - [x] **CORE-005 · P3 · DX:** `EnvReader` helpers for optional strings and

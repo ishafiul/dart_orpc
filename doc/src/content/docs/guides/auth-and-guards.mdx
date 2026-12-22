@@ -85,6 +85,21 @@ This assumes an application `AppConfig`, `AuthUser` and `authUserKey`. List the 
 - **Algorithms.** HMAC (`HS256`/`384`/`512`), RSA (`RS*`, `PS*`) and ECDSA (`ES256`/`384`/`512`). Each key verifies only its own algorithm, so `alg: none` and algorithm-confusion tokens fail. HMAC secrets must be at least as long as the hash (32 bytes for `HS256`), and RSA keys at least 2048 bits.
 - **Claims.** `exp` is required unless `requireExpiration: false`; `exp` and `nbf` allow `leeway` (30 seconds by default) of clock skew. `issuers` and `audiences` restrict `iss` and `aud` when they are not empty.
 
+An app that issues its own tokens signs them with `JwtSigner.hmac`, the pair of `JwtVerifier.hmac`:
+
+```dart
+final signer = JwtSigner.hmac(
+  utf8.encode(config.jwtSecret),
+  issuer: config.issuer,
+  audiences: {'shop-api'},
+  lifetime: const Duration(minutes: 15),
+);
+
+final token = signer.sign(subject: user.id, claims: {'role': user.role});
+```
+
+The signer sets `iat`, `exp`, `iss` and `aud`; `sign` takes `subject`, `id` (`jti`), `notBefore` and a `lifetime` for one token. Putting a registered claim in `claims` throws. The client can read every claim, so keep secrets out of them. `keyId` sets the `kid` header, for a verifier that holds several keys while they rotate.
+
 A missing token, a rejected token, or a `null` principal fails the call with `UNAUTHORIZED` and a generic message. The reason, a `JwtVerificationException` with a `JwtFailure` such as `expired`, is the exception's server-only `diagnostic`, so it reaches `onError` but never the client.
 
 `ApiKeyAuthGuard<P>` does the same for an API key header, `x-api-key` by default. `ApiKeySet` maps a fixed set of keys to principals, keeping only their SHA-256 hashes and comparing in constant time; `ApiKeySet.hashed` takes hashes from configuration (`hashApiKey` computes them):
