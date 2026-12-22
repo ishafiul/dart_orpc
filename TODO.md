@@ -229,7 +229,7 @@ no finding.
 - [x] **SEC-020 · P2 · Security:** The RPC method name a client sends
   reaches the pretty console log as it is, so it can forge log lines and send
   terminal escape codes. Escape control characters.
-- [ ] **AUTH-006 · P2 · Security:** `RemoteJwks` waits forever for a
+- [x] **AUTH-006 · P2 · Security:** `RemoteJwks` waits forever for a
   provider that stalls in the middle of its answer, reads a body of any
   size, and fetches again for every request while the provider is down.
 - [ ] **AUTH-007 · P2 · Bug:** Keys without the optional `alg` in a JWKS

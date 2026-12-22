@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart' as jose;
 import 'package:dart_orpc_auth/dart_orpc_auth.dart';
@@ -270,6 +272,71 @@ void main() {
         _verifier(failing).verify(tokenFor('old')),
         throwsA(isA<StateError>()),
       );
+    });
+
+    test('When the first fetch fails Then the provider is asked again after '
+        'a second', () async {
+      var online = false;
+      final failing = RemoteJwks(
+        Uri.parse('https://issuer.test/jwks.json'),
+        clock: () => clock,
+        fetch: (uri) async {
+          fetches++;
+          return online ? {'keys': served} : throw StateError('offline');
+        },
+      );
+      final verifier = _verifier(failing, clock: () => clock);
+
+      for (var call = 0; call < 5; call++) {
+        await expectLater(
+          verifier.verify(tokenFor('old')),
+          throwsA(isA<StateError>()),
+        );
+      }
+      expect(fetches, 1);
+
+      online = true;
+      clock = clock.add(const Duration(seconds: 1));
+      expect((await verifier.verify(tokenFor('old'))).keyId, 'old');
+      expect(fetches, 2);
+    });
+  });
+
+  group('Given an identity provider that misbehaves', () {
+    Future<Uri> serve(void Function(Socket client) answer) async {
+      final server = await ServerSocket.bind('127.0.0.1', 0);
+      addTearDown(server.close);
+      server.listen((client) {
+        addTearDown(client.destroy);
+        client.listen((_) {}, onError: (_) {});
+        client.done.ignore();
+        answer(client);
+      });
+      return Uri.parse('http://127.0.0.1:${server.port}/jwks.json');
+    }
+
+    Future<void> fetch(Uri uri) => RemoteJwks(
+      uri,
+      fetchTimeout: const Duration(milliseconds: 300),
+    ).keysFor(algorithm: JwtAlgorithm.rs256, keyId: 'a');
+
+    test('When its answer stalls Then the fetch times out', () async {
+      final uri = await serve(
+        (client) =>
+            client.write('HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\n{'),
+      );
+
+      await expectLater(fetch(uri), throwsA(isA<TimeoutException>()));
+    });
+
+    test('When its answer is huge Then the fetch fails', () async {
+      final uri = await serve(
+        (client) => client
+          ..write('HTTP/1.1 200 OK\r\ncontent-length: 2000000\r\n\r\n')
+          ..add(List.filled(2000000, 0x20)),
+      );
+
+      await expectLater(fetch(uri), throwsA(isA<HttpException>()));
     });
   });
 }
