@@ -54,15 +54,6 @@ dart run melos run dev:basic-app
 
 To preview the docs site, run `npm install` and `npm run dev` in `doc/`.
 
-## Design rules
-
-[AGENTS.md](AGENTS.md) has the full architecture rules. The ones that matter most in review:
-
-- **One source of truth.** RPC, REST, OpenAPI and the clients come from the same metadata. If they disagree, it's a bug.
-- **Build time over runtime.** Generate code instead of using reflection or manual registration.
-- **Typed public APIs.** Avoid `dynamic`.
-- **Clean package boundaries.** The client and contract packages must work in browsers, and `rust_http` knows nothing about dart_orpc.
-
 ## Commits and pull requests
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org), with the package as the scope:
