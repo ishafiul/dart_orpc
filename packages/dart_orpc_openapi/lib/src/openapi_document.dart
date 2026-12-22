@@ -413,7 +413,7 @@ JsonObject _requestContent(
   JsonSchemaGenerator schemas,
 ) {
   final registry = schemas.schemas;
-  if (input == null || !_containsFile(input, registry, {})) {
+  if (input == null || !registry.holdsFiles(input)) {
     return {
       'application/json': {'schema': schema},
     };
@@ -441,7 +441,7 @@ JsonObject _requestContent(
         }
       case DtoListType(element: DtoFileType()):
         variableParts.add('`$pointer/0`, `$pointer/1`, ...');
-      case final type when _typeContainsFile(type, registry, {}):
+      case final type when registry.typeHoldsFiles(type):
         variableParts.add('`$pointer/...`');
       default:
     }
@@ -493,42 +493,7 @@ JsonObject _jsonPartSchema(JsonObject schema, DtoSchemaMetadata input) {
 /// Whether [input] is sent as multipart form data: the test
 /// [_requestContent] uses, so documented errors and content agree.
 bool _isMultipartInput(DtoSchemaMetadata? input, JsonSchemaGenerator schemas) =>
-    input != null && _containsFile(input, schemas.schemas, {});
-
-bool _containsFile(
-  DtoSchemaMetadata schema,
-  DtoSchemaRegistry registry,
-  Set<String> visited,
-) {
-  if (!visited.add(schema.name)) return false;
-  final union = schema.union;
-  if (union != null) {
-    return union.variants.any(
-      (variant) => switch (registry[variant.component]) {
-        final component? => _containsFile(component, registry, visited),
-        null => false,
-      },
-    );
-  }
-  return schema.fields.any(
-    (field) => _typeContainsFile(field.type, registry, visited),
-  );
-}
-
-bool _typeContainsFile(
-  DtoFieldType type,
-  DtoSchemaRegistry registry,
-  Set<String> visited,
-) => switch (type) {
-  DtoFileType() => true,
-  DtoListType(:final element) => _typeContainsFile(element, registry, visited),
-  DtoMapType(:final value) => _typeContainsFile(value, registry, visited),
-  DtoObjectType(:final component) => switch (registry[component]) {
-    final schema? => _containsFile(schema, registry, visited),
-    null => false,
-  },
-  _ => false,
-};
+    input != null && schemas.schemas.holdsFiles(input);
 
 /// Adds [procedure]'s description and security requirements to [operation].
 void _describeOperation(JsonObject operation, ProcedureMetadata procedure) {

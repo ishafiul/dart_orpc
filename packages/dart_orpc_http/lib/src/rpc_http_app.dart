@@ -219,6 +219,7 @@ final class RpcHttpApp {
       sseFlushEachChunk: sseFlushEachChunk,
       encodeJsonToBytes: encodeJsonToBytes,
       mapError: serverOptions.mapError,
+      dtoSchemas: appMetadata?.dtoSchemas,
     );
     handler = rpcHttpHandlerWith(dispatch, this.middleware);
     // Without middleware, requests skip the Future the handler returns.

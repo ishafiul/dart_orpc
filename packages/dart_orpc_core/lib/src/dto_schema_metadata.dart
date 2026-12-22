@@ -293,6 +293,43 @@ final class DtoSchemaRegistry {
   DtoSchemaMetadata? forTypeCode(String typeCode) =>
       _byTypeCode[typeCode] ?? _schemas[typeCode];
 
+  /// Whether a value of [schema] can hold an `RpcFile`: a file field, or a
+  /// list, map, nested DTO or union variant that holds one.
+  ///
+  /// Only such inputs are sent as `multipart/form-data`: OpenAPI documents
+  /// them that way, and the HTTP adapter accepts multipart bodies for them
+  /// alone.
+  bool holdsFiles(DtoSchemaMetadata schema) => _holdsFiles(schema, {});
+
+  /// Whether a value of the field type [type] can hold an `RpcFile`, as for
+  /// [holdsFiles].
+  bool typeHoldsFiles(DtoFieldType type) => _typeHoldsFiles(type, {});
+
+  bool _holdsFiles(DtoSchemaMetadata schema, Set<String> visited) {
+    if (!visited.add(schema.name)) return false;
+    if (schema.union case final union?) {
+      return union.variants.any(
+        (variant) => switch (_schemas[variant.component]) {
+          final component? => _holdsFiles(component, visited),
+          null => false,
+        },
+      );
+    }
+    return schema.fields.any((field) => _typeHoldsFiles(field.type, visited));
+  }
+
+  bool _typeHoldsFiles(DtoFieldType type, Set<String> visited) =>
+      switch (type) {
+        DtoFileType() => true,
+        DtoListType(:final element) => _typeHoldsFiles(element, visited),
+        DtoMapType(:final value) => _typeHoldsFiles(value, visited),
+        DtoObjectType(:final component) => switch (_schemas[component]) {
+          final schema? => _holdsFiles(schema, visited),
+          null => false,
+        },
+        _ => false,
+      };
+
   late final Map<String, DtoSchemaMetadata> _byTypeCode = {
     for (final schema in _schemas.values)
       if (schema.typeCode case final typeCode?) typeCode: schema,

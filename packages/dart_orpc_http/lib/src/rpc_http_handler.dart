@@ -811,9 +811,11 @@ RpcHttpHandler createRpcHttpHandler({
   bool encodeJsonToBytes = false,
   Iterable<RpcHttpMiddleware> middleware = const [],
   RpcErrorMapper? mapError,
+  DtoSchemaRegistry? dtoSchemas,
 }) => rpcHttpHandlerWith(
   createRpcHttpDispatch(
     procedures: procedures,
+    dtoSchemas: dtoSchemas,
     restRoutes: restRoutes,
     openApiDocument: openApiDocument,
     openApiPath: openApiPath,
@@ -877,8 +879,10 @@ RpcHttpDispatch createRpcHttpDispatch({
   bool sseFlushEachChunk = true,
   bool encodeJsonToBytes = false,
   RpcErrorMapper? mapError,
+  DtoSchemaRegistry? dtoSchemas,
 }) {
   final effectiveRestRoutes = restRoutes ?? RestRouteRegistry(const []);
+  final multipartInputs = _MultipartInputs(dtoSchemas);
   // Handlers reach other procedures with `context.invoke`.
   if (bindings.get(rpcInvokerKey) == null) {
     bindings = bindings.withValue(
@@ -975,6 +979,7 @@ RpcHttpDispatch createRpcHttpDispatch({
         request,
         path: path,
         procedures: procedures,
+        multipartInputs: multipartInputs,
         bindings: bindings,
         contextFactory: contextFactory,
         encodeJson: encodeJson,
@@ -999,6 +1004,7 @@ RpcHttpDispatch createRpcHttpDispatch({
         request,
         path: path,
         match: restMatch,
+        multipartInputs: multipartInputs,
         bindings: bindings,
         contextFactory: contextFactory,
         sseHeartbeatInterval: sseHeartbeatInterval,
@@ -1170,6 +1176,7 @@ Future<RpcHttpResponse> _handleRpcRequest(
   RpcHttpRequest request, {
   required String path,
   required RpcProcedureRegistry procedures,
+  required _MultipartInputs multipartInputs,
   required RpcContextBindings bindings,
   RpcContextFactory? contextFactory,
   required Object Function(Object?) encodeJson,
@@ -1217,6 +1224,17 @@ Future<RpcHttpResponse> _handleRpcRequest(
       );
     }
     currentRpcCallObservation()?.identify(rpcRequest.method);
+    if (multipart && multipartInputs.knowsSchemas) {
+      final metadata = procedures.metadataOf(rpcRequest.method);
+      if (metadata != null && !multipartInputs.accepts(metadata)) {
+        throw RpcException(
+          code: RpcErrorCode.unsupportedMediaType,
+          message:
+              'RPC method "${rpcRequest.method}" takes a JSON body: '
+              'multipart/form-data is accepted only for inputs with files.',
+        );
+      }
+    }
     final built = _buildContext(
       request,
       path: path,
@@ -1350,6 +1368,7 @@ FutureOr<RpcHttpResponse> _handleRestRequest(
   RpcHttpRequest request, {
   required String path,
   required RestRouteMatch match,
+  required _MultipartInputs multipartInputs,
   required RpcContextBindings bindings,
   RpcContextFactory? contextFactory,
   required Duration sseHeartbeatInterval,
@@ -1385,7 +1404,8 @@ FutureOr<RpcHttpResponse> _handleRestRequest(
   }
 
   try {
-    if (_restContentTypeError(match.route, request) case final error?) {
+    if (_restContentTypeError(match.route, request, multipartInputs)
+        case final error?) {
       throw error;
     }
     final context = _buildContext(
@@ -1410,12 +1430,14 @@ FutureOr<RpcHttpResponse> _handleRestRequest(
 ///
 /// A REST body route (its procedure metadata has a `body` parameter) takes
 /// a JSON media type, and `multipart/form-data` only for an `@RpcInput`
-/// body. A body with no `Content-Type` is refused; a request with neither
-/// passes, so an optional body can be left out. Routes without a body, and
-/// hand-written routes without metadata, are not checked.
+/// body that [multipartInputs] accepts. A body with no `Content-Type` is
+/// refused; a request with neither passes, so an optional body can be left
+/// out. Routes without a body, and hand-written routes without metadata,
+/// are not checked.
 RpcException? _restContentTypeError(
   RegisteredRestRoute route,
   RpcHttpRequest request,
+  _MultipartInputs multipartInputs,
 ) {
   final header = lookupRestHeader(request.headers, 'content-type');
   if (header == null && !request._hasBody) return null;
@@ -1427,7 +1449,7 @@ RpcException? _restContentTypeError(
       )) {
     return null;
   }
-  final multipartAllowed = metadata.inputTypeCode != null;
+  final multipartAllowed = multipartInputs.accepts(metadata);
   if (multipartAllowed && isMultipartMediaType(header)) return null;
   return RpcException(
     code: RpcErrorCode.unsupportedMediaType,
@@ -1436,6 +1458,36 @@ RpcException? _restContentTypeError(
               'multipart/form-data content type.'
         : 'REST request bodies require an application/json content type.',
   );
+}
+
+/// Which procedures take a `multipart/form-data` body: those whose
+/// `@RpcInput` holds an `RpcFile` ([DtoSchemaRegistry.holdsFiles]), the
+/// inputs OpenAPI documents as multipart. Without [_schemas], as for a
+/// handler built by hand, every REST `@RpcInput` body does, and RPC calls
+/// are not checked.
+final class _MultipartInputs {
+  _MultipartInputs(this._schemas);
+
+  final DtoSchemaRegistry? _schemas;
+  final Map<String, bool> _byTypeCode = {};
+
+  /// Whether the DTO schemas are known, so RPC calls can be checked.
+  bool get knowsSchemas => _schemas != null;
+
+  bool accepts(ProcedureMetadata metadata) {
+    final typeCode = metadata.inputTypeCode;
+    if (typeCode == null) return false;
+    final schemas = _schemas;
+    if (schemas == null) return true;
+    return _byTypeCode[typeCode] ??= switch (schemas.forTypeCode(
+      typeCode.endsWith('?')
+          ? typeCode.substring(0, typeCode.length - 1)
+          : typeCode,
+    )) {
+      final schema? => schemas.holdsFiles(schema),
+      null => false,
+    };
+  }
 }
 
 /// [response], with a failure answered like [_restFailure].
