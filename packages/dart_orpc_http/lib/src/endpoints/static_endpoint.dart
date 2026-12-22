@@ -30,13 +30,9 @@ final class StaticEndpoint {
       );
     }
 
-    var relativePath = path.substring(_path.length);
-    if (relativePath.startsWith('/')) {
-      relativePath = relativePath.substring(1);
-    }
-    final file = await _findFile(
-      relativePath.isEmpty ? _options.defaultDocument : relativePath,
-    );
+    final names = _fileNamesOf(path.substring(_path == '/' ? 0 : _path.length));
+    if (names == null) return notFoundResponse;
+    final file = await _findFile(names);
     if (file == null) return notFoundResponse;
     final stat = await file.stat();
     return stat.type == FileSystemEntityType.file
@@ -44,24 +40,27 @@ final class StaticEndpoint {
         : notFoundResponse;
   }
 
-  /// The file at [relativePath], or the default document of the directory
-  /// there, when it is inside the served directory.
-  Future<File?> _findFile(String relativePath) async {
+  /// The file at [names], or the default document of the directory there,
+  /// when it is inside the served directory.
+  Future<File?> _findFile(List<String> names) async {
     final base = Directory(_options.directory);
     if (!await base.exists()) return null;
     final basePath = await _resolveExistingEntityPath(base);
     if (basePath == null) return null;
 
-    final file = File.fromUri(base.uri.resolve(relativePath));
+    final path = [basePath, ...names].join(Platform.pathSeparator);
+    final file = File(path);
     if (await file.exists()) {
       return await _isWithinBase(basePath, file) ? file : null;
     }
-    final directory = Directory(file.path);
+    final directory = Directory(path);
     if (!await directory.exists() ||
         !await _isWithinBase(basePath, directory)) {
       return null;
     }
-    final index = File.fromUri(directory.uri.resolve(_options.defaultDocument));
+    final index = File(
+      '$path${Platform.pathSeparator}${_options.defaultDocument}',
+    );
     return await index.exists() && await _isWithinBase(basePath, index)
         ? index
         : null;
@@ -100,6 +99,32 @@ final class StaticEndpoint {
     );
   }
 }
+
+/// The decoded segments of [path], or null when one can't be the name of a
+/// file. Checked before the file system sees them, since a name such as
+/// `..`, or `\\host` on Windows, leads elsewhere.
+List<String>? _fileNamesOf(String path) {
+  final names = <String>[];
+  for (final segment in splitPathSegments(path)) {
+    final name = decodePathSegment(segment);
+    if (name == null ||
+        name == '.' ||
+        name == '..' ||
+        _notInFileNames.hasMatch(name)) {
+      return null;
+    }
+    names.add(name);
+  }
+  return names;
+}
+
+final _notInFileNames = Platform.isWindows
+    ? RegExp(
+        r'[\x00-\x1f<>:"/\\|?*]|[. ]$|'
+        r'^(con|prn|aux|nul|com\d|lpt\d)(\.|$)',
+        caseSensitive: false,
+      )
+    : RegExp(r'[\x00/]');
 
 /// A single `bytes=` range as sent: `first-last`, `first-`, or `-last` for
 /// the final `last` bytes. A number too large to parse is null too.

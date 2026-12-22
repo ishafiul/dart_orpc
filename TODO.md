@@ -212,7 +212,7 @@ no finding.
 - [ ] **SEC-017 · P2 · Security:** Static file serving hands out dotfiles
   such as `.env` and `.git/config`. Hide them unless an option allows them;
   `.well-known` stays public.
-- [ ] **HTTP-014 · P2 · Bug:** Static paths such as `/static/foo:bar`,
+- [x] **HTTP-014 · P2 · Bug:** Static paths such as `/static/foo:bar`,
   `/static/a%2Fb` and `/static///host/x` answer `500`, and on Windows the
   last would open a network share. Build the file path from decoded segments
   and answer `404` for names that can't be a file.

@@ -1,0 +1,80 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:dart_orpc_core/dart_orpc_core.dart';
+import 'package:dart_orpc_http/dart_orpc_http.dart';
+import 'package:test/test.dart';
+
+void main() {
+  late Directory root;
+  late RpcHttpHandler handler;
+
+  void write(String path, String text) => File('${root.path}/$path')
+    ..createSync(recursive: true)
+    ..writeAsStringSync(text);
+
+  RpcHttpHandler serve(RpcHttpStaticOptions options) => createRpcHttpHandler(
+    procedures: RpcProcedureRegistry(const []),
+    staticAssets: options,
+  );
+
+  setUp(() {
+    final parent = Directory.systemTemp.createTempSync('orpc_static');
+    addTearDown(() => parent.deleteSync(recursive: true));
+    File('${parent.path}/outside.txt').writeAsStringSync('outside');
+    root = Directory('${parent.path}/www')..createSync();
+    write('index.html', 'home');
+    write('docs/index.html', 'docs');
+    write('a b/ü.txt', 'spaces');
+    handler = serve(
+      RpcHttpStaticOptions(path: '/static', directory: root.path),
+    );
+  });
+
+  Future<RpcHttpResponse> get(String path) async =>
+      await handler(RpcHttpRequest(method: 'GET', path: path));
+
+  Future<String> textOf(RpcHttpResponse response) async =>
+      switch (response.content) {
+        RpcStreamingHttpBody(:final chunks) => utf8.decodeStream(chunks),
+        RpcBufferedHttpBody(:final value) => '$value',
+      };
+
+  group('Given a static directory', () {
+    for (final (path, text) in [
+      ('/static', 'home'),
+      ('/static/index.html', 'home'),
+      ('/static/docs', 'docs'),
+      ('/static//docs/', 'docs'),
+      ('/static/a%20b/%C3%BC.txt', 'spaces'),
+    ]) {
+      test('When $path is requested Then its file is served', () async {
+        final response = await get(path);
+
+        expect(response.statusCode, HttpStatus.ok);
+        expect(await textOf(response), text);
+      });
+    }
+
+    for (final path in [
+      '/static/foo:bar',
+      '/static/file:/etc/hosts',
+      '/static///host/share',
+      '/static/a%2Fb',
+      '/static/docs%2Findex.html',
+      '/static/..%2foutside.txt',
+      '/static/../outside.txt',
+      '/static/%2e%2e/outside.txt',
+      '/static/%00',
+      '/static/%ff',
+      '/static/%zz',
+      '/static/missing',
+    ]) {
+      test('When $path is requested Then it is not found', () async {
+        final response = await get(path);
+
+        expect(response.statusCode, HttpStatus.notFound);
+      });
+    }
+  });
+}
