@@ -24,6 +24,70 @@ final class _DenyGuard implements RpcGuard {
 void main() {
   final context = RpcContext(headers: const {});
 
+  group('Given a client-stream procedure that commits its upload', () {
+    for (final (name, breakUpload, code) in [
+      (
+        'an input does not decode',
+        (StreamController<Object?> inputs, RpcCancellationSource _) =>
+            inputs.add('two'),
+        RpcErrorCode.badRequest,
+      ),
+      (
+        'the inputs fail',
+        (StreamController<Object?> inputs, RpcCancellationSource _) =>
+            inputs.addError(RpcException.conflict('lost')),
+        RpcErrorCode.conflict,
+      ),
+      (
+        'the call is cancelled',
+        (StreamController<Object?> _, RpcCancellationSource call) =>
+            call.cancel(),
+        RpcErrorCode.cancelled,
+      ),
+    ]) {
+      test('When $name Then the procedure does not take the upload for a '
+          'complete one', () async {
+        final received = <int>[];
+        var committed = false;
+        final registry = RpcProcedureRegistry([
+          RpcClientStreamProcedure<int, int>(
+            method: 'files.upload',
+            metadata: _metadata('files.upload', RpcProcedureKind.clientStream),
+            decodeInput: _decodeInt,
+            encodeOutput: (count) => count,
+            handler: (_, inputs) async {
+              await inputs.forEach(received.add);
+              committed = true;
+              return received.length;
+            },
+          ),
+        ]);
+        final inputs = StreamController<Object?>();
+        final call = RpcCancellationSource();
+        final result = registry
+            .dispatchInputStream(
+              context.copyWith(cancellation: call.signal),
+              'files.upload',
+              inputs.stream,
+            )
+            .toList();
+        inputs.add(1);
+        await pumpEventQueue();
+        expect(received, [1]);
+
+        breakUpload(inputs, call);
+
+        await expectLater(
+          result,
+          throwsA(isA<RpcException>().having((e) => e.code, 'code', code)),
+        );
+        await pumpEventQueue();
+        expect(committed, isFalse);
+        expect(inputs.hasListener, isFalse);
+      });
+    }
+  });
+
   group('Given a client-stream procedure that sums its inputs', () {
     late RpcProcedureRegistry registry;
 
