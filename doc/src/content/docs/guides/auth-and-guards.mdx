@@ -110,6 +110,31 @@ final class PartnerController { /* ... */ }
 
 `@ApiKeyAuth(header: ..., scheme: ...)` documents the header as an OpenAPI `apiKey` security scheme and gives the generated client methods `RpcCallOptions`, so callers can pass the header per call. Override `keySource` (or `tokenSource` on the JWT guard) to read the credential elsewhere, such as `HeaderCredentialSource('x-session')`.
 
+### Optional authentication
+
+A public procedure can still do more for a known caller, such as showing drafts to staff. Give it a guard whose `requiresCredential` is `false`, and declare the credential with `required: false`:
+
+```dart
+final class OptionalJwtGuard extends AppJwtGuard {
+  OptionalJwtGuard(super.config);
+
+  @override
+  bool get requiresCredential => false;
+}
+
+@BearerAuth(guard: OptionalJwtGuard, required: false)
+@UseGuards([OptionalJwtGuard])
+@RpcMethod(name: 'list')
+Future<List<ProductDto>> list(RpcContext context) {
+  final user = context.binding(authUserKey); // null for an anonymous call
+  return products.list(includeDrafts: user?.isStaff ?? false);
+}
+```
+
+This assumes `AppJwtGuard` is not `final`. A call without a token continues with no principal, one with a valid token binds it, and one with a rejected token still fails with `UNAUTHORIZED`, so an expired session never turns into an anonymous one unnoticed. `ApiKeyAuthGuard` works the same way. OpenAPI lists the anonymous call as an alternative in `security`.
+
+A controller's guards also run for its methods, so a method can't make a credential optional that its controller requires. A `PermissionGuard` after an optional guard still refuses an anonymous call to a procedure with `@RequirePermissions`.
+
 ## Guard API
 
 ```dart

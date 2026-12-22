@@ -74,7 +74,7 @@ final class _ResolvedProcedure {
     required this.methodName,
     required this.rpcMethod,
     required this.guardBindings,
-    required this.requiresBearerAuth,
+    this.bearerAuth,
     this.apiKeyAuth,
     this.resumeCursorKey,
     required this.customMetadata,
@@ -111,14 +111,16 @@ final class _ResolvedProcedure {
   final String methodName;
   final String rpcMethod;
   final List<_ResolvedGuardBinding> guardBindings;
-  final bool requiresBearerAuth;
+
+  /// The `@BearerAuth` of the method or its controller.
+  final _ResolvedBearerAuth? bearerAuth;
 
   /// The `@ApiKeyAuth` of the method or its controller.
   final _ResolvedApiKeyAuth? apiKeyAuth;
 
   /// Whether the generated client method takes `RpcCallOptions`, for a
   /// bearer token or API key header per call.
-  bool get acceptsCallOptions => requiresBearerAuth || apiKeyAuth != null;
+  bool get acceptsCallOptions => bearerAuth != null || apiKeyAuth != null;
 
   /// The wire name of the stream event field `@ResumableStream` names.
   final String? resumeCursorKey;
@@ -181,14 +183,27 @@ final class _ResolvedProcedure {
   ];
 }
 
+/// A `@BearerAuth` declaration.
+final class _ResolvedBearerAuth {
+  const _ResolvedBearerAuth({required this.required});
+
+  final bool required;
+}
+
 /// An `@ApiKeyAuth` declaration.
 final class _ResolvedApiKeyAuth {
-  const _ResolvedApiKeyAuth({required this.scheme, required this.header});
+  const _ResolvedApiKeyAuth({
+    required this.scheme,
+    required this.header,
+    required this.required,
+  });
 
   final String scheme;
 
   /// The header name, in lower case.
   final String header;
+
+  final bool required;
 }
 
 /// An error declared in `RpcMethod.errors`.

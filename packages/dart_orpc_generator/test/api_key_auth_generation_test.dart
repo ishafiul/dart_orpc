@@ -70,6 +70,62 @@ void main() {
     });
   });
 
+  group('Given auth with required: false', () {
+    test('When the builder runs Then the requirements are optional', () async {
+      final run = await runModuleBuilder(
+        _source(
+          controllerAnnotations:
+              '@BearerAuth(guard: KeyGuard, required: false)',
+          methodAnnotations: '@ApiKeyAuth(guard: KeyGuard, required: false)',
+        ),
+      );
+
+      expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
+      expect(
+        run.compactOutput,
+        contains(
+          "securityRequirements: [ProcedureSecurityRequirement('bearerAuth', "
+          "optional: true), ProcedureSecurityRequirement.apiKey('apiKeyAuth', "
+          "header: 'x-api-key', optional: true)]",
+        ),
+      );
+      expect(run.compactOutput, contains('count({RpcCallOptions? options})'));
+    });
+
+    test('When the controller requires them Then a method cannot make them '
+        'optional', () async {
+      final run = await runModuleBuilder(
+        _source(
+          controllerAnnotations:
+              '@BearerAuth(guard: KeyGuard)\n@ApiKeyAuth(guard: KeyGuard)',
+          methodAnnotations:
+              '@BearerAuth(guard: KeyGuard, required: false)\n'
+              '@ApiKeyAuth(guard: KeyGuard, required: false)',
+        ),
+      );
+
+      expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
+      expect(run.compactOutput, isNot(contains('optional: true')));
+    });
+
+    test('When the controller makes them optional Then a method can require '
+        'them', () async {
+      final run = await runModuleBuilder(
+        _source(
+          controllerAnnotations:
+              '@BearerAuth(guard: KeyGuard, required: false)',
+          methodAnnotations: '@BearerAuth(guard: KeyGuard)',
+        ),
+      );
+
+      expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
+      expect(
+        run.compactOutput,
+        contains("[ProcedureSecurityRequirement('bearerAuth')]"),
+      );
+    });
+  });
+
   group('Given invalid @ApiKeyAuth declarations', () {
     for (final (name, controller, method, message) in [
       (

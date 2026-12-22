@@ -339,7 +339,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
   call from Flutter web. Add a supported way (a query credential source fed
   from the upgrade request, or an auth frame after connecting) that keeps the
   token out of access logs. Found while designing ShopChat's web client.
-- [ ] **AUTH-004 · P2 · Feature:** An optional-auth mode for `JwtAuthGuard`
+- [x] **AUTH-004 · P2 · Feature:** An optional-auth mode for `JwtAuthGuard`
   and `ApiKeyAuthGuard`: bind the principal when a valid credential is sent,
   continue anonymously when none is, and still reject a bad one. ShopChat
   needed separate `admin*` procedures because a public procedure can't tell
