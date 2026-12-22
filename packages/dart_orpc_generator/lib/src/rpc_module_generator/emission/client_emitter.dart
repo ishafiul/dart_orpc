@@ -112,8 +112,8 @@ void _writeClientProcedure(StringBuffer buffer, _ResolvedProcedure procedure) {
   final returnType = procedure.isStream ? 'Stream' : 'Future';
   final callerType = procedure.isStream ? 'RpcStreamCaller' : 'RpcCaller';
   final transportExpression = procedure.isStream
-      ? "_transports.requireStreaming('${procedure.rpcMethod}')"
-      : "_transports.requireUnary('${procedure.rpcMethod}')";
+      ? "_transports.requireStreaming('${_escapeDartString(procedure.rpcMethod)}')"
+      : "_transports.requireUnary('${_escapeDartString(procedure.rpcMethod)}')";
   final callerMethod = procedure.isStream ? 'call' : 'call';
   final headerParameters = _clientHeaderParameters(procedure);
   final hasCallOptions =
@@ -150,7 +150,7 @@ void _writeClientProcedure(StringBuffer buffer, _ResolvedProcedure procedure) {
       ..writeln(
         '    return $callerType($transportExpression).$callerMethod<${procedure.outputTypeCode}>(',
       )
-      ..writeln("      method: '${procedure.rpcMethod}',")
+      ..writeln("      method: '${_escapeDartString(procedure.rpcMethod)}',")
       ..writeln('      input: $inputExpression,')
       ..writeln('      options: $optionsExpression,')
       ..writeln(decodeLine)
@@ -166,7 +166,7 @@ void _writeClientProcedure(StringBuffer buffer, _ResolvedProcedure procedure) {
     ..writeln(
       '    return $callerType($transportExpression).$callerMethod<${procedure.outputTypeCode}>(',
     )
-    ..writeln("      method: '${procedure.rpcMethod}',")
+    ..writeln("      method: '${_escapeDartString(procedure.rpcMethod)}',")
     ..writeln('      options: $optionsExpression,')
     ..writeln(decodeLine)
     ..writeln('    );')
@@ -196,9 +196,9 @@ void _writeInputStreamClientProcedure(
       '  $returnType ${procedure.methodName}(Stream<${procedure.inputTypeCode!}> $inputs, {RpcCallOptions? options}) {',
     )
     ..writeln(
-      "    return RpcInputStreamCaller(_transports.requireInputStreaming('${procedure.rpcMethod}')).$callerMethod<${procedure.outputTypeCode}>(",
+      "    return RpcInputStreamCaller(_transports.requireInputStreaming('${_escapeDartString(procedure.rpcMethod)}')).$callerMethod<${procedure.outputTypeCode}>(",
     )
-    ..writeln("      method: '${procedure.rpcMethod}',")
+    ..writeln("      method: '${_escapeDartString(procedure.rpcMethod)}',")
     ..writeln('      inputs: $inputs.map((input) => input.toJson()),')
     ..writeln('      options: options,')
     ..writeln('      decode: $decode,')
@@ -225,7 +225,7 @@ String _clientDecodeExpression(_ResolvedProcedure procedure) {
   if (procedure.outputMetadataDto case final type?) {
     return '(json) => ${_jsonDecodeExpression(type, 'json', context: 'RPC response for "${procedure.rpcMethod}"')}';
   }
-  return '(json) => ${procedure.outputTypeCode}.fromJson(Map<String, dynamic>.from(expectJsonObject(json, context: \'RPC response for "${procedure.rpcMethod}"\')))';
+  return '(json) => ${procedure.outputTypeCode}.fromJson(Map<String, dynamic>.from(expectJsonObject(json, context: \'RPC response for "${_escapeDartString(procedure.rpcMethod)}"\')))';
 }
 
 void _writeVoidClientProcedure(
@@ -258,7 +258,7 @@ void _writeVoidClientProcedure(
     ..writeln()
     ..writeln('  Future<void> ${procedure.methodName}($parameters) async {')
     ..writeln('    await RpcCaller($transportExpression).call<Null>(')
-    ..writeln("      method: '${procedure.rpcMethod}',");
+    ..writeln("      method: '${_escapeDartString(procedure.rpcMethod)}',");
   if (procedure.hasInput) {
     buffer.writeln('      input: $inputExpression,');
   }

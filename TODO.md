@@ -298,7 +298,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
 - [x] **HTTP-019 · P2 · Bug:** CORS with `*` in `allowMethods` or
   `allowHeaders` answers `403` to every preflight request, as `*` is compared
   like a name.
-- [ ] **GEN-012 · P3 · Bug:** A quote or `$` in an RPC method name,
+- [x] **GEN-012 · P3 · Bug:** A quote or `$` in an RPC method name,
   controller namespace, REST path or parameter name ends up unescaped in the
   generated code, which then is not valid Dart.
 - [x] **OBS-004 · P3 · Bug:** One `NaN` or infinite log attribute makes the

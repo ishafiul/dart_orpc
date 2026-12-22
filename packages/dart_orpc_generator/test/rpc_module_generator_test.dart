@@ -1,3 +1,5 @@
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:build/build.dart';
 import 'package:dart_orpc_core/dart_orpc_core.dart';
@@ -793,6 +795,27 @@ final class SharedModule {
         expect(run.compactOutput, contains("'x-tenant-id': $expected"));
       });
     }
+
+    test('When names and paths hold a quote or a dollar sign then they are escaped in the output', () async {
+      final run = await runModuleBuilder(
+        _sharedRpcAndRestBodySource
+            .replaceFirst("name: 'update'", r"name: r'up$date'")
+            .replaceFirst("'/users/:userId'", r'''r"/it's/$users/:userId"''')
+            .replaceFirst("'x-tenant-id'", r"r'x-$tenant'"),
+      );
+
+      expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
+      final parsed = parseString(content: run.generatedOutput);
+      expect(parsed.errors, isEmpty);
+      final interpolated = <String>[];
+      parsed.unit.accept(_InterpolationFinder(interpolated));
+      expect(interpolated, isEmpty);
+      final output = run.compactOutput;
+      expect(output, contains(r"method: 'user.up\$date'"));
+      expect(output, contains(r"path: '/it\'s/\$users/:userId'"));
+      expect(output, contains(r"route: 'POST /it\'s/\$users/:userId'"));
+      expect(output, contains(r"wireName: 'x-\$tenant'"));
+    });
 
     test('When a REST-enabled method uses @RpcInput(binding: ...) field refs for a POST route then it emits path, header, and body merging code', () async {
       final run = await runModuleBuilder(_sharedRpcAndRestBodySource);
@@ -3307,3 +3330,14 @@ final class AppModule {
   const AppModule();
 }
 ''';
+
+/// Collects the string interpolations of generated code, which writes none.
+final class _InterpolationFinder extends RecursiveAstVisitor<void> {
+  _InterpolationFinder(this.found);
+
+  final List<String> found;
+
+  @override
+  void visitStringInterpolation(StringInterpolation node) =>
+      found.add(node.toSource());
+}

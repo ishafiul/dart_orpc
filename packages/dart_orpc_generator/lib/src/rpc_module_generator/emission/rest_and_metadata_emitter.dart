@@ -36,7 +36,7 @@ void _writeRestRouteRegistries(
         ..writeln('    $routeClass(')
         ..writeln("      method: '${procedure.path!.method}',");
       buffer
-        ..writeln("      path: '${procedure.path!.path}',")
+        ..writeln("      path: '${_escapeDartString(procedure.path!.path)}',")
         ..writeln(
           '      handler: (context, request, pathParameters) ${procedure.isStream || !procedure.returnsFuture ? '{' : 'async {'}',
         );
@@ -153,9 +153,9 @@ void _writeProcedureMetadata(
 ) {
   buffer
     ..writeln('    const ProcedureMetadata(')
-    ..writeln("      rpcMethod: '${procedure.rpcMethod}',")
-    ..writeln("      controllerNamespace: '${procedure.controllerNamespace}',")
-    ..writeln("      methodName: '${procedure.methodName}',");
+    ..writeln("      rpcMethod: '${_escapeDartString(procedure.rpcMethod)}',")
+    ..writeln("      controllerNamespace: '${_escapeDartString(procedure.controllerNamespace)}',")
+    ..writeln("      methodName: '${_escapeDartString(procedure.methodName)}',");
   if (procedure.kindName != 'unary') {
     buffer.writeln('      kind: RpcProcedureKind.${procedure.kindName},');
   }
@@ -164,14 +164,14 @@ void _writeProcedureMetadata(
   }
   if (procedure.path != null) {
     buffer.writeln(
-      "      path: RestProcedureMetadata(method: '${procedure.path!.method}', path: '${procedure.path!.path}'${procedure.path!.isSse ? ', responseKind: RestResponseKind.sse' : ''}${procedure.path!.statusCode == null ? '' : ', statusCode: ${procedure.path!.statusCode}'}${procedure.path!.headers.isEmpty ? '' : ', headers: ${_metadataValueExpression(procedure.path!.headers)}'}),",
+      "      path: RestProcedureMetadata(method: '${procedure.path!.method}', path: '${_escapeDartString(procedure.path!.path)}'${procedure.path!.isSse ? ', responseKind: RestResponseKind.sse' : ''}${procedure.path!.statusCode == null ? '' : ', statusCode: ${procedure.path!.statusCode}'}${procedure.path!.headers.isEmpty ? '' : ', headers: ${_metadataValueExpression(procedure.path!.headers)}'}),",
     );
   }
   if (procedure.inputTypeCode != null) {
-    buffer.writeln("      inputTypeCode: '${procedure.inputTypeCode}',");
+    buffer.writeln("      inputTypeCode: '${_escapeDartString(procedure.inputTypeCode!)}',");
   }
   buffer.writeln(
-    "      outputTypeCode: '${procedure.metadataOutputTypeCode}',",
+    "      outputTypeCode: '${_escapeDartString(procedure.metadataOutputTypeCode)}',",
   );
   if (procedure.description != null) {
     buffer.writeln(
@@ -223,12 +223,12 @@ void _writeProcedureMetadata(
     for (final parameter in procedure.parameters) {
       buffer
         ..writeln('        ProcedureParameterMetadata(')
-        ..writeln("          parameterName: '${parameter.parameterName}',")
-        ..writeln("          wireName: '${parameter.wireName}',")
+        ..writeln("          parameterName: '${_escapeDartString(parameter.parameterName)}',")
+        ..writeln("          wireName: '${_escapeDartString(parameter.wireName)}',")
         ..writeln(
           '          source: ProcedureParameterSourceKind.${parameter.source.name},',
         )
-        ..writeln("          typeCode: '${parameter.typeCode}',");
+        ..writeln("          typeCode: '${_escapeDartString(parameter.typeCode)}',");
       if (parameter.restValue case final value?) {
         // A type code describes String, int, double and bool; enums,
         // date-times and lists need the value type.
@@ -297,7 +297,7 @@ bool _hasLocalRestRoutes(_ModuleGenerationPlan context) {
 String _rpcGuardInvocationBlock(_ResolvedProcedure procedure) {
   final buffer = StringBuffer();
   buffer.writeln(
-    "      metadata: metadataRegistry['${procedure.rpcMethod}']!,",
+    "      metadata: metadataRegistry['${_escapeDartString(procedure.rpcMethod)}']!,",
   );
   if (procedure.guardBindings.isNotEmpty) {
     buffer.writeln('      guards: [');
@@ -312,7 +312,7 @@ String _rpcGuardInvocationBlock(_ResolvedProcedure procedure) {
 String _restConstructorGuardBlock(_ResolvedProcedure procedure) {
   final buffer = StringBuffer();
   buffer.writeln(
-    "      metadata: metadataRegistry['${procedure.rpcMethod}']!,",
+    "      metadata: metadataRegistry['${_escapeDartString(procedure.rpcMethod)}']!,",
   );
   if (procedure.guardBindings.isNotEmpty) {
     buffer.writeln('      guards: [');
@@ -358,7 +358,7 @@ String _procedureErrorLiteral(_ResolvedProcedureError error) {
   return [
     'ProcedureErrorMetadata($code',
     if (error.detailsElement case final details?)
-      ", detailsTypeCode: '${details.displayName}'",
+      ", detailsTypeCode: '${_escapeDartString(details.displayName)}'",
     if (error.message case final message?)
       ", message: '${_escapeDartString(message)}'",
     ')',
