@@ -111,6 +111,28 @@ void main() {
       );
     });
 
+    for (final (name, jwk) in <(String, Map<String, Object?>)>[
+      ('a secret that is not base64url', {'k': 'the+secret'}),
+      ('another use', {'k': 'the-secret', 'use': 'enc'}),
+      ('a kid that is no string', {'k': 'the-secret', 'kid': 1}),
+      ('no kty', {'k': 'the-secret', 'kty': null}),
+      ('too short a secret', {'k': 'the-secret'}),
+    ]) {
+      test('When an oct JWK has $name Then the error does not show the '
+          'secret', () {
+        expect(
+          () => JwtKey.fromJwk({'kty': 'oct', 'alg': 'HS256', ...jwk}),
+          throwsA(
+            isA<ArgumentError>().having(
+              (error) => '$error',
+              'text',
+              isNot(anyOf(contains('the+secret'), contains('the-secret'))),
+            ),
+          ),
+        );
+      });
+    }
+
     for (final (name, jwk) in [
       ('an encryption key', {..._rsaJwk(), 'use': 'enc'}),
       ('an alg that does not fit the key', {..._rsaJwk(), 'alg': 'ES256'}),
