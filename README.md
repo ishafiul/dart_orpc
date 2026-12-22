@@ -138,7 +138,7 @@ This measures framework overhead on a Hello World route, in Docker on one Apple 
 | **[Live API docs](https://shafi.dev/dart-orpc/guides/scalar-openapi)** | OpenAPI 3.0.3 and a Scalar UI at `/docs` |
 | **[Logs and traces](https://shafi.dev/dart-orpc/guides/logging-and-tracing)** | Structured logs, with OpenTelemetry export |
 | **[Testing](https://shafi.dev/dart-orpc/guides/testing)** | Call the whole app through its typed client, with no server or network |
-| **[TypeScript client](doc/src/content/docs/handbook/client.mdx#typescript-clients)** | One dependency-free file; on `main`, coming in the next release |
+| **[TypeScript client](https://shafi.dev/dart-orpc/handbook/client#typescript-clients)** | One dependency-free file, generated from the same contract |
 
 ## Packages
 

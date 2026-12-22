@@ -1,5 +1,7 @@
 import 'package:build/build.dart';
 
+import '../client_output_path.dart';
+
 /// Options of the `dart_orpc_generator:dart_orpc_typescript` builder.
 ///
 /// The builder is off until a target sets `root_module`. When it is on, it
@@ -38,9 +40,7 @@ final class TypeScriptClientOptions {
     final output = config['output'] ?? defaultOutput;
     if (output is! String ||
         !output.endsWith('.ts') ||
-        output.startsWith('/') ||
-        output.contains(r'\') ||
-        output.split('/').any((part) => part.isEmpty || part.startsWith('.'))) {
+        !isClientOutputPath(output)) {
       throw ArgumentError.value(
         output,
         'output',

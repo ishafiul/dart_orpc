@@ -92,7 +92,7 @@ targets:
           workspace: true   # the generated pubspec uses resolution: workspace
 ```
 
-Keep DTOs per module in files named `*_dtos.dart` (change the glob with `dto_files`). `dart run build_runner build` then writes `contract/` inside the server package:
+Keep DTOs per module in files named `*_dtos.dart` (change the glob with `dto_files`). `dart run build_runner build` then writes `contract/` (change it with `output`) inside the server package:
 
 ```text
 todo_api/                              # server package

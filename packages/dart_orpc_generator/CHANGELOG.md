@@ -1,3 +1,7 @@
+## 0.1.0-dev.20
+
+ - **FEAT**(generator): let the Dart client's output directory be configured.
+
 ## 0.1.0-dev.19
 
  - **FIX**(generator): import other packages' types through their public libraries.

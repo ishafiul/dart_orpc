@@ -1,3 +1,8 @@
+## 0.1.0-dev.24
+
+ - **DOCS**(dart_orpc): describe the package on pub.dev and mark the TypeScript client as released.
+ - **DOCS**(dart_orpc): rewrite the package README with setup, clients and benchmarks.
+
 ## 0.1.0-dev.23
 
  - **FIX**(rust_http): report a client that leaves a quiet stream.
