@@ -187,7 +187,7 @@ no finding.
   `type` or `kind` stops the server. The text is echoed in the close reason,
   which may hold 123 bytes, so closing throws in a future nobody awaits.
   Keep client text out of the reason and let closing never throw.
-- [ ] **BUG-010 · P1 · Bug:** A WebSocket stream event that is over
+- [x] **BUG-010 · P1 · Bug:** A WebSocket stream event that is over
   `maxFrameBytes` or can't be encoded as JSON (`NaN`) stops the server. Fail
   that call with an error frame and report the cause instead.
 - [ ] **BUG-011 · P1 · Bug:** A stream procedure whose cleanup throws after

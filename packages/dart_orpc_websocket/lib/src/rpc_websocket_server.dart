@@ -601,6 +601,10 @@ final class _RpcWebSocketConnection {
 
   /// Sends [frames] for call [id], pausing them while the writer is at
   /// capacity, then sends [completion] if given and finishes the call.
+  ///
+  /// A frame that can't be encoded, because it is over `maxFrameBytes` or
+  /// holds something JSON has no form for, fails the call like an error of
+  /// the procedure.
   void _pump(
     String id,
     _ActiveServerCall call,
@@ -608,9 +612,24 @@ final class _RpcWebSocketConnection {
     Stream<RpcWebSocketFrame> frames, {
     RpcWebSocketFrame? completion,
   }) {
+    void fail(Object error, StackTrace stackTrace) {
+      if (_calls.containsKey(id)) {
+        _reportCallFailure(error, stackTrace, id, method);
+        _sendError(id, _asRpcException(error, stackTrace), rpcMethod: method);
+        unawaited(_finish(id));
+      }
+    }
+
     call.subscription = frames.listen(
       (frame) {
-        if (!_send(id, frame)) {
+        final bool sent;
+        try {
+          sent = _send(id, frame);
+        } on Object catch (error, stackTrace) {
+          fail(error, stackTrace);
+          return;
+        }
+        if (!sent) {
           unawaited(_overflow(id));
           return;
         }
@@ -623,13 +642,7 @@ final class _RpcWebSocketConnection {
           call.subscription?.pause(_writer.whenCallDrained(id));
         }
       },
-      onError: (Object error, StackTrace stackTrace) {
-        if (_calls.containsKey(id)) {
-          _reportCallFailure(error, stackTrace, id, method);
-          _sendError(id, _asRpcException(error, stackTrace), rpcMethod: method);
-          unawaited(_finish(id));
-        }
-      },
+      onError: fail,
       onDone: () {
         if (_calls.containsKey(id)) {
           if (completion != null && !_send(id, completion)) {

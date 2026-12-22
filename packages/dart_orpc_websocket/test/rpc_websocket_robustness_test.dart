@@ -35,7 +35,72 @@ void main() {
       });
     }
   });
+
+  group('Given a stream that emits an event no frame can carry', () {
+    for (final (name, event, error) in <(String, Object, TypeMatcher<Object>)>[
+      ('too large', 'x' * 5000, isA<RpcWebSocketProtocolException>()),
+      ('not JSON', double.nan, isA<JsonUnsupportedObjectError>()),
+    ]) {
+      test(
+        'When it is $name Then that call fails and the others go on',
+        () async {
+          final server = await _Server.start(
+            options: const RpcWebSocketServerOptions(maxFrameBytes: 1000),
+            procedures: [
+              _stream('events', () => Stream.fromIterable([1, event, 2])),
+            ],
+          );
+          final socket = await server.connect();
+          final frames = StreamIterator(socket.map(_decode));
+
+          socket.add(_call('1', 'events', kind: RpcWebSocketCallKind.stream));
+
+          expect(await _next(frames), {'type': 'next', 'id': '1', 'data': 1});
+          expect(
+            await _next(frames),
+            containsPair('error', containsPair('code', 'INTERNAL_ERROR')),
+          );
+          expect(server.errors, [error]);
+
+          socket.add(_call('2', 'missing'));
+          expect(await _next(frames), containsPair('id', '2'));
+        },
+      );
+    }
+  });
 }
+
+String _call(
+  String id,
+  String method, {
+  RpcWebSocketCallKind kind = RpcWebSocketCallKind.unary,
+}) => const RpcWebSocketFrameCodec().encode(
+  RpcWebSocketCallFrame(id: id, kind: kind, method: method),
+);
+
+Object? _decode(Object? message) => jsonDecode(message! as String);
+
+Future<Object?> _next(StreamIterator<Object?> frames) async {
+  expect(await frames.moveNext().timeout(const Duration(seconds: 2)), isTrue);
+  return frames.current;
+}
+
+RpcStreamProcedure<Object?, Object?> _stream(
+  String method,
+  Stream<Object?> Function() events,
+) => RpcStreamProcedure(
+  method: method,
+  metadata: ProcedureMetadata(
+    rpcMethod: method,
+    controllerNamespace: 'test',
+    methodName: method,
+    outputTypeCode: 'Object?',
+    kind: RpcProcedureKind.serverStream,
+  ),
+  decodeInput: (input) => input,
+  encodeOutput: (output) => output,
+  handler: (_, _) => events(),
+);
 
 final class _Server {
   _Server._(this._server, this.handler, this.errors);
