@@ -290,7 +290,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
   `POST /rpc` hands the DTO text where it expects a number.
 - [ ] **CLIENT-006 · P2 · Bug:** Generated methods with a `requestOptions`
   parameter drop the `timeout` and `cancellation` of its `call`.
-- [ ] **CLIENT-007 · P2 · Bug:** Cancelling a stream through
+- [x] **CLIENT-007 · P2 · Bug:** Cancelling a stream through
   `RpcCallOptions.cancellation` while its listener is paused does not cancel
   the call until the listener resumes, so the server keeps sending.
 - [ ] **HTTP-018 · P2 · Bug:** `RpcHttpResponse.download` with a file name
