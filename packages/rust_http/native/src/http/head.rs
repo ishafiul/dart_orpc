@@ -72,10 +72,24 @@ struct HeaderFacts<'a> {
     version_count: u32,
     key: Option<&'a [u8]>,
     key_count: u32,
+    host_count: u32,
     headers_len: usize,
 }
 
 impl<'a> HeaderFacts<'a> {
+    /// Collects the facts and checks the request line against them with
+    /// [`check_request_line`], or gives the status to reject the request with.
+    fn checked(
+        headers: &[httparse::Header<'a>],
+        method: &[u8],
+        target: &[u8],
+        http10: bool,
+    ) -> Result<Self, u16> {
+        let facts = Self::collect(headers, http10)?;
+        check_request_line(method, target, http10, facts.host_count)?;
+        Ok(facts)
+    }
+
     /// Collects the facts, or the status to reject the request with.
     fn collect(headers: &[httparse::Header<'a>], http10: bool) -> Result<Self, u16> {
         let mut facts = Self::default();
@@ -94,6 +108,7 @@ impl<'a> HeaderFacts<'a> {
                         _ => return Err(400),
                     }
                 }
+                Some(b'h') if name.eq_ignore_ascii_case(b"host") => facts.host_count += 1,
                 Some(b'c') if name.eq_ignore_ascii_case(b"connection") => {
                     // `close` anywhere wins over `keep-alive` (RFC 9112 9.3).
                     facts.close_token |= has_token(value, "close");
@@ -150,6 +165,52 @@ impl<'a> HeaderFacts<'a> {
             && self.key_count == 1
             && self.key.is_some_and(is_valid_websocket_key)
     }
+}
+
+/// Refuses a request line or `Host` count that RFC 9112 rules out, with the
+/// status to answer.
+///
+/// - `400` for an HTTP/1.1 request without exactly one `Host` (section 3.2),
+///   or a target that is neither origin-form (`/path`) nor absolute-form
+///   (`http://host/path`), such as `*` with a method other than `OPTIONS`.
+/// - `501` for a method this server does not serve: `CONNECT`, whose
+///   authority-form target would reach handlers as a path, `OPTIONS *`, and
+///   a method with a lowercase letter, since methods are case-sensitive and
+///   `get` is not `GET`.
+fn check_request_line(
+    method: &[u8],
+    target: &[u8],
+    http10: bool,
+    host_count: u32,
+) -> Result<(), u16> {
+    if !is_supported_method(method) {
+        return Err(501);
+    }
+    if target == b"*" {
+        return Err(if method == b"OPTIONS" { 501 } else { 400 });
+    }
+    if !target.starts_with(b"/") && !is_absolute_form(target) {
+        return Err(400);
+    }
+    if !http10 && host_count != 1 {
+        return Err(400);
+    }
+    Ok(())
+}
+
+/// Whether this server serves `method`: not `CONNECT`, and no lowercase
+/// letter. Shared with HTTP/2.
+#[must_use]
+pub fn is_supported_method(method: &[u8]) -> bool {
+    method != b"CONNECT" && !method.iter().any(u8::is_ascii_lowercase)
+}
+
+/// Whether `target` is absolute-form: an `http` or `https` URI.
+fn is_absolute_form(target: &[u8]) -> bool {
+    let lower = |prefix: &[u8]| {
+        target.len() >= prefix.len() && target[..prefix.len()].eq_ignore_ascii_case(prefix)
+    };
+    lower(b"http://") || lower(b"https://")
 }
 
 /// The length of the complete head that httparse found in `data`, or what to
@@ -209,12 +270,12 @@ pub fn parse_request(
         Err(parse) => return parse,
     };
     let http10 = request.version == Some(0);
-    let facts = match HeaderFacts::collect(request.headers, http10) {
+    let method = request.method.unwrap_or_default().as_bytes();
+    let raw_target = request.path.unwrap_or_default().as_bytes();
+    let facts = match HeaderFacts::checked(request.headers, method, raw_target, http10) {
         Ok(facts) => facts,
         Err(status) => return HeadParse::Reject(status),
     };
-    let method = request.method.unwrap_or_default().as_bytes();
-    let raw_target = request.path.unwrap_or_default().as_bytes();
     let escaped;
     let target = if raw_target.is_ascii() {
         raw_target
@@ -402,11 +463,13 @@ mod tests {
     #[test]
     fn framing_ambiguities_are_refused() {
         assert_eq!(
-            rejected(b"POST / HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\n"),
+            rejected(
+                b"POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\n"
+            ),
             Some(400)
         );
         assert_eq!(
-            rejected(b"POST / HTTP/1.1\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\n\r\n"),
+            rejected(b"POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\n\r\n"),
             Some(400)
         );
         assert_eq!(
@@ -414,18 +477,66 @@ mod tests {
             Some(400)
         );
         assert_eq!(
-            rejected(b"POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n"),
+            rejected(b"POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n"),
             Some(400)
         );
         assert_eq!(
-            rejected(b"POST / HTTP/1.1\r\nTransfer-Encoding: gzip\r\n\r\n"),
+            rejected(b"POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: gzip\r\n\r\n"),
             Some(501)
         );
         assert_eq!(
-            rejected(b"POST / HTTP/1.1\r\nContent-Length: +5\r\n\r\n"),
+            rejected(b"POST / HTTP/1.1\r\nHost: a\r\nContent-Length: +5\r\n\r\n"),
             Some(400)
         );
         assert_eq!(rejected(b"garbage\r\n\r\n"), Some(400));
+    }
+
+    #[test]
+    fn http11_needs_exactly_one_host() {
+        assert_eq!(rejected(b"GET / HTTP/1.1\r\n\r\n"), Some(400));
+        assert_eq!(
+            rejected(b"GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n"),
+            Some(400)
+        );
+        assert_eq!(
+            rejected(b"GET / HTTP/1.1\r\nHost: a\r\nhost: a\r\n\r\n"),
+            Some(400)
+        );
+        assert_eq!(rejected(b"GET / HTTP/1.1\r\nHOST: a\r\n\r\n"), None);
+        assert_eq!(rejected(b"GET / HTTP/1.0\r\n\r\n"), None);
+    }
+
+    #[test]
+    fn connect_options_star_and_lowercase_methods_get_501() {
+        assert_eq!(
+            rejected(b"CONNECT a:443 HTTP/1.1\r\nHost: a:443\r\n\r\n"),
+            Some(501)
+        );
+        assert_eq!(
+            rejected(b"OPTIONS * HTTP/1.1\r\nHost: a\r\n\r\n"),
+            Some(501)
+        );
+        assert_eq!(rejected(b"get / HTTP/1.1\r\nHost: a\r\n\r\n"), Some(501));
+        assert_eq!(rejected(b"Post / HTTP/1.1\r\nHost: a\r\n\r\n"), Some(501));
+        assert_eq!(rejected(b"PROPFIND / HTTP/1.1\r\nHost: a\r\n\r\n"), None);
+    }
+
+    #[test]
+    fn targets_must_be_origin_or_absolute_form() {
+        assert_eq!(rejected(b"GET * HTTP/1.1\r\nHost: a\r\n\r\n"), Some(400));
+        assert_eq!(
+            rejected(b"GET a:443 HTTP/1.1\r\nHost: a\r\n\r\n"),
+            Some(400)
+        );
+        assert_eq!(rejected(b"GET x HTTP/1.1\r\nHost: a\r\n\r\n"), Some(400));
+        assert_eq!(
+            rejected(b"GET http://a/x HTTP/1.1\r\nHost: a\r\n\r\n"),
+            None
+        );
+        assert_eq!(
+            rejected(b"GET HTTPS://a/x HTTP/1.1\r\nHost: a\r\n\r\n"),
+            None
+        );
     }
 
     #[test]
@@ -452,14 +563,19 @@ mod tests {
     #[test]
     fn equal_duplicate_lengths_are_fine() {
         assert_eq!(
-            rejected(b"POST / HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 1\r\n\r\nx"),
+            rejected(
+                b"POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 1\r\nContent-Length: 1\r\n\r\nx"
+            ),
             None
         );
     }
 
     #[test]
     fn heads_over_the_limit_get_431() {
-        let long = format!("GET / HTTP/1.1\r\nx: {}\r\n\r\n", "a".repeat(MAX_HEAD));
+        let long = format!(
+            "GET / HTTP/1.1\r\nHost: a\r\nx: {}\r\n\r\n",
+            "a".repeat(MAX_HEAD)
+        );
         assert_eq!(rejected(long.as_bytes()), Some(431));
         let many = (0..=MAX_HEADERS).fold(String::new(), |mut all, i| {
             use std::fmt::Write as _;
@@ -467,27 +583,30 @@ mod tests {
             all
         });
         assert_eq!(
-            rejected(format!("GET / HTTP/1.1\r\n{many}\r\n").as_bytes()),
+            rejected(format!("GET / HTTP/1.1\r\nHost: a\r\n{many}\r\n").as_bytes()),
             Some(431)
         );
     }
 
     #[test]
     fn connection_close_wins_over_keep_alive() {
-        assert!(info(b"GET / HTTP/1.1\r\nConnection: close, keep-alive\r\n\r\n").close);
+        assert!(info(b"GET / HTTP/1.1\r\nHost: a\r\nConnection: close, keep-alive\r\n\r\n").close);
         assert!(
-            info(b"GET / HTTP/1.1\r\nConnection: keep-alive\r\nConnection: close\r\n\r\n").close
+            info(
+                b"GET / HTTP/1.1\r\nHost: a\r\nConnection: keep-alive\r\nConnection: close\r\n\r\n"
+            )
+            .close
         );
         assert!(info(b"GET / HTTP/1.0\r\n\r\n").close);
         assert!(!info(b"GET / HTTP/1.0\r\nConnection: keep-alive\r\n\r\n").close);
-        assert!(!info(b"GET / HTTP/1.1\r\n\r\n").close);
+        assert!(!info(b"GET / HTTP/1.1\r\nHost: a\r\n\r\n").close);
     }
 
     #[test]
     fn websocket_upgrades_need_one_version_and_one_valid_key() {
         let upgrade = |extra: &str| {
             let request = format!(
-                "GET / HTTP/1.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n{extra}\r\n"
+                "GET / HTTP/1.1\r\nHost: a\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n{extra}\r\n"
             );
             info(request.as_bytes()).websocket_key.is_some()
         };
@@ -516,11 +635,11 @@ mod tests {
     fn only_multipart_forms_get_the_multipart_limit() {
         let body = "x".repeat(15);
         let form = format!(
-            "POST / HTTP/1.1\r\nContent-Type: multipart/form-data; boundary=b\r\nContent-Length: 15\r\n\r\n{body}"
+            "POST / HTTP/1.1\r\nHost: a\r\nContent-Type: multipart/form-data; boundary=b\r\nContent-Length: 15\r\n\r\n{body}"
         );
         assert!(matches!(parse(form.as_bytes()), HeadParse::Complete { .. }));
         let json = format!(
-            "POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 15\r\n\r\n{body}"
+            "POST / HTTP/1.1\r\nHost: a\r\nContent-Type: application/json\r\nContent-Length: 15\r\n\r\n{body}"
         );
         assert!(matches!(
             parse(json.as_bytes()),
@@ -530,7 +649,10 @@ mod tests {
 
     #[test]
     fn a_streamed_content_length_can_exceed_the_available_buffer() {
-        let request = format!("POST / HTTP/1.1\r\nContent-Length: {}\r\n\r\n", usize::MAX);
+        let request = format!(
+            "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: {}\r\n\r\n",
+            usize::MAX
+        );
         let limits = Limits {
             stream_request_bodies: true,
             ..limits()
@@ -552,7 +674,9 @@ mod tests {
     #[test]
     fn a_too_big_body_with_expect_continue_gets_413_at_once() {
         assert_eq!(
-            rejected(b"POST / HTTP/1.1\r\nExpect: 100-continue\r\nContent-Length: 11\r\n\r\n"),
+            rejected(
+                b"POST / HTTP/1.1\r\nHost: a\r\nExpect: 100-continue\r\nContent-Length: 11\r\n\r\n"
+            ),
             Some(413)
         );
     }

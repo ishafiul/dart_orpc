@@ -486,6 +486,14 @@ impl H2Connection {
         for _ in 0..2 {
             loop {
                 match connection.poll_accept(cx) {
+                    Poll::Ready(Some(Ok((request, respond))))
+                        if !crate::http::head::is_supported_method(
+                            request.method().as_str().as_bytes(),
+                        ) =>
+                    {
+                        // As over HTTP/1.1: no CONNECT, no lowercase methods.
+                        let _ = send_head(respond, 501, b"", turn.date_line, Some(0), true);
+                    }
                     Poll::Ready(Some(Ok((request, respond)))) => {
                         let id = *sequence;
                         *sequence = sequence.wrapping_add(1);

@@ -230,6 +230,12 @@ runtime statically.
 - Framing ambiguities that could smuggle requests get `400`: two different
   `Content-Length` values, `Content-Length` with chunked, and
   `Transfer-Encoding` twice or in HTTP/1.0. Other codings get `501`.
+- Requests RFC 9112 rules out never reach Dart. An HTTP/1.1 request
+  without exactly one `Host` gets `400` (`dart:io` refuses only a
+  duplicate), as does a target that is neither `/path` nor `http(s)://…`.
+  `CONNECT`, `OPTIONS *` and methods with a lowercase letter get `501`:
+  methods are case-sensitive, so `get` is not `GET`. Over HTTP/2,
+  `CONNECT` and lowercase methods get `501` too.
 - Request heads must end their lines with CRLF; a bare LF gets `400`, as
   in chunk lines, so a proxy in front can't read different headers.
 - `multipart/form-data` gets the `maxMultipartSize` limit only when it is
