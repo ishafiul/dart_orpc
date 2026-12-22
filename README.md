@@ -62,62 +62,40 @@ Running live. Open one, then read how it's made.
 
 ## Quick taste
 
-You need Dart 3.11 or newer. You don't need Rust on macOS, Windows x64 or glibc Linux.
-
-**1. Create an app**
+You need Dart 3.14 or newer. You don't need Rust on macOS, Windows x64 or glibc Linux.
 
 ```sh
 dart pub global activate dart_orpc_cli
-dart_orpc create hello_app && cd hello_app
-dart pub add freezed_annotation json_annotation \
-  dev:freezed dev:json_serializable dev:luthor_generator
+dart_orpc create hello_app
+cd hello_app
+dart run bin/server.dart
 ```
 
-**2. Write a procedure** in `lib/src/hello/hello_controller.dart`
+Open <http://127.0.0.1:3000> for the app's page, or <http://127.0.0.1:3000/docs> for its interactive API docs.
+
+`create` gets the latest dependencies, generates the code and lints the result. You also get tests, a CI workflow and strict lint rules. The whole API is one procedure:
 
 ```dart
-import 'package:dart_orpc/dart_orpc.dart';
-import 'package:freezed_annotation/freezed_annotation.dart';
+@RpcMethod(name: 'say', path: RestMapping.get('/hello/:name'))
+Future<Greeting> say(RpcContext _, @RpcInput() HelloInput input) async =>
+    hello.greet(input.name);
+```
 
-part 'hello_controller.freezed.dart';
-part 'hello_controller.g.dart';
+Its input is validated before your code runs:
 
-@Luthor()
+```dart
+@Luthor(unknownKeys: .strict)
 @freezed
 abstract class HelloInput with _$HelloInput {
-  const factory HelloInput({@HasMin(2) required String name}) = _HelloInput;
+  const factory HelloInput({@HasMin(2) @HasMax(40) required String name}) =
+      _HelloInput;
 
   factory HelloInput.fromJson(Map<String, dynamic> json) =>
       _$HelloInputFromJson(json);
 }
-
-@Luthor()
-@freezed
-abstract class Greeting with _$Greeting {
-  const factory Greeting({required String message}) = _Greeting;
-
-  factory Greeting.fromJson(Map<String, dynamic> json) =>
-      _$GreetingFromJson(json);
-}
-
-@Controller('hello')
-final class HelloController {
-  const HelloController();
-
-  @RpcMethod(name: 'say', path: RestMapping.get('/hello/:name'))
-  Future<Greeting> say(RpcContext _, @RpcInput() HelloInput input) async =>
-      Greeting(message: 'Hello, ${input.name}!');
-}
 ```
 
-**3. Generate and run**
-
-```sh
-dart run build_runner build
-dart run bin/server.dart
-```
-
-**4. Call it any way you like**
+Call it any way you like:
 
 ```sh
 curl http://127.0.0.1:3000/hello/Dart
@@ -133,10 +111,8 @@ final client = const AppModule().createClient(
     HttpRpcTransport(baseUrl: 'http://127.0.0.1:3000'),
   ),
 );
-final greeting = await client.hello.say(HelloInput(name: 'Dart'));
+final greeting = await client.hello.say(const HelloInput(name: 'Dart'));
 ```
-
-Then open <http://127.0.0.1:3000/docs> for the interactive API docs.
 
 **Next:** [build a complete app](https://shafi.dev/dart-orpc/handbook), step by step.
 

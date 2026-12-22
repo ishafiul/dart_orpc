@@ -11,7 +11,7 @@ Bug reports, fixes, docs and ideas are all welcome.
 
 You need:
 
-- [Dart](https://dart.dev/get-dart) 3.11 or newer
+- [Dart](https://dart.dev/get-dart) 3.14 or newer
 - [Rust](https://rustup.rs) stable. Released versions of `rust_http` download a prebuilt library, but a checkout whose Rust code has changed since the last release builds it from source.
 
 [Fork the repository](https://github.com/ishafiul/dart_orpc/fork), clone your fork, then run this from its root:

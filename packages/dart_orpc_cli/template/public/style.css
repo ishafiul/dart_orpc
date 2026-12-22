@@ -1,0 +1,120 @@
+:root {
+  --page: #f5f9fc;
+  --text: #131b26;
+  --muted: #4d5c6e;
+  --border: #6f7f90;
+  --field: #ffffff;
+  --accent: #007799;
+  --on-accent: #ffffff;
+  --error: #b3261e;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0d1520;
+    --text: #f0f5f9;
+    --muted: #a9b7c6;
+    --border: #7f90a2;
+    --field: #131b26;
+    --accent: #00b4d8;
+    --on-accent: #06141c;
+    --error: #ffb4ab;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font: 1rem/1.6 system-ui, sans-serif;
+}
+
+main {
+  max-inline-size: 36rem;
+  margin-inline: auto;
+  padding: clamp(2rem, 12vh, 7rem) 1.25rem 2rem;
+}
+
+h1 {
+  margin-block: 0 0.75rem;
+  font-size: clamp(1.75rem, 6vw, 2.5rem);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+p {
+  color: var(--muted);
+}
+
+code {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+form {
+  margin-block: 2rem;
+}
+
+label {
+  display: block;
+  margin-block-end: 0.35rem;
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+input,
+button {
+  box-sizing: border-box;
+  min-block-size: 3rem;
+  padding-inline: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font: inherit;
+}
+
+input {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  background: var(--field);
+  color: var(--text);
+}
+
+button {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+a {
+  color: var(--accent);
+}
+
+:is(a, input, button):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#result {
+  min-block-size: 1.6em;
+  color: var(--text);
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+
+#result.error {
+  color: var(--error);
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+}

@@ -7,6 +7,38 @@ import '../command.dart';
 import '../process_runner.dart';
 import '../project_template.dart';
 
+const _dartKeywords = {
+  'assert', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue',
+  'default', 'do', 'else', 'enum', 'extends', 'false', 'final', 'finally',
+  'for', 'if', 'in', 'is', 'new', 'null', 'rethrow', 'return', 'super',
+  'switch', 'this', 'throw', 'true', 'try', 'var', 'void', 'while', 'with',
+  'yield', //
+};
+
+/// What turns the written files into an app that runs, in order.
+const _setUpSteps = [
+  // Raises the template's constraints to the newest versions, majors too.
+  _SetUpStep('Getting the latest dependencies', 'pub', [
+    'pub',
+    'upgrade',
+    '--major-versions',
+    '--tighten',
+  ]),
+  _SetUpStep('Generating code', 'build', ['run', 'build_runner', 'build']),
+  _SetUpStep('Linting', 'lint', ['analyze', '--fatal-infos']),
+];
+
+final class _SetUpStep {
+  const _SetUpStep(this.title, this.label, this.arguments);
+
+  final String title;
+  final String label;
+  final List<String> arguments;
+
+  @override
+  String toString() => 'dart ${arguments.join(' ')}';
+}
+
 final class CreateCommand implements DartOrpcCommand {
   CreateCommand({
     required Directory currentDirectory,
@@ -27,7 +59,8 @@ final class CreateCommand implements DartOrpcCommand {
   String get name => 'create';
 
   @override
-  String get description => 'Create a minimal hello-world dart_orpc app.';
+  String get description =>
+      'Create a dart_orpc app that is ready to run, lint and test.';
 
   @override
   ArgParser buildParser() {
@@ -41,7 +74,9 @@ final class CreateCommand implements DartOrpcCommand {
       ..addFlag(
         'pub-get',
         defaultsTo: true,
-        help: 'Resolve dependencies after creating the project.',
+        help:
+            'Get the latest dependencies, generate code and lint the new app. '
+            'Turn it off to only write the files.',
       );
   }
 
@@ -66,6 +101,14 @@ final class CreateCommand implements DartOrpcCommand {
       return 64;
     }
 
+    if (!_isAvailablePackageName(packageName)) {
+      _stderr.writeln(
+        'Cannot name the app "$packageName": it is a Dart keyword or a package '
+        'the app depends on.',
+      );
+      return 64;
+    }
+
     if (await projectDirectory.exists() &&
         !await projectDirectory.list().isEmpty) {
       _stderr.writeln(
@@ -84,34 +127,65 @@ final class CreateCommand implements DartOrpcCommand {
 
     _stdout.writeln('Created $packageName at ${projectDirectory.path}.');
 
-    if (results['pub-get'] as bool) {
-      final process = await _processStarter('dart', [
-        'pub',
-        'get',
-      ], workingDirectory: projectDirectory.path);
-      pipeProcessOutput(
-        process,
-        stdoutSink: _stdout,
-        stderrSink: _stderr,
-        label: 'pub',
-      );
-      final exitCode = await process.exitCode;
-      if (exitCode != 0) {
-        _stderr.writeln('Dependency resolution failed.');
-        return exitCode;
+    final setUp = results['pub-get'] as bool;
+    if (setUp) {
+      for (final step in _setUpSteps) {
+        _stdout.writeln('');
+        _stdout.writeln('${step.title}...');
+        final exitCode = await _run(step, projectDirectory);
+        if (exitCode != 0) {
+          _stderr.writeln('');
+          _stderr.writeln(
+            '${step.title} failed. The files are in ${projectDirectory.path}; '
+            'fix the problem above, then run there:',
+          );
+          for (final left in _setUpSteps.skip(_setUpSteps.indexOf(step))) {
+            _stderr.writeln('  $left');
+          }
+          return exitCode;
+        }
       }
     }
 
     _stdout.writeln('');
-    _stdout.writeln('Next steps:');
+    _stdout.writeln(
+      setUp ? '$packageName is ready. Next steps:' : 'Next steps:',
+    );
     _stdout.writeln('  cd $projectPath');
-    if (!(results['pub-get'] as bool)) {
-      _stdout.writeln('  dart pub get');
+    if (!setUp) {
+      for (final step in _setUpSteps) {
+        _stdout.writeln('  $step');
+      }
     }
-    _stdout.writeln('  dart run build_runner build');
     _stdout.writeln('  dart run bin/server.dart');
+    _stdout.writeln('');
+    _stdout.writeln('Then open http://127.0.0.1:3000.');
     return 0;
   }
+
+  Future<int> _run(_SetUpStep step, Directory project) async {
+    final process = await _processStarter(
+      'dart',
+      step.arguments,
+      workingDirectory: project.path,
+    );
+    pipeProcessOutput(
+      process,
+      stdoutSink: _stdout,
+      stderrSink: _stderr,
+      label: step.label,
+    );
+    return process.exitCode;
+  }
+
+  /// A package can't share its name with a Dart keyword or with one of its own
+  /// dependencies.
+  bool _isAvailablePackageName(String name) =>
+      !_dartKeywords.contains(name) &&
+      !RegExp(
+        '^  $name:',
+        multiLine: true,
+      ).hasMatch(ProjectTemplate(packageName: '-').files['pubspec.yaml']!);
 
   bool _isValidPackageName(String name) {
     return RegExp(r'^[a-z][a-z0-9_]*$').hasMatch(name);

@@ -5,7 +5,7 @@ description: Set up the Dart SDK, runtime facade, generator, DTO tools, and deve
 
 ## Requirements
 
-This source tree requires **Dart SDK `^3.11.0`**. Servers run on [`rust_http`](/dart-orpc/packages/rust-http), a native HTTP/1.1 server that implements the `dart:io` `HttpServer` API: Rust owns the sockets and parses HTTP, and your handlers stay in Dart. You don't need Rust installed on macOS (arm64, x64), Linux glibc (x64, arm64) or Windows x64: the first build downloads a prebuilt, checksum-verified library. Other platforms build it from source with `cargo`.
+This source tree requires **Dart SDK `^3.14.0`**. Servers run on [`rust_http`](/dart-orpc/packages/rust-http), a native HTTP/1.1 server that implements the `dart:io` `HttpServer` API: Rust owns the sockets and parses HTTP, and your handlers stay in Dart. You don't need Rust installed on macOS (arm64, x64), Linux glibc (x64, arm64) or Windows x64: the first build downloads a prebuilt, checksum-verified library. Other platforms build it from source with `cargo`.
 
 Run servers with `dart run`, test with `dart test`, and ship with `dart build cli`, which bundles the native library next to the executable. `dart compile exe` does not run build hooks, so it produces a server without the library.
 
@@ -15,19 +15,16 @@ These docs describe the checked-out implementation. Packages are prereleases and
 
 ## Create a project with the CLI
 
-From a checkout, install the local CLI:
-
 ```sh
-dart pub global activate --source path packages/dart_orpc_cli
+dart pub global activate dart_orpc_cli
 dart_orpc create hello_app
 cd hello_app
-dart run build_runner build --delete-conflicting-outputs
 dart run bin/server.dart
 ```
 
-The CLI creates a minimal app with `hello.say` and `GET /hello`, then runs `dart pub get`. `--no-pub-get` skips dependency resolution. Its template has its own pinned package constraints; when following checkout-only features, point the app at matching local packages or update constraints together.
+Then open `http://127.0.0.1:3000`. The app has one module with `hello.say` and `GET /hello/:name`, an HTML page, tests, a CI workflow and [strict lint rules](/dart-orpc/guides/strict-linting). `create` gets the latest dependencies, generates the code and lints the result; see [dart_orpc_cli](/dart-orpc/packages/cli#create) for what it writes.
 
-For a published release, install its CLI with `dart pub global activate dart_orpc_cli`. Registry availability depends on the release you use.
+To use the CLI of a checkout, run `dart pub global activate --source path packages/dart_orpc_cli` from its root. Created apps still use the published packages; add a `pubspec_overrides.yaml` with paths to the checkout's packages to try unreleased changes.
 
 ## Add packages to an existing Dart app
 

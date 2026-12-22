@@ -1,0 +1,6 @@
+tags:
+  # Creates real apps, which downloads packages and takes minutes.
+  # Run it with: dart test --run-skipped --tags e2e
+  e2e:
+    skip: "slow; run with --run-skipped --tags e2e"
+    timeout: 10m

@@ -1,0 +1,35 @@
+name: cli create
+
+# Creates an app with `dart_orpc create`, runs the app's own checks, starts it
+# and calls it: once on the published packages, once on this checkout's. The
+# nightly run catches a new release of any dependency that breaks new apps.
+on:
+  pull_request:
+    paths:
+      - packages/dart_orpc_cli/**
+      - packages/dart_orpc_generator/**
+      - packages/dart_orpc_lints/**
+      - packages/strict_dart_lints/**
+      - .github/workflows/cli_create.yml
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  create:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Resolve dependencies
+        run: dart pub get
+      - name: Create, check and run an app
+        working-directory: packages/dart_orpc_cli
+        run: dart test --run-skipped --tags e2e
