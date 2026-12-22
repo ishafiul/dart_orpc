@@ -64,7 +64,7 @@ Without `reconnect`, a connection error fails pending work and closes the transp
 | Option | Default |
 | --- | --- |
 | `path` | `/rpc/ws` |
-| `maxFrameBytes` | 1 MiB |
+| `maxFrameBytes` | 1 MiB; the server closes a connection that sends a larger message with 1009 before buffering it |
 | `maxActiveCallsPerConnection` | 128 |
 | `maxBufferedFramesPerCall` | 64 |
 | `maxBufferedBytesPerCall` | 1 MiB |

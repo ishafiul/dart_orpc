@@ -161,70 +161,64 @@ void main() {
       },
     );
 
-    test(
-      'When 32 streams emit 100 events concurrently then each stream preserves its own ordering',
-      () async {
-        final results = await Future.wait([
-          for (var streamIndex = 0; streamIndex < 32; streamIndex++)
-            transport
-                .subscribe(
-                  RpcRequest(
-                    method: 'counter.watch',
-                    input: {'count': 100, 'start': streamIndex * 100},
-                  ),
-                )
-                .toList(),
-        ]);
-
-        expect(results, [
-          for (var streamIndex = 0; streamIndex < 32; streamIndex++)
-            [
-              for (var value = 0; value < 100; value++)
-                {'value': streamIndex * 100 + value},
-            ],
-        ]);
-        expect(transport.pendingCalls, 0);
-      },
-    );
-
-    test(
-      'When call kinds do not match then each call fails without closing the connection',
-      () async {
-        await expectLater(
-          transport.send(
-            const RpcRequest(method: 'counter.watch', input: {'count': 1}),
-          ),
-          throwsA(
-            isA<RpcException>().having(
-              (error) => error.code,
-              'code',
-              RpcErrorCode.badRequest,
-            ),
-          ),
-        );
-        await expectLater(
+    test('When 32 streams emit 100 events concurrently then each stream preserves its own ordering', () async {
+      final results = await Future.wait([
+        for (var streamIndex = 0; streamIndex < 32; streamIndex++)
           transport
               .subscribe(
-                const RpcRequest(method: 'math.double', input: {'value': 1}),
+                RpcRequest(
+                  method: 'counter.watch',
+                  input: {'count': 100, 'start': streamIndex * 100},
+                ),
               )
               .toList(),
-          throwsA(
-            isA<RpcException>().having(
-              (error) => error.code,
-              'code',
-              RpcErrorCode.badRequest,
-            ),
-          ),
-        );
+      ]);
 
-        expect(
-          await transport.send(
-            const RpcRequest(method: 'math.double', input: {'value': 3}),
+      expect(results, [
+        for (var streamIndex = 0; streamIndex < 32; streamIndex++)
+          [
+            for (var value = 0; value < 100; value++)
+              {'value': streamIndex * 100 + value},
+          ],
+      ]);
+      expect(transport.pendingCalls, 0);
+    });
+
+    test('When call kinds do not match then each call fails without closing the connection', () async {
+      await expectLater(
+        transport.send(
+          const RpcRequest(method: 'counter.watch', input: {'count': 1}),
+        ),
+        throwsA(
+          isA<RpcException>().having(
+            (error) => error.code,
+            'code',
+            RpcErrorCode.badRequest,
           ),
-          {'value': 6},
-        );
-      },
-    );
+        ),
+      );
+      await expectLater(
+        transport
+            .subscribe(
+              const RpcRequest(method: 'math.double', input: {'value': 1}),
+            )
+            .toList(),
+        throwsA(
+          isA<RpcException>().having(
+            (error) => error.code,
+            'code',
+            RpcErrorCode.badRequest,
+          ),
+        ),
+      );
+
+      expect(
+        await transport.send(
+          const RpcRequest(method: 'math.double', input: {'value': 3}),
+        ),
+        {'value': 6},
+      );
+    });
 
     test(
       'When a stream subscription is cancelled then the source is cancelled',
@@ -302,72 +296,69 @@ void main() {
   });
 
   group('Given raw WebSocket protocol clients', () {
-    test(
-      'When a malformed text frame is sent then the server closes with protocol error',
-      () async {
-        final fixture = await _startRawFixture();
-        final socket = await _connectRaw(fixture.server);
-        final subscription = socket.listen((_) {});
-        addTearDown(subscription.cancel);
-
-        socket.add('{');
-        await socket.done.timeout(const Duration(seconds: 2));
-
-        expect(socket.closeCode, WebSocketStatus.protocolError);
-        await fixture.server.close(force: true);
-      },
-    );
-
-    test(
-      'When a client sends a server-only frame then the server closes with protocol error',
-      () async {
-        final fixture = await _startRawFixture();
-        final socket = await _connectRaw(fixture.server);
-        final subscription = socket.listen((_) {});
-        addTearDown(subscription.cancel);
-
-        socket.add(
-          const RpcWebSocketFrameCodec().encode(
-            const RpcWebSocketResultFrame(id: '1', data: null),
-          ),
-        );
-        await socket.done.timeout(const Duration(seconds: 2));
-
-        expect(socket.closeCode, WebSocketStatus.protocolError);
-        await fixture.server.close(force: true);
-      },
-    );
-
-    test('When an observer is set then it sees each call start and end', () async {
-      final observer = _RecordingObserver();
-      final fixture = await _startRawFixture(observer: observer);
+    test('When a malformed text frame is sent then the server closes with protocol error', () async {
+      final fixture = await _startRawFixture();
       final socket = await _connectRaw(fixture.server);
-      final frames = StreamIterator(socket);
-      addTearDown(frames.cancel);
-      const codec = RpcWebSocketFrameCodec();
+      final subscription = socket.listen((_) {});
+      addTearDown(subscription.cancel);
 
-      socket.add(
-        codec.encode(
-          const RpcWebSocketCallFrame(
-            id: '1',
-            kind: RpcWebSocketCallKind.unary,
-            method: 'echo.value',
-            input: {'value': 1},
-          ),
-        ),
-      );
-      expect(await frames.moveNext(), isTrue);
+      socket.add('{');
+      await socket.done.timeout(const Duration(seconds: 2));
 
-      expect(fixture.upgradeHandler.activeConnections, 1);
-      expect(observer.starts.single.rpcMethod, 'echo.value');
-      expect(observer.starts.single.transport, RpcTransportKind.webSocket);
-      expect(observer.starts.single.callId, '1');
-      expect(observer.ends.single.streaming, isFalse);
-      expect(observer.ends.single.failed, isFalse);
-
-      await socket.close();
+      expect(socket.closeCode, WebSocketStatus.protocolError);
       await fixture.server.close(force: true);
     });
+
+    test('When a client sends a server-only frame then the server closes with protocol error', () async {
+      final fixture = await _startRawFixture();
+      final socket = await _connectRaw(fixture.server);
+      final subscription = socket.listen((_) {});
+      addTearDown(subscription.cancel);
+
+      socket.add(
+        const RpcWebSocketFrameCodec().encode(
+          const RpcWebSocketResultFrame(id: '1', data: null),
+        ),
+      );
+      await socket.done.timeout(const Duration(seconds: 2));
+
+      expect(socket.closeCode, WebSocketStatus.protocolError);
+      await fixture.server.close(force: true);
+    });
+
+    test(
+      'When an observer is set then it sees each call start and end',
+      () async {
+        final observer = _RecordingObserver();
+        final fixture = await _startRawFixture(observer: observer);
+        final socket = await _connectRaw(fixture.server);
+        final frames = StreamIterator(socket);
+        addTearDown(frames.cancel);
+        const codec = RpcWebSocketFrameCodec();
+
+        socket.add(
+          codec.encode(
+            const RpcWebSocketCallFrame(
+              id: '1',
+              kind: RpcWebSocketCallKind.unary,
+              method: 'echo.value',
+              input: {'value': 1},
+            ),
+          ),
+        );
+        expect(await frames.moveNext(), isTrue);
+
+        expect(fixture.upgradeHandler.activeConnections, 1);
+        expect(observer.starts.single.rpcMethod, 'echo.value');
+        expect(observer.starts.single.transport, RpcTransportKind.webSocket);
+        expect(observer.starts.single.callId, '1');
+        expect(observer.ends.single.streaming, isFalse);
+        expect(observer.ends.single.failed, isFalse);
+
+        await socket.close();
+        await fixture.server.close(force: true);
+      },
+    );
 
     test(
       'When a binary frame is sent then the server closes with protocol error',
@@ -385,121 +376,112 @@ void main() {
       },
     );
 
-    test(
-      'When an active id is reused then the original call is cancelled and one conflict error is returned',
-      () async {
-        final fixture = await _startRawFixture();
-        final socket = await _connectRaw(fixture.server);
-        final frames = StreamIterator<Object?>(socket);
-        const codec = RpcWebSocketFrameCodec();
+    test('When an active id is reused then the original call is cancelled and one conflict error is returned', () async {
+      final fixture = await _startRawFixture();
+      final socket = await _connectRaw(fixture.server);
+      final frames = StreamIterator<Object?>(socket);
+      const codec = RpcWebSocketFrameCodec();
 
-        socket.add(
-          codec.encode(
-            const RpcWebSocketCallFrame(
-              id: 'same',
-              kind: RpcWebSocketCallKind.stream,
-              method: 'events.forever',
-            ),
+      socket.add(
+        codec.encode(
+          const RpcWebSocketCallFrame(
+            id: 'same',
+            kind: RpcWebSocketCallKind.stream,
+            method: 'events.forever',
           ),
-        );
-        expect(await frames.moveNext(), isTrue);
-        expect(codec.decode(frames.current), isA<RpcWebSocketNextFrame>());
+        ),
+      );
+      expect(await frames.moveNext(), isTrue);
+      expect(codec.decode(frames.current), isA<RpcWebSocketNextFrame>());
 
-        socket.add(
-          codec.encode(
-            const RpcWebSocketCallFrame(
-              id: 'same',
-              kind: RpcWebSocketCallKind.unary,
-              method: 'echo.value',
-              input: {'value': 1},
-            ),
+      socket.add(
+        codec.encode(
+          const RpcWebSocketCallFrame(
+            id: 'same',
+            kind: RpcWebSocketCallKind.unary,
+            method: 'echo.value',
+            input: {'value': 1},
           ),
-        );
-        expect(await frames.moveNext(), isTrue);
-        final conflict = codec.decode(frames.current);
+        ),
+      );
+      expect(await frames.moveNext(), isTrue);
+      final conflict = codec.decode(frames.current);
 
-        expect(conflict, isA<RpcWebSocketErrorFrame>());
-        expect(
-          (conflict as RpcWebSocketErrorFrame).error.code,
-          RpcErrorCode.conflict.wireName,
-        );
-        await fixture.cancelled.future.timeout(const Duration(seconds: 2));
+      expect(conflict, isA<RpcWebSocketErrorFrame>());
+      expect(
+        (conflict as RpcWebSocketErrorFrame).error.code,
+        RpcErrorCode.conflict.wireName,
+      );
+      await fixture.cancelled.future.timeout(const Duration(seconds: 2));
 
-        socket.add(
-          codec.encode(
-            const RpcWebSocketCallFrame(
-              id: 'next',
-              kind: RpcWebSocketCallKind.unary,
-              method: 'echo.value',
-              input: {'value': 7},
-            ),
+      socket.add(
+        codec.encode(
+          const RpcWebSocketCallFrame(
+            id: 'next',
+            kind: RpcWebSocketCallKind.unary,
+            method: 'echo.value',
+            input: {'value': 7},
           ),
-        );
-        expect(await frames.moveNext(), isTrue);
-        expect(codec.decode(frames.current).toJson(), {
-          'type': 'result',
-          'id': 'next',
-          'data': {'value': 7},
-        });
+        ),
+      );
+      expect(await frames.moveNext(), isTrue);
+      expect(codec.decode(frames.current).toJson(), {
+        'type': 'result',
+        'id': 'next',
+        'data': {'value': 7},
+      });
 
-        await frames.cancel();
-        await socket.close();
-        await fixture.server.close(force: true);
-      },
-    );
+      await frames.cancel();
+      await socket.close();
+      await fixture.server.close(force: true);
+    });
 
-    test(
-      'When the server shuts down then active sockets close with going away and streams are cancelled',
-      () async {
-        final fixture = await _startRawFixture();
-        final socket = await _connectRaw(fixture.server);
-        const codec = RpcWebSocketFrameCodec();
-        final frames = StreamIterator<Object?>(socket);
-        addTearDown(frames.cancel);
+    test('When the server shuts down then active sockets close with going away and streams are cancelled', () async {
+      final fixture = await _startRawFixture();
+      final socket = await _connectRaw(fixture.server);
+      const codec = RpcWebSocketFrameCodec();
+      final frames = StreamIterator<Object?>(socket);
+      addTearDown(frames.cancel);
 
-        socket.add(
-          codec.encode(
-            const RpcWebSocketCallFrame(
-              id: 'stream',
-              kind: RpcWebSocketCallKind.stream,
-              method: 'events.forever',
-            ),
+      socket.add(
+        codec.encode(
+          const RpcWebSocketCallFrame(
+            id: 'stream',
+            kind: RpcWebSocketCallKind.stream,
+            method: 'events.forever',
           ),
-        );
-        expect(
-          await frames.moveNext().timeout(const Duration(seconds: 2)),
-          isTrue,
-        );
+        ),
+      );
+      expect(
+        await frames.moveNext().timeout(const Duration(seconds: 2)),
+        isTrue,
+      );
 
-        await fixture.server.close(gracePeriod: Duration.zero);
-        expect(
-          await frames.moveNext().timeout(const Duration(seconds: 2)),
-          isFalse,
-        );
-        await socket.done;
+      await fixture.server.close(gracePeriod: Duration.zero);
+      expect(
+        await frames.moveNext().timeout(const Duration(seconds: 2)),
+        isFalse,
+      );
+      await socket.done;
 
-        expect(socket.closeCode, WebSocketStatus.goingAway);
-        await fixture.cancelled.future.timeout(const Duration(seconds: 2));
-      },
-    );
+      expect(socket.closeCode, WebSocketStatus.goingAway);
+      await fixture.cancelled.future.timeout(const Duration(seconds: 2));
+    });
 
-    test(
-      'When a connection finishes inside the grace period then shutdown drains without forcing it',
-      () async {
-        final fixture = await _startRawFixture();
-        final socket = await _connectRaw(fixture.server);
-        final subscription = socket.listen((_) {});
-        addTearDown(subscription.cancel);
+    test('When a connection finishes inside the grace period then shutdown drains without forcing it', () async {
+      final fixture = await _startRawFixture();
+      final socket = await _connectRaw(fixture.server);
+      final subscription = socket.listen((_) {});
+      addTearDown(subscription.cancel);
 
-        final closing = fixture.server.close(
-          gracePeriod: const Duration(seconds: 1),
-        );
-        await socket.close();
-        await closing.timeout(const Duration(seconds: 2));
+      final closing = fixture.server.close(
+        gracePeriod: const Duration(seconds: 1),
+      );
+      await socket.close();
+      await closing.timeout(const Duration(seconds: 2));
 
-        expect(socket.closeCode, isNot(WebSocketStatus.goingAway));
-      },
-    );
+      expect(socket.closeCode, isNot(WebSocketStatus.goingAway));
+    });
 
     test(
       'When draining begins then existing sockets reject new calls',
@@ -535,21 +517,18 @@ void main() {
       },
     );
 
-    test(
-      'When a custom path is normalized then upgrades match with or without edge slashes',
-      () async {
-        final fixture = await _startRawFixture(
-          options: const RpcWebSocketServerOptions(path: 'custom/ws/'),
-        );
-        final socket = await WebSocket.connect(
-          'ws://${fixture.server.address.address}:${fixture.server.port}/custom/ws',
-          protocols: const [rpcWebSocketSubprotocol],
-        );
-        addTearDown(socket.close);
+    test('When a custom path is normalized then upgrades match with or without edge slashes', () async {
+      final fixture = await _startRawFixture(
+        options: const RpcWebSocketServerOptions(path: 'custom/ws/'),
+      );
+      final socket = await WebSocket.connect(
+        'ws://${fixture.server.address.address}:${fixture.server.port}/custom/ws',
+        protocols: const [rpcWebSocketSubprotocol],
+      );
+      addTearDown(socket.close);
 
-        expect(socket.protocol, rpcWebSocketSubprotocol);
-      },
-    );
+      expect(socket.protocol, rpcWebSocketSubprotocol);
+    });
 
     test(
       'When the connection limit is reached then another upgrade is rejected',
@@ -565,9 +544,9 @@ void main() {
         expect(rejected.statusCode, HttpStatus.serviceUnavailable);
         expect(
           jsonDecode(await utf8.decodeStream(rejected)),
-          RpcException.unavailable(
-            'WebSocket connection limit reached.',
-          ).toResponse().toJson(),
+          RpcException.unavailable('WebSocket connection limit reached.')
+              .toResponse()
+              .toJson(),
         );
 
         await first.close();
@@ -589,116 +568,105 @@ void main() {
       },
     );
 
-    test(
-      'When the active call limit is reached then only the additional call is rejected',
-      () async {
-        final fixture = await _startRawFixture(
-          options: const RpcWebSocketServerOptions(
-            maxActiveCallsPerConnection: 1,
+    test('When the active call limit is reached then only the additional call is rejected', () async {
+      final fixture = await _startRawFixture(
+        options: const RpcWebSocketServerOptions(
+          maxActiveCallsPerConnection: 1,
+        ),
+      );
+      final transport = await WebSocketRpcTransport.connect(
+        Uri.parse(
+          'ws://${fixture.server.address.address}:${fixture.server.port}/rpc/ws',
+        ),
+      );
+      addTearDown(transport.close);
+      final firstEvent = Completer<void>();
+      final subscription = transport
+          .subscribe(const RpcRequest(method: 'events.forever'))
+          .listen((_) => firstEvent.complete());
+      addTearDown(subscription.cancel);
+      await firstEvent.future.timeout(const Duration(seconds: 2));
+
+      await expectLater(
+        transport.send(
+          const RpcRequest(method: 'echo.value', input: {'value': 1}),
+        ),
+        throwsA(
+          isA<RpcException>().having(
+            (error) => error.code,
+            'code',
+            RpcErrorCode.resourceExhausted,
           ),
-        );
-        final transport = await WebSocketRpcTransport.connect(
-          Uri.parse(
-            'ws://${fixture.server.address.address}:${fixture.server.port}/rpc/ws',
-          ),
-        );
-        addTearDown(transport.close);
-        final firstEvent = Completer<void>();
-        final subscription = transport
+        ),
+      );
+
+      await subscription.cancel();
+      expect(transport.pendingCalls, 0);
+    });
+
+    test('When a stream event exceeds its call buffer then that call fails with resource exhausted', () async {
+      final fixture = await _startRawFixture(
+        options: const RpcWebSocketServerOptions(maxBufferedBytesPerCall: 100),
+      );
+      final transport = await WebSocketRpcTransport.connect(
+        Uri.parse(
+          'ws://${fixture.server.address.address}:${fixture.server.port}/rpc/ws',
+        ),
+      );
+      addTearDown(transport.close);
+
+      await expectLater(
+        transport
             .subscribe(const RpcRequest(method: 'events.forever'))
-            .listen((_) => firstEvent.complete());
-        addTearDown(subscription.cancel);
-        await firstEvent.future.timeout(const Duration(seconds: 2));
-
-        await expectLater(
-          transport.send(
-            const RpcRequest(method: 'echo.value', input: {'value': 1}),
+            .toList(),
+        throwsA(
+          isA<RpcException>().having(
+            (error) => error.code,
+            'code',
+            RpcErrorCode.resourceExhausted,
           ),
-          throwsA(
-            isA<RpcException>().having(
-              (error) => error.code,
-              'code',
-              RpcErrorCode.resourceExhausted,
-            ),
-          ),
-        );
+        ),
+      );
 
-        await subscription.cancel();
-        expect(transport.pendingCalls, 0);
-      },
-    );
+      expect(transport.pendingCalls, 0);
+      expect(
+        await transport.send(
+          const RpcRequest(method: 'echo.value', input: {'value': 2}),
+        ),
+        {'value': 2},
+      );
+    });
 
-    test(
-      'When a stream event exceeds its call buffer then that call fails with resource exhausted',
-      () async {
-        final fixture = await _startRawFixture(
-          options: const RpcWebSocketServerOptions(
-            maxBufferedBytesPerCall: 100,
-          ),
-        );
-        final transport = await WebSocketRpcTransport.connect(
-          Uri.parse(
-            'ws://${fixture.server.address.address}:${fixture.server.port}/rpc/ws',
-          ),
-        );
-        addTearDown(transport.close);
+    test('When an upgrade authorizer rejects then its RPC code is preserved in the HTTP response', () async {
+      final fixture = await _startRawFixture(
+        options: RpcWebSocketServerOptions(
+          authorize: (_) => throw RpcException.forbidden('denied'),
+        ),
+      );
+      final client = HttpClient();
+      final request = await client.getUrl(
+        Uri.parse(
+          'http://${fixture.server.address.address}:${fixture.server.port}/rpc/ws',
+        ),
+      );
+      request.headers
+        ..set(HttpHeaders.connectionHeader, 'Upgrade')
+        ..set(HttpHeaders.upgradeHeader, 'websocket')
+        ..set('sec-websocket-version', '13')
+        ..set('sec-websocket-key', base64.encode(List<int>.filled(16, 1)))
+        ..set('sec-websocket-protocol', rpcWebSocketSubprotocol);
 
-        await expectLater(
-          transport
-              .subscribe(const RpcRequest(method: 'events.forever'))
-              .toList(),
-          throwsA(
-            isA<RpcException>().having(
-              (error) => error.code,
-              'code',
-              RpcErrorCode.resourceExhausted,
-            ),
-          ),
-        );
+      final response = await request.close();
+      final body = await utf8.decodeStream(response);
 
-        expect(transport.pendingCalls, 0);
-        expect(
-          await transport.send(
-            const RpcRequest(method: 'echo.value', input: {'value': 2}),
-          ),
-          {'value': 2},
-        );
-      },
-    );
-
-    test(
-      'When an upgrade authorizer rejects then its RPC code is preserved in the HTTP response',
-      () async {
-        final fixture = await _startRawFixture(
-          options: RpcWebSocketServerOptions(
-            authorize: (_) => throw RpcException.forbidden('denied'),
-          ),
-        );
-        final client = HttpClient();
-        final request = await client.getUrl(
-          Uri.parse(
-            'http://${fixture.server.address.address}:${fixture.server.port}/rpc/ws',
-          ),
-        );
-        request.headers
-          ..set(HttpHeaders.connectionHeader, 'Upgrade')
-          ..set(HttpHeaders.upgradeHeader, 'websocket')
-          ..set('sec-websocket-version', '13')
-          ..set('sec-websocket-key', base64.encode(List<int>.filled(16, 1)))
-          ..set('sec-websocket-protocol', rpcWebSocketSubprotocol);
-
-        final response = await request.close();
-        final body = await utf8.decodeStream(response);
-
-        expect(response.statusCode, HttpStatus.forbidden);
-        expect(
-          jsonDecode(body),
-          RpcException.forbidden('denied').toResponse().toJson(),
-        );
-        client.close(force: true);
-        await fixture.server.close(force: true);
-      },
-    );
+      expect(response.statusCode, HttpStatus.forbidden);
+      expect(
+        jsonDecode(body),
+        RpcException.forbidden('denied').toResponse().toJson(),
+      );
+      client.close(force: true);
+      await fixture.server.close(force: true);
+    });
   });
   group('Given WebSocket calls that fail with non-RPC errors', () {
     late List<RpcHttpErrorEvent> events;
@@ -930,43 +898,37 @@ void main() {
       },
     );
 
-    test(
-      'When validation issues are too large then they are dropped and the '
-      'message is kept',
-      () async {
-        final frame = await call(
-          'issues',
-          RpcWebSocketCallKind.unary,
-          'issues.unary',
-          {'kind': 'many'},
-        );
+    test('When validation issues are too large then they are dropped and the '
+        'message is kept', () async {
+      final frame = await call(
+        'issues',
+        RpcWebSocketCallKind.unary,
+        'issues.unary',
+        {'kind': 'many'},
+      );
 
-        expect(frame['id'], 'issues');
-        expect(frame['error'], {
-          'code': 'BAD_REQUEST',
-          'message': 'Invalid input.',
-        });
-        expect(events.single.error, isA<RpcErrorDetailsEncodingException>());
-      },
-    );
+      expect(frame['id'], 'issues');
+      expect(frame['error'], {
+        'code': 'BAD_REQUEST',
+        'message': 'Invalid input.',
+      });
+      expect(events.single.error, isA<RpcErrorDetailsEncodingException>());
+    });
 
-    test(
-      'When validation issues and their message are too large then a short '
-      'error frame is sent',
-      () async {
-        final frame = await call(
-          'issuesLong',
-          RpcWebSocketCallKind.unary,
-          'issues.unary',
-          {'kind': 'longMessage'},
-        );
+    test('When validation issues and their message are too large then a short '
+        'error frame is sent', () async {
+      final frame = await call(
+        'issuesLong',
+        RpcWebSocketCallKind.unary,
+        'issues.unary',
+        {'kind': 'longMessage'},
+      );
 
-        expect(frame['error'], {
-          'code': 'BAD_REQUEST',
-          'message': 'RPC error exceeded the WebSocket frame size limit.',
-        });
-      },
-    );
+      expect(frame['error'], {
+        'code': 'BAD_REQUEST',
+        'message': 'RPC error exceeded the WebSocket frame size limit.',
+      });
+    });
 
     test(
       'When even the message is too large then a short error frame is sent',
@@ -1057,6 +1019,48 @@ void main() {
       },
     );
   });
+  group('Given maxFrameBytes', () {
+    test(
+      'When a client sends a larger message then the server closes with 1009 '
+      'before Dart decodes it',
+      () async {
+        final events = <RpcHttpErrorEvent>[];
+        final fixture = await _startRawFixture(
+          options: const RpcWebSocketServerOptions(maxFrameBytes: 1024),
+          onError: events.add,
+        );
+        final socket = await _connectRaw(fixture.server);
+        final subscription = socket.listen((_) {});
+        addTearDown(subscription.cancel);
+
+        socket.add('x' * 1025);
+        await socket.done.timeout(const Duration(seconds: 2));
+
+        expect(socket.closeCode, WebSocketStatus.messageTooBig);
+        expect(events, isEmpty);
+      },
+    );
+
+    test(
+      'When a client sends a message at the limit then it is decoded',
+      () async {
+        final events = <RpcHttpErrorEvent>[];
+        final fixture = await _startRawFixture(
+          options: const RpcWebSocketServerOptions(maxFrameBytes: 1024),
+          onError: events.add,
+        );
+        final socket = await _connectRaw(fixture.server);
+        final subscription = socket.listen((_) {});
+        addTearDown(subscription.cancel);
+
+        socket.add('x' * 1024);
+        await socket.done.timeout(const Duration(seconds: 2));
+
+        expect(socket.closeCode, WebSocketStatus.protocolError);
+      },
+    );
+  });
+
   group('Given a frame limit too small for any error frame', () {
     test(
       'When a call fails then the connection closes with a policy violation',
