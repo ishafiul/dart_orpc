@@ -67,6 +67,10 @@ abstract interface class StreamListener {
   /// [bytes] reached the client's socket.
   void onSent(int bytes);
 
+  /// The client closed its side. It may still read what is sent, but a
+  /// source with nothing to send now can stop.
+  void onClientLeft();
+
   /// The client is gone; stop sending.
   void onClientGone();
 }

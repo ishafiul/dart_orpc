@@ -1,5 +1,6 @@
 library dart_orpc_client;
 
+export 'src/http_rpc_batcher.dart' show RpcBatchOptions;
 export 'src/http_rpc_interceptor.dart';
 export 'src/http_rpc_transport.dart';
 export 'src/rpc_caller.dart';

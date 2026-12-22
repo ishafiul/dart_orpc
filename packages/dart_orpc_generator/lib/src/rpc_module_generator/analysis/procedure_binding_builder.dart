@@ -7,7 +7,7 @@ _ResolvedProcedure _buildMethodBinding(
   List<_ResolvedProviderReference> inheritedGuardBindings = const [],
   List<_ResolvedProviderReference> inheritedInterceptorBindings = const [],
   List<_ResolvedCustomMetadata> inheritedCustomMetadata = const [],
-  bool inheritedBearerAuth = false,
+  _ResolvedBearerAuth? inheritedBearerAuth,
   _ResolvedApiKeyAuth? inheritedApiKeyAuth,
 }) {
   final methodAnnotation = _rpcMethodChecker.firstAnnotationOfExact(method);
@@ -42,11 +42,10 @@ _ResolvedProcedure _buildMethodBinding(
           'method "${method.enclosingElement?.displayName ?? '<unknown>'}.${method.displayName}"',
     ),
   );
-  final methodBearerAuthGuard = _readBearerAuthGuard(
-    method,
-    guardBindings: guardBindings,
+  final bearerAuth = _mergeBearerAuth(
+    inheritedBearerAuth,
+    _readBearerAuth(method, guardBindings: guardBindings),
   );
-  final requiresBearerAuth = inheritedBearerAuth || methodBearerAuthGuard;
   final apiKeyAuth = _mergeApiKeyAuth(
     inheritedApiKeyAuth,
     _readApiKeyAuth(method, guardBindings: guardBindings),
@@ -261,7 +260,7 @@ _ResolvedProcedure _buildMethodBinding(
     rpcMethod: '$namespace.$wireName',
     guardBindings: guardBindings,
     interceptorBindings: interceptorBindings,
-    requiresBearerAuth: requiresBearerAuth,
+    bearerAuth: bearerAuth,
     apiKeyAuth: apiKeyAuth,
     resumeCursorKey: resumeCursorKey,
     customMetadata: customMetadata,
@@ -417,14 +416,15 @@ List<_ResolvedProviderReference> _resolveProviderReferences(
   return references;
 }
 
-bool _readBearerAuthGuard(
+_ResolvedBearerAuth? _readBearerAuth(
   Element element, {
   required List<_ResolvedProviderReference> guardBindings,
 }) {
   final annotation = _bearerAuthChecker.firstAnnotationOfExact(element);
-  if (annotation == null) return false;
+  if (annotation == null) return null;
 
-  final guardType = ConstantReader(annotation).read('guard').typeValue;
+  final reader = ConstantReader(annotation);
+  final guardType = reader.read('guard').typeValue;
   final guardKey = _typeKeyFor(guardType);
   if (!guardBindings.any((binding) => binding.typeKey == guardKey)) {
     throw InvalidGenerationSourceError(
@@ -432,8 +432,15 @@ bool _readBearerAuthGuard(
       element: element,
     );
   }
-  return true;
+  return _ResolvedBearerAuth(required: reader.read('required').boolValue);
 }
+
+/// The controller's guards run before the method's, so the token is required
+/// when either declaration requires it.
+_ResolvedBearerAuth? _mergeBearerAuth(
+  _ResolvedBearerAuth? inherited,
+  _ResolvedBearerAuth? local,
+) => inherited != null && inherited.required ? inherited : local ?? inherited;
 
 final _httpToken = RegExp(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$");
 final _schemeName = RegExp(r'^[A-Za-z0-9._-]+$');
@@ -466,11 +473,16 @@ _ResolvedApiKeyAuth? _readApiKeyAuth(
       'and "-", and "bearerAuth" is taken by @BearerAuth.',
     );
   }
-  return _ResolvedApiKeyAuth(scheme: scheme, header: header);
+  return _ResolvedApiKeyAuth(
+    scheme: scheme,
+    header: header,
+    required: reader.read('required').boolValue,
+  );
 }
 
 /// The method's `@ApiKeyAuth`, else its controller's. A method may only
-/// repeat the controller's scheme for the same header.
+/// repeat the controller's scheme for the same header, and can't make a key
+/// optional that the controller's guard requires.
 _ResolvedApiKeyAuth? _mergeApiKeyAuth(
   _ResolvedApiKeyAuth? inherited,
   _ResolvedApiKeyAuth? local,
@@ -486,6 +498,11 @@ _ResolvedApiKeyAuth? _mergeApiKeyAuth(
       'uses it for "${inherited.header}".',
       element: method,
     );
+  }
+  if (inherited != null &&
+      inherited.required &&
+      inherited.scheme == local?.scheme) {
+    return inherited;
   }
   return local ?? inherited;
 }

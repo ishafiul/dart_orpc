@@ -24,6 +24,8 @@ Run after changing modules, provider constructors, controller annotations, DTOs,
 
 Without the contract builder, the generator emits no separate client file: the typed clients live in `.orpc.dart`. A missing generated extension often means you imported `app.dart` instead of `app.orpc.dart`.
 
+A type another package declares under its `lib/src/` is imported through the public library your own code imported it through. Only when no module, controller or provider library imports it publicly does the generated code import the `src/` library.
+
 ## Generated module helpers
 
 For an `AppModule`, import `app.orpc.dart` and call:

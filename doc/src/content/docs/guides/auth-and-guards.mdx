@@ -85,6 +85,21 @@ This assumes an application `AppConfig`, `AuthUser` and `authUserKey`. List the 
 - **Algorithms.** HMAC (`HS256`/`384`/`512`), RSA (`RS*`, `PS*`) and ECDSA (`ES256`/`384`/`512`). Each key verifies only its own algorithm, so `alg: none` and algorithm-confusion tokens fail. HMAC secrets must be at least as long as the hash (32 bytes for `HS256`), and RSA keys at least 2048 bits.
 - **Claims.** `exp` is required unless `requireExpiration: false`; `exp` and `nbf` allow `leeway` (30 seconds by default) of clock skew. `issuers` and `audiences` restrict `iss` and `aud` when they are not empty.
 
+An app that issues its own tokens signs them with `JwtSigner.hmac`, the pair of `JwtVerifier.hmac`:
+
+```dart
+final signer = JwtSigner.hmac(
+  utf8.encode(config.jwtSecret),
+  issuer: config.issuer,
+  audiences: {'shop-api'},
+  lifetime: const Duration(minutes: 15),
+);
+
+final token = signer.sign(subject: user.id, claims: {'role': user.role});
+```
+
+The signer sets `iat`, `exp`, `iss` and `aud`; `sign` takes `subject`, `id` (`jti`), `notBefore` and a `lifetime` for one token. Putting a registered claim in `claims` throws. The client can read every claim, so keep secrets out of them. `keyId` sets the `kid` header, for a verifier that holds several keys while they rotate.
+
 A missing token, a rejected token, or a `null` principal fails the call with `UNAUTHORIZED` and a generic message. The reason, a `JwtVerificationException` with a `JwtFailure` such as `expired`, is the exception's server-only `diagnostic`, so it reaches `onError` but never the client.
 
 `ApiKeyAuthGuard<P>` does the same for an API key header, `x-api-key` by default. `ApiKeySet` maps a fixed set of keys to principals, keeping only their SHA-256 hashes and comparing in constant time; `ApiKeySet.hashed` takes hashes from configuration (`hashApiKey` computes them):
@@ -109,6 +124,31 @@ final class PartnerController { /* ... */ }
 ```
 
 `@ApiKeyAuth(header: ..., scheme: ...)` documents the header as an OpenAPI `apiKey` security scheme and gives the generated client methods `RpcCallOptions`, so callers can pass the header per call. Override `keySource` (or `tokenSource` on the JWT guard) to read the credential elsewhere, such as `HeaderCredentialSource('x-session')`.
+
+### Optional authentication
+
+A public procedure can still do more for a known caller, such as showing drafts to staff. Give it a guard whose `requiresCredential` is `false`, and declare the credential with `required: false`:
+
+```dart
+final class OptionalJwtGuard extends AppJwtGuard {
+  OptionalJwtGuard(super.config);
+
+  @override
+  bool get requiresCredential => false;
+}
+
+@BearerAuth(guard: OptionalJwtGuard, required: false)
+@UseGuards([OptionalJwtGuard])
+@RpcMethod(name: 'list')
+Future<List<ProductDto>> list(RpcContext context) {
+  final user = context.binding(authUserKey); // null for an anonymous call
+  return products.list(includeDrafts: user?.isStaff ?? false);
+}
+```
+
+This assumes `AppJwtGuard` is not `final`. A call without a token continues with no principal, one with a valid token binds it, and one with a rejected token still fails with `UNAUTHORIZED`, so an expired session never turns into an anonymous one unnoticed. `ApiKeyAuthGuard` works the same way. OpenAPI lists the anonymous call as an alternative in `security`.
+
+A controller's guards also run for its methods, so a method can't make a credential optional that its controller requires. A `PermissionGuard` after an optional guard still refuses an anonymous call to a procedure with `@RequirePermissions`.
 
 ## Guard API
 
@@ -165,7 +205,20 @@ For actual JWT verification, validate signature, algorithm, expiry, issuer, audi
 
 ## WebSocket authorization
 
-`RpcWebSocketServerOptions(authorize: ...)` checks connection access before upgrade. It is separate from per-procedure guards. The VM client sends headers at `WebSocketRpcTransport.connect`; those connection credentials remain associated with the socket. Per-call headers and bearer tokens are not supported by the bundled WebSocket transport (`timeout` and `cancellation` are). Reconnect explicitly when credentials must change.
+`RpcWebSocketServerOptions(authorize: ...)` checks connection access before upgrade. It is separate from per-procedure guards. The VM client sends headers at `WebSocketRpcTransport.connect`; those connection credentials remain associated with the socket. Per-call headers and bearer tokens are not supported by the bundled WebSocket transport (`timeout` and `cancellation` are). 
+
+A browser cannot send headers with the upgrade. Let clients send their bearer token in a message instead:
+
+```dart
+webSocket: const RpcWebSocketServerOptions(acceptBearerTokens: true),
+```
+
+The client passes `WebSocketRpcTransport.connect(uri, bearerTokenProvider: ...)`. Its token becomes the `Authorization: Bearer` header of the connection's later calls, so `JwtAuthGuard` and any guard that reads the header work unchanged. `refreshBearerToken()` replaces it without reconnecting. Keep in mind:
+
+- The token is not in the URL, so it is not in access logs, proxies' logs or browser history. Do not put tokens in the URL.
+- `authorize` runs before the token arrives and cannot see it, so an `authorize` that requires a token refuses these clients. Anyone may then open a connection; the guards protect each call. `maxConnections` and the origin check still apply.
+- Calls already running, such as a stream, keep the token they started with. End them, or close the transport, on sign-out.
+- The message replaces the header of the upgrade. Leave the option off if your app trusts that header because a proxy verified it.
 
 ## Permissions
 

@@ -122,6 +122,11 @@ final class ResponseWriter {
     // IOSink owns stream cancellation on socket failure. Disabling output
     // buffering retains immediate SSE delivery without a manual write loop.
     await output.addStream(counted);
+    if (exchange.disconnected) {
+      // Cut the connection. An ordinary end would tell a client that only
+      // closed its writing side that the body is whole.
+      throw const HttpException('The client closed the connection.');
+    }
     exchange.finishedWriting = true;
     await output.close();
   }

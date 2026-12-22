@@ -54,6 +54,21 @@ final class RpcWebSocketCallFrame extends RpcWebSocketFrame {
   };
 }
 
+/// The bearer token of the connection's later calls, in place of any it had.
+///
+/// A browser cannot send headers with the upgrade, so it sends its token this
+/// way: in a message, which never reaches a URL or an access log. It answers
+/// no call and has no reply; a call made with a refused token fails.
+final class RpcWebSocketAuthFrame extends RpcWebSocketFrame {
+  const RpcWebSocketAuthFrame(this.bearerToken);
+
+  /// The token, or `null` for later calls to carry none.
+  final String? bearerToken;
+
+  @override
+  JsonObject toJson() => {'type': 'auth', 'bearerToken': bearerToken};
+}
+
 /// The client's next input on a client-stream or bidirectional call. It may
 /// only send as many as [RpcWebSocketPullFrame]s have granted.
 final class RpcWebSocketSendFrame extends RpcWebSocketFrame {
@@ -202,6 +217,7 @@ final class RpcWebSocketFrameCodec {
         input: object['input'],
         resumeAfter: _optionalNonEmptyString(object, 'resumeAfter'),
       ),
+      'auth' => RpcWebSocketAuthFrame(_bearerToken(object)),
       'cancel' => RpcWebSocketCancelFrame(_id(object)),
       'send' => RpcWebSocketSendFrame(id: _id(object), data: object['data']),
       'end' => RpcWebSocketEndFrame(_id(object)),
@@ -249,6 +265,20 @@ final class RpcWebSocketFrameCodec {
       message: _nonEmptyString(error, 'message'),
       details: details is Map ? Map<String, Object?>.from(details) : null,
     );
+  }
+
+  static final _tokenText = RegExp(r'^[\x21-\x7e]+$');
+
+  /// Visible ASCII only, as a header would carry it.
+  static String? _bearerToken(JsonObject object) {
+    if (object['bearerToken'] == null) return null;
+    final token = _string(object, 'bearerToken');
+    if (!_tokenText.hasMatch(token)) {
+      throw const RpcWebSocketProtocolException(
+        'WebSocket frame "bearerToken" must be a token without spaces.',
+      );
+    }
+    return token;
   }
 
   static String _id(JsonObject object) => _nonEmptyString(object, 'id');

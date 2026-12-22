@@ -99,11 +99,11 @@ In a controller/guard's RpcContext, use `context.requireBinding(appConfigKey)` f
 | `positiveInt(name, fallback: ...)` | Parse positive integer, rejecting invalid/nonpositive values |
 | `duration(name, fallback: ...)` | Parse positive seconds |
 | `port(name, fallback: ...)` | Parse a positive integer up to 65535 |
+| `optionalString(name)` | The trimmed value, or null when unset or blank |
+| `boolean(name, fallback: ...)` | `true`/`1`/`yes`/`on` or `false`/`0`/`no`/`off`, in any case; anything else fails at startup |
 | `optionalUri(name)` | An absolute `http`/`https` URI, or null when unset; anything else fails at startup |
 
-Numeric fallback applies to missing/blank values, not malformed text. A duration value of 60 means 60 seconds. Use explicit setting names to avoid millisecond/second confusion. Port 0 is intentionally rejected by config; use listen(0) directly for random-port tests.
-
-There is no built-in boolean reader. If adding one, parse documented accepted values explicitly and reject typos; a non-empty string `false` must not become true accidentally.
+Numeric and boolean fallbacks apply to missing/blank values, not malformed text. A duration value of 60 means 60 seconds. Use explicit setting names to avoid millisecond/second confusion. Port 0 is intentionally rejected by config; use listen(0) directly for random-port tests.
 
 ## Test without reading a file
 

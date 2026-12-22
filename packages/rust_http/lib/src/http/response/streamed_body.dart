@@ -7,14 +7,20 @@ import '../answer_channel.dart';
 /// the engine, so a large source never sits in memory.
 final class StreamedBody implements StreamListener {
   /// Creates the state for a body of [declaredLength] bytes (-1 for none),
-  /// of which [alreadySent] went with the head.
-  StreamedBody({required int declaredLength, required int alreadySent})
-    : _declaredLength = declaredLength,
-      _remaining = declaredLength - alreadySent;
+  /// of which [alreadySent] went with the head. [clientLeft] is called when
+  /// the client closes its side or is gone.
+  StreamedBody({
+    required int declaredLength,
+    required int alreadySent,
+    required void Function() clientLeft,
+  }) : _clientLeft = clientLeft,
+       _declaredLength = declaredLength,
+       _remaining = declaredLength - alreadySent;
 
   /// Most bytes handed to the engine and not yet on the socket.
   static const int window = 1024 * 1024;
 
+  final void Function() _clientLeft;
   final int _declaredLength;
   int _remaining;
   int _unsent = 0;
@@ -68,8 +74,12 @@ final class StreamedBody implements StreamListener {
   }
 
   @override
+  void onClientLeft() => _clientLeft();
+
+  @override
   void onClientGone() {
     _clientGone = true;
+    _clientLeft();
     _wakeIfRoom();
   }
 

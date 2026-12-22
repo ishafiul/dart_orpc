@@ -36,9 +36,13 @@ final class AppJwtGuard extends JwtAuthGuard<AuthUser> {
   algorithm.
 - `exp`, `nbf`, `iss` and `aud` checks with clock-skew leeway.
 - Key rotation by `kid`, from fixed keys or a cached remote JWKS.
+- `JwtSigner.hmac` issues tokens for `JwtVerifier.hmac`, for an app with its
+  own login.
 - `ApiKeyAuthGuard` with constant-time, hash-only key lookup.
 - A principal that is already bound, as by `app.invoke(bindings: ...)`, is
   kept, so procedures can be called in-process as a known caller.
+- `requiresCredential => false` for optional authentication: anonymous calls
+  continue without a principal, and a bad credential is still refused.
 - `@RequirePermissions(anyOf: ..., allOf: ...)` on controllers and procedures,
   enforced by a `PermissionGuard<P>` that fails closed. The matching rule is
   the app's: override `hasPermission` for wildcards or implied permissions,

@@ -64,10 +64,11 @@ void main() {
     });
 
     test('When a frame has no cursor fields then its JSON omits them', () {
-      expect(
-        const RpcWebSocketNextFrame(id: '1', data: 1).toJson(),
-        {'type': 'next', 'id': '1', 'data': 1},
-      );
+      expect(const RpcWebSocketNextFrame(id: '1', data: 1).toJson(), {
+        'type': 'next',
+        'id': '1',
+        'data': 1,
+      });
       expect(
         const RpcWebSocketCallFrame(
           id: '1',
@@ -78,28 +79,36 @@ void main() {
       );
     });
 
-    test('When a cursor field is empty or not a string then decoding fails', () {
-      for (final cursor in <Object?>['', 42]) {
-        expect(
-          () => codec.decode(
-            jsonEncode({'type': 'next', 'id': '1', 'data': 1, 'cursor': cursor}),
-          ),
-          throwsA(isA<RpcWebSocketProtocolException>()),
-        );
-        expect(
-          () => codec.decode(
-            jsonEncode({
-              'type': 'call',
-              'id': '1',
-              'kind': 'stream',
-              'method': 'a.b',
-              'resumeAfter': cursor,
-            }),
-          ),
-          throwsA(isA<RpcWebSocketProtocolException>()),
-        );
-      }
-    });
+    test(
+      'When a cursor field is empty or not a string then decoding fails',
+      () {
+        for (final cursor in <Object?>['', 42]) {
+          expect(
+            () => codec.decode(
+              jsonEncode({
+                'type': 'next',
+                'id': '1',
+                'data': 1,
+                'cursor': cursor,
+              }),
+            ),
+            throwsA(isA<RpcWebSocketProtocolException>()),
+          );
+          expect(
+            () => codec.decode(
+              jsonEncode({
+                'type': 'call',
+                'id': '1',
+                'kind': 'stream',
+                'method': 'a.b',
+                'resumeAfter': cursor,
+              }),
+            ),
+            throwsA(isA<RpcWebSocketProtocolException>()),
+          );
+        }
+      },
+    );
 
     test('When an error frame has object details then they are decoded', () {
       final frame = codec.decode(
@@ -177,6 +186,10 @@ void main() {
       ('pull with zero count', '{"type":"pull","id":"1","count":0}'),
       ('pull with fractional count', '{"type":"pull","id":"1","count":1.5}'),
       ('end without id', '{"type":"end"}'),
+      ('auth with a number', '{"type":"auth","bearerToken":1}'),
+      ('auth with an empty token', '{"type":"auth","bearerToken":""}'),
+      ('auth with a space', '{"type":"auth","bearerToken":"a b"}'),
+      ('auth with a line break', r'{"type":"auth","bearerToken":"a\nb"}'),
       (
         'invalid error code',
         '{"type":"error","id":"1","error":{"code":"","message":"bad"}}',
@@ -193,6 +206,16 @@ void main() {
         );
       });
     }
+
+    test('When an auth frame is decoded then it keeps its token', () {
+      for (final token in ['a.b-c_d~e+f/g==', null]) {
+        final decoded = codec.decode(
+          codec.encode(RpcWebSocketAuthFrame(token)),
+        );
+
+        expect((decoded as RpcWebSocketAuthFrame).bearerToken, token);
+      }
+    });
 
     test('When a frame exceeds the limit then it is rejected', () {
       const limitedCodec = RpcWebSocketFrameCodec(maxFrameBytes: 32);

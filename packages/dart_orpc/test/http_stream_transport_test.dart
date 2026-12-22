@@ -80,8 +80,8 @@ void main() {
             handler: (_, _) => Stream.value(42),
           ),
         ]),
-        // The server notices a client that went away on its next write.
-        sseHeartbeatInterval: const Duration(milliseconds: 20),
+        // The server must notice a client that went away without writing.
+        sseHeartbeatInterval: Duration.zero,
       );
       server = await app.listen(0, hostname: '127.0.0.1');
       baseUrl = 'http://127.0.0.1:${server.port}';
@@ -102,10 +102,8 @@ void main() {
 
       expect(response.statusCode, 200);
       expect(response.headers['content-type'], startsWith('text/event-stream'));
-      // Heartbeat comments may come between the events.
-      final body = response.body.replaceAll(': dart-orpc-ping\n\n', '');
       expect(
-        body,
+        response.body,
         'data: 1\n\ndata: 2\n\nevent: dart-orpc-complete\ndata: {}\n\n',
       );
     });
