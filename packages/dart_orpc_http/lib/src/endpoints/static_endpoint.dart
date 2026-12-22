@@ -1,0 +1,258 @@
+import 'dart:io';
+
+import '../message/json_response.dart';
+import '../message/rpc_http_request.dart';
+import '../message/rpc_http_response.dart';
+import '../routing/request_path.dart';
+import 'endpoint_options.dart';
+
+/// Serves the files of [RpcHttpStaticOptions.directory], with validators and
+/// single byte ranges. Symbolic links that lead out of it are not followed.
+final class StaticEndpoint {
+  StaticEndpoint(this._options) : _path = normalizePath(_options.path);
+
+  final RpcHttpStaticOptions _options;
+  final String _path;
+
+  /// Answers a request at or under the static path, or returns null.
+  Future<RpcHttpResponse>? handle(
+    RpcHttpRequest request, {
+    required String path,
+  }) => _path == '/' || path == _path || path.startsWith('$_path/')
+      ? _answer(request, path)
+      : null;
+
+  Future<RpcHttpResponse> _answer(RpcHttpRequest request, String path) async {
+    if (request.method != 'GET' && request.method != 'HEAD') {
+      return methodNotAllowedResponse(
+        'Static assets only accept GET or HEAD requests.',
+        allow: 'GET, HEAD',
+      );
+    }
+
+    var relativePath = path.substring(_path.length);
+    if (relativePath.startsWith('/')) {
+      relativePath = relativePath.substring(1);
+    }
+    final file = await _findFile(
+      relativePath.isEmpty ? _options.defaultDocument : relativePath,
+    );
+    if (file == null) return notFoundResponse;
+    final stat = await file.stat();
+    return stat.type == FileSystemEntityType.file
+        ? _serveFile(file, stat, request)
+        : notFoundResponse;
+  }
+
+  /// The file at [relativePath], or the default document of the directory
+  /// there, when it is inside the served directory.
+  Future<File?> _findFile(String relativePath) async {
+    final base = Directory(_options.directory);
+    if (!await base.exists()) return null;
+    final basePath = await _resolveExistingEntityPath(base);
+    if (basePath == null) return null;
+
+    final file = File.fromUri(base.uri.resolve(relativePath));
+    if (await file.exists()) {
+      return await _isWithinBase(basePath, file) ? file : null;
+    }
+    final directory = Directory(file.path);
+    if (!await directory.exists() ||
+        !await _isWithinBase(basePath, directory)) {
+      return null;
+    }
+    final index = File.fromUri(directory.uri.resolve(_options.defaultDocument));
+    return await index.exists() && await _isWithinBase(basePath, index)
+        ? index
+        : null;
+  }
+
+  RpcHttpResponse _serveFile(File file, FileStat stat, RpcHttpRequest request) {
+    final etag =
+        'W/"${stat.modified.microsecondsSinceEpoch.toRadixString(16)}-'
+        '${stat.size.toRadixString(16)}"';
+    final headers = {
+      'content-type': _contentTypeOf(file.path),
+      'cache-control': _options.cacheControl,
+      'etag': etag,
+      'last-modified': HttpDate.format(stat.modified),
+      'accept-ranges': 'bytes',
+    };
+
+    if (_isFileNotModified(request, etag, stat.modified)) {
+      return RpcHttpResponse(
+        statusCode: HttpStatus.notModified,
+        headers: headers,
+      );
+    }
+    if (_requestedRange(request, stat.modified) case final range?) {
+      return _serveRange(file, stat.size, range, headers);
+    }
+    headers['content-length'] = '${stat.size}';
+    if (request.method == 'HEAD') {
+      return RpcHttpResponse(statusCode: HttpStatus.ok, headers: headers);
+    }
+    return RpcHttpResponse.streaming(
+      statusCode: HttpStatus.ok,
+      headers: headers,
+      body: file.openRead(),
+      flushEachChunk: false,
+    );
+  }
+}
+
+/// A single `bytes=` range as sent: `first-last`, `first-`, or `-last` for
+/// the final `last` bytes. A number too large to parse is null too.
+typedef _ByteRange = ({bool isSuffix, bool isOpen, int? first, int? last});
+
+/// The range [request] asks for, or null when the whole file answers it: no
+/// range, several, a malformed one, or an `If-Range` that no longer holds.
+_ByteRange? _requestedRange(RpcHttpRequest request, DateTime modified) {
+  final range = lookupRestHeader(request.headers, 'range');
+  if (request.method != 'GET' ||
+      range == null ||
+      !_ifRangeHolds(request, modified)) {
+    return null;
+  }
+  final match = _singleByteRange.firstMatch(range);
+  if (match == null) return null;
+  final first = match[1]!;
+  final last = match[2]!;
+  if (first.isEmpty && last.isEmpty) return null;
+  return (
+    isSuffix: first.isEmpty,
+    isOpen: last.isEmpty,
+    first: int.tryParse(first),
+    last: int.tryParse(last),
+  );
+}
+
+final _singleByteRange = RegExp(r'^bytes=(\d*)-(\d*)$');
+
+/// Whether `If-Range` is absent or a date the file has not changed since.
+/// Entity tags never match: ours are weak, and ranges need a strong one.
+bool _ifRangeHolds(RpcHttpRequest request, DateTime modified) {
+  final ifRange = lookupRestHeader(request.headers, 'if-range');
+  if (ifRange == null) return true;
+  if (ifRange.startsWith('W/') || ifRange.startsWith('"')) return false;
+  return _isUnmodifiedSince(modified, ifRange);
+}
+
+RpcHttpResponse _serveRange(
+  File file,
+  int size,
+  _ByteRange range,
+  Map<String, String> headers,
+) {
+  final (:isSuffix, :isOpen, :first, :last) = range;
+  final start = isSuffix ? size - (last ?? 0) : first ?? size;
+  final end = isSuffix || isOpen ? size - 1 : last ?? -1;
+  final satisfiable =
+      size > 0 &&
+      end >= 0 &&
+      (isSuffix ? (last ?? 0) > 0 : start < size && start <= end);
+  if (!satisfiable) {
+    return RpcHttpResponse(
+      statusCode: HttpStatus.requestedRangeNotSatisfiable,
+      headers: {...headers, 'content-range': 'bytes */$size'},
+    );
+  }
+  final boundedStart = start < 0 ? 0 : start;
+  final boundedEnd = end >= size ? size - 1 : end;
+  return RpcHttpResponse.streaming(
+    statusCode: HttpStatus.partialContent,
+    headers: {
+      ...headers,
+      'content-range': 'bytes $boundedStart-$boundedEnd/$size',
+      'content-length': '${boundedEnd - boundedStart + 1}',
+    },
+    body: file.openRead(boundedStart, boundedEnd + 1),
+    flushEachChunk: false,
+  );
+}
+
+bool _isFileNotModified(
+  RpcHttpRequest request,
+  String etag,
+  DateTime modified,
+) {
+  final ifNoneMatch = lookupRestHeader(request.headers, 'if-none-match');
+  if (ifNoneMatch != null) {
+    return ifNoneMatch.split(',').any((value) {
+      final candidate = value.trim();
+      return candidate == '*' ||
+          candidate == etag ||
+          candidate == etag.substring(2);
+    });
+  }
+
+  final ifModifiedSince = lookupRestHeader(
+    request.headers,
+    'if-modified-since',
+  );
+  return ifModifiedSince != null &&
+      _isUnmodifiedSince(modified, ifModifiedSince);
+}
+
+/// Whether [modified] is no later than the HTTP [date], to the second. A
+/// malformed date is false.
+bool _isUnmodifiedSince(DateTime modified, String date) {
+  try {
+    return modified.millisecondsSinceEpoch ~/ 1000 <=
+        HttpDate.parse(date).millisecondsSinceEpoch ~/ 1000;
+  } on HttpException {
+    return false;
+  }
+}
+
+Future<String?> _resolveExistingEntityPath(FileSystemEntity entity) async {
+  try {
+    return await entity.resolveSymbolicLinks();
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Whether [entity], with symbolic links resolved, is inside [basePath].
+Future<bool> _isWithinBase(String basePath, FileSystemEntity entity) async {
+  final resolved = await _resolveExistingEntityPath(entity);
+  return resolved != null && _isPathWithinBase(basePath, resolved);
+}
+
+bool _isPathWithinBase(String basePath, String targetPath) {
+  final separator = Platform.pathSeparator;
+  final normalizedBase = _trimTrailingSeparator(basePath, separator: separator);
+  final normalizedTarget = _trimTrailingSeparator(
+    targetPath,
+    separator: separator,
+  );
+
+  if (normalizedBase == normalizedTarget) {
+    return true;
+  }
+
+  return normalizedTarget.startsWith('$normalizedBase$separator');
+}
+
+String _trimTrailingSeparator(String path, {required String separator}) {
+  if (path.length > separator.length && path.endsWith(separator)) {
+    return path.substring(0, path.length - separator.length);
+  }
+
+  return path;
+}
+
+String _contentTypeOf(String path) =>
+    switch (path.split('.').lastOrNull?.toLowerCase()) {
+      'html' => 'text/html; charset=utf-8',
+      'js' => 'application/javascript; charset=utf-8',
+      'css' => 'text/css; charset=utf-8',
+      'json' => 'application/json; charset=utf-8',
+      'png' => 'image/png',
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'gif' => 'image/gif',
+      'svg' => 'image/svg+xml',
+      'ico' => 'image/x-icon',
+      'txt' => 'text/plain; charset=utf-8',
+      _ => 'application/octet-stream',
+    };

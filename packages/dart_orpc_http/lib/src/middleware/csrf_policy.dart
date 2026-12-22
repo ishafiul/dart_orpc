@@ -1,5 +1,5 @@
 import '../media_type.dart';
-import '../rpc_http_handler.dart';
+import '../message/rpc_http_request.dart';
 import '../rpc_http_options.dart';
 import 'cors_policy.dart';
 
