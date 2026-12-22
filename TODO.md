@@ -273,7 +273,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
   stream sends is cut off at 4 MB, with every other call on the connection,
   instead of slowing the stream down. `RustWebSocket.addStream` returns before
   anything is written, so the per-call buffer limits never apply.
-- [ ] **SEC-025 · P2 · Security:** An HTTP/2 client that stops reading keeps
+- [x] **SEC-025 · P2 · Security:** An HTTP/2 client that stops reading keeps
   its answers in memory for as long as it likes, up to 128 per connection.
   Give up after 30 seconds without progress, as HTTP/1.1 does.
 - [ ] **SEC-026 · P2 · Security:** An HTTP/2 request may carry a `host`

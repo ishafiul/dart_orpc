@@ -160,6 +160,7 @@ impl Http2 {
             requests: HashMap::new(),
             peer,
             idle_since: now,
+            sent_at: now,
             closing_since: None,
         });
         self.mark(index);
@@ -290,6 +291,7 @@ impl Http2 {
             if let Some(stream) = dart_stream {
                 self.streams.insert(stream, (index, sequence));
             }
+            connection.queueing(turn.now);
             connection.requests.insert(
                 sequence,
                 StreamState::Sending {
@@ -305,17 +307,24 @@ impl Http2 {
 
     /// A part, or the end, of the streamed answer `stream`. Returns false
     /// when the stream is not HTTP/2.
-    pub fn stream_part(&mut self, stream: u64, data: &[u8], end: bool, ok: bool) -> bool {
+    pub fn stream_part(
+        &mut self,
+        stream: u64,
+        data: &[u8],
+        end: bool,
+        ok: bool,
+        now: Instant,
+    ) -> bool {
         let Some(&(index, sequence)) = self.streams.get(&stream) else {
             return false;
         };
+        let connection = self.connections.get_mut(index);
         if let Some(StreamState::Sending {
             queue, end: ends, ..
-        }) = self
-            .connections
-            .get_mut(index)
-            .and_then(|connection| connection.requests.get_mut(&sequence))
-        {
+        }) = connection.and_then(|connection| {
+            connection.queueing(now);
+            connection.requests.get_mut(&sequence)
+        }) {
             if !data.is_empty() {
                 queue.push_back(Bytes::copy_from_slice(data));
             }
@@ -347,8 +356,8 @@ impl Http2 {
     }
 
     /// Shuts down connections idle for the idle timeout, drops those whose
-    /// client did not close after that, and polls those with a body that
-    /// timed out so they answer it with 408.
+    /// client did not close after that, and polls those with a stream that
+    /// timed out so they end it.
     pub fn expire(&mut self, now: Instant, limits: &Limits) {
         let mut due = Vec::new();
         for (index, connection) in &mut self.connections {
@@ -368,7 +377,7 @@ impl Http2 {
         }
     }
 
-    /// When the next connection is due: idle, closing, or a body timed out.
+    /// When the next connection is due: idle, closing, or a stream timed out.
     #[must_use]
     pub fn next_deadline(&self, limits: &Limits) -> Option<Instant> {
         self.connections
@@ -423,6 +432,10 @@ struct H2Connection {
     peer: Peer,
     /// When the last request finished, for the idle timeout.
     idle_since: Instant,
+    /// When the client last took answer bytes, or the first of those that
+    /// wait for it came. For the whole connection, as its streams share a
+    /// flow-control window: one may wait long while others go on.
+    sent_at: Instant,
     /// When the server said goodbye (GOAWAY). The client closes once it read
     /// everything; one that does not is dropped after [`SEND_WAIT`].
     closing_since: Option<Instant>,
@@ -467,8 +480,14 @@ impl StreamState {
         }
     }
 
-    /// When the stream's body times out, if it is reading one.
-    fn body_due(&self, limits: &Limits) -> Option<Instant> {
+    /// Whether answer bytes wait for the client to take them.
+    fn has_queued(&self) -> bool {
+        matches!(self, Self::Sending { queue, .. } if !queue.is_empty())
+    }
+
+    /// When the stream times out: its request body, or an answer the client,
+    /// which last took bytes at `sent_at`, does not read.
+    fn due(&self, limits: &Limits, sent_at: Instant) -> Option<Instant> {
         match self {
             Self::Body {
                 started,
@@ -476,6 +495,7 @@ impl StreamState {
                 body,
                 ..
             } => Some(limits.body_due(*started, *since, body.len())),
+            Self::Sending { .. } if self.has_queued() => Some(sent_at + SEND_WAIT),
             Self::Waiting { .. } | Self::Sending { .. } => None,
         }
     }
@@ -483,7 +503,7 @@ impl StreamState {
 
 impl H2Connection {
     /// When the connection needs a turn: its idle timeout, the end of its
-    /// close, or the first of its streams' body timeouts.
+    /// close, or the first of its streams' timeouts.
     fn due(&self, limits: &Limits) -> Option<Instant> {
         if self.requests.is_empty() {
             return Some(match self.closing_since {
@@ -493,8 +513,16 @@ impl H2Connection {
         }
         self.requests
             .values()
-            .filter_map(|state| state.body_due(limits))
+            .filter_map(|state| state.due(limits, self.sent_at))
             .min()
+    }
+
+    /// Answer bytes are about to be queued: when none waited before, the
+    /// client's time to take them starts now.
+    fn queueing(&mut self, now: Instant) {
+        if !self.requests.values().any(StreamState::has_queued) {
+            self.sent_at = now;
+        }
     }
 
     /// Starts a graceful close. Returns false when it began before.
@@ -571,7 +599,11 @@ impl H2Connection {
                     continue;
                 };
                 let dart_id = request_id(index, id);
-                if let Some(state) = progress(state, dart_id, cx, turn, streams, &mut buffered) {
+                let mut shared = Shared {
+                    buffered: &mut buffered,
+                    sent_at: &mut self.sent_at,
+                };
+                if let Some(state) = progress(state, dart_id, cx, turn, streams, &mut shared) {
                     self.requests.insert(id, state);
                 }
             }
@@ -639,15 +671,22 @@ fn begin(
     }
 }
 
+/// What the streams of a connection share.
+struct Shared<'a> {
+    /// The request body bytes they hold.
+    buffered: &'a mut usize,
+    /// See [`H2Connection::sent_at`].
+    sent_at: &'a mut Instant,
+}
+
 /// Moves a stream on as far as it can now. None when it is over.
-/// `buffered` is the body bytes the connection's streams hold.
 fn progress(
     state: StreamState,
     id: u64,
     cx: &mut Context<'_>,
     turn: &mut Turn<'_>,
     streams: &mut HashMap<u64, (usize, u32)>,
-    buffered: &mut usize,
+    shared: &mut Shared<'_>,
 ) -> Option<StreamState> {
     match state {
         StreamState::Body {
@@ -673,7 +712,7 @@ fn progress(
             id,
             cx,
             turn,
-            buffered,
+            shared.buffered,
         ),
         StreamState::Waiting { mut respond, head } => match respond.poll_reset(cx) {
             Poll::Ready(_) => {
@@ -687,7 +726,18 @@ fn progress(
             queue,
             end,
             dart_stream,
-        } => send_some(send, queue, end, dart_stream, cx, turn, streams),
+        } => send_some(
+            Answer {
+                send,
+                queue,
+                end,
+                dart_stream,
+            },
+            cx,
+            turn,
+            streams,
+            shared.sent_at,
+        ),
     }
 }
 
@@ -774,23 +824,33 @@ fn read_body(
     }
 }
 
-/// Sends as much of an answer's body as flow control allows now. None
-/// when the stream is over.
-fn send_some(
-    mut send: SendStream<Bytes>,
-    mut queue: VecDeque<Bytes>,
+/// The parts of a stream that is sending its answer's body.
+struct Answer {
+    send: SendStream<Bytes>,
+    queue: VecDeque<Bytes>,
     end: Option<bool>,
     dart_stream: Option<u64>,
+}
+
+/// Sends as much of an answer's body as flow control allows now. None
+/// when the stream is over. When the client takes nothing from the connection
+/// for [`SEND_WAIT`] the stream is reset, as an HTTP/1.1 connection is
+/// closed, so it can't keep answers in memory.
+fn send_some(
+    answer: Answer,
     cx: &mut Context<'_>,
     turn: &mut Turn<'_>,
     streams: &mut HashMap<u64, (usize, u32)>,
+    sent_at: &mut Instant,
 ) -> Option<StreamState> {
+    let Answer {
+        mut send,
+        mut queue,
+        end,
+        dart_stream,
+    } = answer;
     if send.poll_reset(cx).is_ready() {
-        if let Some(stream) = dart_stream {
-            streams.remove(&stream);
-            turn.outbox.push(stream, InboundKind::StreamGone, 0, b"");
-        }
-        return None;
+        return gone(dart_stream, streams, turn.outbox);
     }
     while let Some(front) = queue.front_mut() {
         send.reserve_capacity(front.len());
@@ -804,6 +864,7 @@ fn send_some(
                 if send.send_data(chunk, false).is_err() {
                     return gone(dart_stream, streams, turn.outbox);
                 }
+                *sent_at = turn.now;
                 if let Some(stream) = dart_stream {
                     turn.outbox.push(
                         stream,
@@ -812,6 +873,10 @@ fn send_some(
                         &(take as u64).to_le_bytes(),
                     );
                 }
+            }
+            Poll::Ready(Some(Ok(_))) | Poll::Pending if turn.now >= *sent_at + SEND_WAIT => {
+                send.send_reset(Reason::CANCEL);
+                return gone(dart_stream, streams, turn.outbox);
             }
             Poll::Ready(Some(Ok(_))) | Poll::Pending => break,
             Poll::Ready(Some(Err(_)) | None) => {
