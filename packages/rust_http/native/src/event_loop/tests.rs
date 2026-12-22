@@ -2195,3 +2195,35 @@ fn an_h2_stream_may_stay_quiet_longer_than_a_send_may_wait() {
     assert!(got.is_empty());
     assert!(core.http2.has_stream(7));
 }
+
+/// The `host` header of an h2 request may only repeat its `:authority`.
+#[test]
+fn an_h2_request_that_names_two_hosts_gets_400() {
+    let (port, log) = serve(tls_limits());
+    block_on(async move {
+        let socket = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let client = h2_client(socket).await;
+        for (authority, hosts, expected) in [
+            ("a.example", vec![], 200),
+            ("a.example", vec!["A.example"], 200),
+            ("a.example", vec!["b.example"], 400),
+            ("a.example", vec!["a.example", "a.example"], 400),
+            ("a.example", vec!["a.example", "b.example"], 400),
+            ("user@a.example", vec![], 400),
+        ] {
+            let mut request =
+                http::Request::builder().uri(format!("http://{authority}/{}", hosts.join("+")));
+            for host in &hosts {
+                request = request.header("host", *host);
+            }
+            let mut ready = client.clone().ready().await.unwrap();
+            let (answer, _) = ready.send_request(request.body(()).unwrap(), true).unwrap();
+            let status = answer.await.unwrap().status().as_u16();
+            assert_eq!(status, expected, "{authority} {hosts:?}");
+        }
+    });
+    let seen = log.lock().unwrap();
+    assert!(seen.iter().all(|r| !r.target.contains("b.example")));
+}
