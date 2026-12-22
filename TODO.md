@@ -183,7 +183,7 @@ can't be split, SSE disconnects don't crash the server, and the multipart
 parser, JSON writer, CSRF check, rate limiter and JWT signature checks have
 no finding.
 
-- [ ] **SEC-014 · P1 · Security:** One WebSocket frame with a long unknown
+- [x] **SEC-014 · P1 · Security:** One WebSocket frame with a long unknown
   `type` or `kind` stops the server. The text is echoed in the close reason,
   which may hold 123 bytes, so closing throws in a future nobody awaits.
   Keep client text out of the reason and let closing never throw.

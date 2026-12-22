@@ -779,9 +779,14 @@ final class _RpcWebSocketConnection {
       await _cancelSubscription(call.subscription);
     }
     _calls.clear();
-    await _writer.close(code, reason);
-    if (!_done.isCompleted) {
-      _done.complete();
+    try {
+      await _writer.close(code, _closeReason(reason));
+    } on Object catch (error, stackTrace) {
+      reportError(error, stackTrace);
+    } finally {
+      if (!_done.isCompleted) {
+        _done.complete();
+      }
     }
   }
 
@@ -1052,6 +1057,23 @@ final class _QueuedFrame {
   final String callId;
   final String payload;
   final int bytes;
+}
+
+/// [text] cut to the 123 bytes of UTF-8 a close frame has for its reason. It
+/// may quote what the client sent, so its length is up to the client.
+String _closeReason(String text) {
+  const limit = 123;
+  final bytes = utf8.encode(text);
+  if (bytes.length <= limit) {
+    return text;
+  }
+  const ellipsis = '…';
+  var end = limit - utf8.encode(ellipsis).length;
+  bool isContinuationByte(int byte) => byte & 0xC0 == 0x80;
+  while (isContinuationByte(bytes[end])) {
+    end--;
+  }
+  return '${utf8.decode(bytes.sublist(0, end))}$ellipsis';
 }
 
 String _normalizePath(String path) {
