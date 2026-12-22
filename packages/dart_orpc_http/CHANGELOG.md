@@ -1,3 +1,27 @@
+## 0.1.0-dev.21
+
+> Note: This release has breaking changes.
+
+ - **FIX**(http): Record the body and CSRF rule, and share one media-type parser.
+ - **FIX**(dart_orpc): Bind app metadata in InMemoryRpcTransport stream calls.
+ - **FEAT**: Stream server-stream procedures over HTTP with HttpRpcTransport (TRANSPORT-007).
+ - **FEAT**: Add RestMapping.ssePost for POST server-sent event streams (HTTP-007).
+ - **FEAT**(http): Bind the app's metadata in every call's context.
+ - **DOCS**: Describe RFC 3339 REST date-time values (HTTP-011).
+ - **DOCS**: Describe strict REST value decoding (HTTP-010).
+ - **BREAKING** **FIX**(rust_http): require a minimum body rate and cap connections at 10000 by default (SEC-005).
+ - **BREAKING** **FIX**(http): Accept multipart bodies only for inputs that hold files (OAPI-009).
+ - **BREAKING** **FIX**(http): Refuse cross-site WebSocket upgrades from untrusted origins (SEC-013).
+ - **BREAKING** **FIX**(http): Key IPv6 peers by /64 and evict instead of refusing when the rate limit table is full (SEC-009).
+ - **BREAKING** **FIX**(http): Answer OPTIONS on REST paths with 204 and list OPTIONS in Allow (HTTP-012).
+ - **BREAKING** **FIX**(http): Accept only RFC 3339 date-times with an offset in REST values (HTTP-011).
+ - **BREAKING** **FIX**(http): Decode REST int and double values strictly and add lookupRestQueryParameter (HTTP-010).
+ - **BREAKING** **FIX**(http): Answer 405s with METHOD_NOT_ALLOWED and unmatched paths with a NOT_FOUND envelope.
+ - **BREAKING** **FIX**(http): Enforce request Content-Type and reject cross-site uploads.
+ - **BREAKING** **FIX**(generator): Enforce one REST route template grammar.
+ - **BREAKING** **FIX**(http): Percent-decode REST path parameters.
+ - **BREAKING** **FIX**(http): Match the most specific REST route instead of the first registered.
+
 ## 0.1.0-dev.20
 
 > Note: This release has breaking changes.

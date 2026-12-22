@@ -1,3 +1,10 @@
+## 0.1.0-dev.22
+
+> Note: This release has breaking changes.
+
+ - **FIX**(websocket): Enforce maxFrameBytes in the server before buffering (SEC-008).
+ - **BREAKING** **FIX**(http): Refuse cross-site WebSocket upgrades from untrusted origins (SEC-013).
+
 ## 0.1.0-dev.21
 
  - **FEAT**: Stream client inputs over WebSocket with pull-based flow control.

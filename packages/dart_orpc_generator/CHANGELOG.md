@@ -1,3 +1,18 @@
+## 0.1.0-dev.18
+
+> Note: This release has breaking changes.
+
+ - **FIX**(generator): Emit DTO field defaults and let defaulted REST fields be absent.
+ - **FIX**(dart_orpc_generator): Register the DTO schemas of RPC-only procedures (GEN-008).
+ - **FIX**(dart_orpc_generator): Keep the root client name clear of types the module uses (GEN-006).
+ - **FIX**(generator): Accept guards that a global module exports.
+ - **FEAT**(generator): Forward OpenApiDocumentOptions.strictSchemas to the OpenAPI document.
+ - **FEAT**: Add RestMapping.ssePost for POST server-sent event streams (HTTP-007).
+ - **FEAT**(generator): Pass the app's procedures and DTO schemas to RpcHttpApp.
+ - **BREAKING** **FIX**(openapi): Give each REST route shape one OpenAPI path key (OAPI-008).
+ - **BREAKING** **FIX**(generator): Answer a repeated scalar query parameter with BAD_REQUEST (HTTP-010).
+ - **BREAKING** **FIX**(generator): Enforce one REST route template grammar.
+
 ## 0.1.0-dev.17
 
 > Note: This release has breaking changes.

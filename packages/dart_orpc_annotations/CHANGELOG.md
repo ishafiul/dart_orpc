@@ -1,3 +1,7 @@
+## 0.1.0-dev.8
+
+ - **FEAT**: Add RestMapping.ssePost for POST server-sent event streams (HTTP-007).
+
 ## 0.1.0-dev.7
 
 > Note: This release has breaking changes.

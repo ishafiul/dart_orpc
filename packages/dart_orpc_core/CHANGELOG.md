@@ -1,3 +1,16 @@
+## 0.1.0-dev.13
+
+> Note: This release has breaking changes.
+
+ - **FIX**(core): Keep a DTO schema that sibling modules both contribute once.
+ - **FEAT**(core): Carry required, constraints and defaults in parameter and DTO field metadata.
+ - **FEAT**: Stream server-stream procedures over HTTP with HttpRpcTransport (TRANSPORT-007).
+ - **FEAT**(core): Add RpcAppMetadata and context.appMetadata.
+ - **BREAKING** **FIX**(http): Accept multipart bodies only for inputs that hold files (OAPI-009).
+ - **BREAKING** **FIX**(openapi): Give each REST route shape one OpenAPI path key (OAPI-008).
+ - **BREAKING** **FIX**(generator): Enforce one REST route template grammar.
+ - **BREAKING** **FEAT**(core): Add RpcErrorCode.methodNotAllowed (METHOD_NOT_ALLOWED, 405).
+
 ## 0.1.0-dev.12
 
 > Note: This release has breaking changes.

@@ -1,3 +1,16 @@
+## 0.1.0-dev.14
+
+> Note: This release has breaking changes.
+
+ - **FIX**(openapi): Document DTO parameter defaults, constraints and optionality.
+ - **FEAT**(openapi): Document int as integer with format int64 (OAPI-007).
+ - **FEAT**(openapi): Document built-in error codes and the NOT_FOUND and METHOD_NOT_ALLOWED answers.
+ - **FEAT**(openapi): Add a strict mode that throws for type codes without a schema (OAPI-006).
+ - **BREAKING** **FIX**(http): Accept multipart bodies only for inputs that hold files (OAPI-009).
+ - **BREAKING** **FIX**(openapi): Give each REST route shape one OpenAPI path key (OAPI-008).
+ - **BREAKING** **FIX**(http): Enforce request Content-Type and reject cross-site uploads.
+ - **BREAKING** **FIX**(generator): Enforce one REST route template grammar.
+
 ## 0.1.0-dev.13
 
 > Note: This release has breaking changes.

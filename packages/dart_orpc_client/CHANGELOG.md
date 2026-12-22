@@ -1,3 +1,7 @@
+## 0.1.0-dev.14
+
+ - **FEAT**: Stream server-stream procedures over HTTP with HttpRpcTransport (TRANSPORT-007).
+
 ## 0.1.0-dev.13
 
 > Note: This release has breaking changes.

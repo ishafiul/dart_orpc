@@ -1,6 +1,6 @@
 name: dart_orpc_client
 description: Client transports and calling primitives for dart_orpc. Runs on the Dart VM and in the browser.
-version: 0.1.0-dev.13
+version: 0.1.0-dev.14
 repository: https://github.com/ishafiul/dart_orpc/tree/main/packages/dart_orpc_client
 issue_tracker: https://github.com/ishafiul/dart_orpc/issues
 resolution: workspace
@@ -9,7 +9,7 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
-  dart_orpc_core: ^0.1.0-dev.12
+  dart_orpc_core: ^0.1.0-dev.13
   http: ^1.6.0
   web_socket: ^1.0.1
 

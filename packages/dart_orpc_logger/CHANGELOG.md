@@ -1,3 +1,9 @@
+## 0.1.0-dev.11
+
+> Note: This release has breaking changes.
+
+ - **BREAKING** **FIX**(http): Enforce request Content-Type and reject cross-site uploads.
+
 ## 0.1.0-dev.10
 
 > Note: This release has breaking changes.

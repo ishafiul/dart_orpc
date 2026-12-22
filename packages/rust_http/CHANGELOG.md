@@ -1,3 +1,16 @@
+## 0.1.0-dev.12
+
+> Note: This release has breaking changes.
+
+ - **FIX**(rust_http): use rcgen 0.14's signing_key in TLS tests.
+ - **FIX**(rust_http): set min_body_rate in the parse_head fuzz target.
+ - **FIX**(rust_http): time out stalled HTTP/2 request bodies and cap what a connection buffers (SEC-004).
+ - **FEAT**(rust_http): Use the prebuilt native libraries from rust_http-native-326efeaaeacc478f.
+ - **DOCS**: add SECURITY.md, a threat model and the security defaults (SEC-011).
+ - **BREAKING** **FIX**(rust_http): require a minimum body rate and cap connections at 10000 by default (SEC-005).
+ - **BREAKING** **FIX**(rust_http): Refuse requests RFC 9112 rules out before they reach Dart (SEC-007).
+ - **BREAKING** **FIX**(rust_http): Refuse bare LF in heads, match multipart exactly on h2 and send x-xss-protection 0 (SEC-012).
+
 ## 0.1.0-dev.11
 
  - **PERF**(rust_http): Move request bodies of 16 KiB or more to Dart without a copy.

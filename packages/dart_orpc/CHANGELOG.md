@@ -1,3 +1,8 @@
+## 0.1.0-dev.22
+
+ - **FIX**(dart_orpc): Bind app metadata in InMemoryRpcTransport stream calls.
+ - **FEAT**: Stream server-stream procedures over HTTP with HttpRpcTransport (TRANSPORT-007).
+
 ## 0.1.0-dev.21
 
 > Note: This release has breaking changes.

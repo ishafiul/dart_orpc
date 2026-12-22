@@ -3,6 +3,137 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-22
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - [`dart_orpc_core` - `v0.1.0-dev.13`](#dart_orpc_core---v010-dev13)
+ - [`dart_orpc_generator` - `v0.1.0-dev.18`](#dart_orpc_generator---v010-dev18)
+ - [`dart_orpc_http` - `v0.1.0-dev.21`](#dart_orpc_http---v010-dev21)
+ - [`dart_orpc_logger` - `v0.1.0-dev.11`](#dart_orpc_logger---v010-dev11)
+ - [`dart_orpc_openapi` - `v0.1.0-dev.14`](#dart_orpc_openapi---v010-dev14)
+ - [`dart_orpc_websocket` - `v0.1.0-dev.22`](#dart_orpc_websocket---v010-dev22)
+ - [`rust_http` - `v0.1.0-dev.12`](#rust_http---v010-dev12)
+
+Packages with other changes:
+
+ - [`dart_orpc` - `v0.1.0-dev.22`](#dart_orpc---v010-dev22)
+ - [`dart_orpc_annotations` - `v0.1.0-dev.8`](#dart_orpc_annotations---v010-dev8)
+ - [`dart_orpc_auth` - `v0.1.0-dev.3`](#dart_orpc_auth---v010-dev3)
+ - [`dart_orpc_client` - `v0.1.0-dev.14`](#dart_orpc_client---v010-dev14)
+ - [`dart_orpc_contract` - `v0.1.0-dev.4`](#dart_orpc_contract---v010-dev4)
+ - [`dart_orpc_luthor` - `v0.1.0-dev.13`](#dart_orpc_luthor---v010-dev13)
+
+Packages with dependency updates only:
+
+> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
+
+ - `dart_orpc_contract` - `v0.1.0-dev.4`
+ - `dart_orpc_luthor` - `v0.1.0-dev.13`
+
+---
+
+#### `dart_orpc_core` - `v0.1.0-dev.13`
+
+ - **FIX**(core): Keep a DTO schema that sibling modules both contribute once.
+ - **FEAT**(core): Carry required, constraints and defaults in parameter and DTO field metadata.
+ - **FEAT**: Stream server-stream procedures over HTTP with HttpRpcTransport (TRANSPORT-007).
+ - **FEAT**(core): Add RpcAppMetadata and context.appMetadata.
+ - **BREAKING** **FIX**(http): Accept multipart bodies only for inputs that hold files (OAPI-009).
+ - **BREAKING** **FIX**(openapi): Give each REST route shape one OpenAPI path key (OAPI-008).
+ - **BREAKING** **FIX**(generator): Enforce one REST route template grammar.
+ - **BREAKING** **FEAT**(core): Add RpcErrorCode.methodNotAllowed (METHOD_NOT_ALLOWED, 405).
+
+#### `dart_orpc_generator` - `v0.1.0-dev.18`
+
+ - **FIX**(generator): Emit DTO field defaults and let defaulted REST fields be absent.
+ - **FIX**(dart_orpc_generator): Register the DTO schemas of RPC-only procedures (GEN-008).
+ - **FIX**(dart_orpc_generator): Keep the root client name clear of types the module uses (GEN-006).
+ - **FIX**(generator): Accept guards that a global module exports.
+ - **FEAT**(generator): Forward OpenApiDocumentOptions.strictSchemas to the OpenAPI document.
+ - **FEAT**: Add RestMapping.ssePost for POST server-sent event streams (HTTP-007).
+ - **FEAT**(generator): Pass the app's procedures and DTO schemas to RpcHttpApp.
+ - **BREAKING** **FIX**(openapi): Give each REST route shape one OpenAPI path key (OAPI-008).
+ - **BREAKING** **FIX**(generator): Answer a repeated scalar query parameter with BAD_REQUEST (HTTP-010).
+ - **BREAKING** **FIX**(generator): Enforce one REST route template grammar.
+
+#### `dart_orpc_http` - `v0.1.0-dev.21`
+
+ - **FIX**(http): Record the body and CSRF rule, and share one media-type parser.
+ - **FIX**(dart_orpc): Bind app metadata in InMemoryRpcTransport stream calls.
+ - **FEAT**: Stream server-stream procedures over HTTP with HttpRpcTransport (TRANSPORT-007).
+ - **FEAT**: Add RestMapping.ssePost for POST server-sent event streams (HTTP-007).
+ - **FEAT**(http): Bind the app's metadata in every call's context.
+ - **DOCS**: Describe RFC 3339 REST date-time values (HTTP-011).
+ - **DOCS**: Describe strict REST value decoding (HTTP-010).
+ - **BREAKING** **FIX**(rust_http): require a minimum body rate and cap connections at 10000 by default (SEC-005).
+ - **BREAKING** **FIX**(http): Accept multipart bodies only for inputs that hold files (OAPI-009).
+ - **BREAKING** **FIX**(http): Refuse cross-site WebSocket upgrades from untrusted origins (SEC-013).
+ - **BREAKING** **FIX**(http): Key IPv6 peers by /64 and evict instead of refusing when the rate limit table is full (SEC-009).
+ - **BREAKING** **FIX**(http): Answer OPTIONS on REST paths with 204 and list OPTIONS in Allow (HTTP-012).
+ - **BREAKING** **FIX**(http): Accept only RFC 3339 date-times with an offset in REST values (HTTP-011).
+ - **BREAKING** **FIX**(http): Decode REST int and double values strictly and add lookupRestQueryParameter (HTTP-010).
+ - **BREAKING** **FIX**(http): Answer 405s with METHOD_NOT_ALLOWED and unmatched paths with a NOT_FOUND envelope.
+ - **BREAKING** **FIX**(http): Enforce request Content-Type and reject cross-site uploads.
+ - **BREAKING** **FIX**(generator): Enforce one REST route template grammar.
+ - **BREAKING** **FIX**(http): Percent-decode REST path parameters.
+ - **BREAKING** **FIX**(http): Match the most specific REST route instead of the first registered.
+
+#### `dart_orpc_logger` - `v0.1.0-dev.11`
+
+ - **BREAKING** **FIX**(http): Enforce request Content-Type and reject cross-site uploads.
+
+#### `dart_orpc_openapi` - `v0.1.0-dev.14`
+
+ - **FIX**(openapi): Document DTO parameter defaults, constraints and optionality.
+ - **FEAT**(openapi): Document int as integer with format int64 (OAPI-007).
+ - **FEAT**(openapi): Document built-in error codes and the NOT_FOUND and METHOD_NOT_ALLOWED answers.
+ - **FEAT**(openapi): Add a strict mode that throws for type codes without a schema (OAPI-006).
+ - **BREAKING** **FIX**(http): Accept multipart bodies only for inputs that hold files (OAPI-009).
+ - **BREAKING** **FIX**(openapi): Give each REST route shape one OpenAPI path key (OAPI-008).
+ - **BREAKING** **FIX**(http): Enforce request Content-Type and reject cross-site uploads.
+ - **BREAKING** **FIX**(generator): Enforce one REST route template grammar.
+
+#### `dart_orpc_websocket` - `v0.1.0-dev.22`
+
+ - **FIX**(websocket): Enforce maxFrameBytes in the server before buffering (SEC-008).
+ - **BREAKING** **FIX**(http): Refuse cross-site WebSocket upgrades from untrusted origins (SEC-013).
+
+#### `rust_http` - `v0.1.0-dev.12`
+
+ - **FIX**(rust_http): use rcgen 0.14's signing_key in TLS tests.
+ - **FIX**(rust_http): set min_body_rate in the parse_head fuzz target.
+ - **FIX**(rust_http): time out stalled HTTP/2 request bodies and cap what a connection buffers (SEC-004).
+ - **FEAT**(rust_http): Use the prebuilt native libraries from rust_http-native-326efeaaeacc478f.
+ - **DOCS**: add SECURITY.md, a threat model and the security defaults (SEC-011).
+ - **BREAKING** **FIX**(rust_http): require a minimum body rate and cap connections at 10000 by default (SEC-005).
+ - **BREAKING** **FIX**(rust_http): Refuse requests RFC 9112 rules out before they reach Dart (SEC-007).
+ - **BREAKING** **FIX**(rust_http): Refuse bare LF in heads, match multipart exactly on h2 and send x-xss-protection 0 (SEC-012).
+
+#### `dart_orpc` - `v0.1.0-dev.22`
+
+ - **FIX**(dart_orpc): Bind app metadata in InMemoryRpcTransport stream calls.
+ - **FEAT**: Stream server-stream procedures over HTTP with HttpRpcTransport (TRANSPORT-007).
+
+#### `dart_orpc_annotations` - `v0.1.0-dev.8`
+
+ - **FEAT**: Add RestMapping.ssePost for POST server-sent event streams (HTTP-007).
+
+#### `dart_orpc_auth` - `v0.1.0-dev.3`
+
+ - **FEAT**(auth): Let apps define permission matching and their own declarative policies.
+ - **FEAT**(dart_orpc_auth): Add @RequirePermissions and a PermissionGuard that fails closed.
+ - **FEAT**(dart_orpc_auth): Keep a principal that is already bound in the JWT and API key guards.
+
+#### `dart_orpc_client` - `v0.1.0-dev.14`
+
+ - **FEAT**: Stream server-stream procedures over HTTP with HttpRpcTransport (TRANSPORT-007).
+
+
 ## 2026-12-15
 
 ### Changes
