@@ -20,4 +20,6 @@ export 'src/rpc_http_handler.dart'
 export 'src/rpc_http_isolate_server.dart';
 export 'src/rpc_http_metrics.dart';
 export 'src/rpc_http_options.dart';
+export 'src/rpc_http_server.dart' hide createRpcHttpServer, defaultGracePeriod;
+export 'src/rpc_http_upgrade_handler.dart';
 export 'src/rpc_observer.dart';

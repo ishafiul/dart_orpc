@@ -1,0 +1,76 @@
+import 'dart:async';
+
+import 'package:dart_orpc_core/dart_orpc_core.dart';
+
+/// The chunks of [input], ending early when [signal] is cancelled.
+/// [onConsumerCancel] runs when the listener goes away before the end.
+Stream<List<int>> cancellableChunks(
+  Stream<List<int>> input,
+  RpcCancellationSignal signal, {
+  void Function()? onConsumerCancel,
+}) {
+  late StreamController<List<int>> controller;
+  StreamSubscription<List<int>>? subscription;
+  var ended = false;
+  var failed = false;
+  controller = StreamController<List<int>>(
+    onListen: () {
+      if (signal.isCancelled) {
+        ended = true;
+        unawaited(controller.close());
+        return;
+      }
+      subscription = input.listen(
+        controller.add,
+        onError: (Object error, StackTrace stack) {
+          failed = true;
+          controller.addError(error, stack);
+        },
+        onDone: () {
+          ended = true;
+          unawaited(controller.close());
+        },
+      );
+      unawaited(
+        signal.cancelled.then((_) async {
+          if (!ended) {
+            ended = true;
+            await subscription?.cancel();
+            await controller.close();
+          }
+        }),
+      );
+    },
+    onPause: () => subscription?.pause(),
+    onResume: () => subscription?.resume(),
+    onCancel: () async {
+      if (!ended && !failed && !signal.isCancelled) onConsumerCancel?.call();
+      ended = true;
+      await subscription?.cancel();
+    },
+  );
+  return controller.stream;
+}
+
+/// Completes with [future], or with [RpcException.cancelled] if [signal] is
+/// cancelled first. The listener is removed once [future] completes, so a
+/// request that finishes normally never builds or throws an exception.
+Future<T> untilCancelled<T>(Future<T> future, RpcCancellationSignal signal) {
+  if (signal.isCancelled) return Future<T>.error(RpcException.cancelled());
+  final completer = Completer<T>.sync();
+  final registration = signal.onCancel(() {
+    if (!completer.isCompleted)
+      completer.completeError(RpcException.cancelled());
+  });
+  future.then(
+    (value) {
+      registration.dispose();
+      if (!completer.isCompleted) completer.complete(value);
+    },
+    onError: (Object error, StackTrace stack) {
+      registration.dispose();
+      if (!completer.isCompleted) completer.completeError(error, stack);
+    },
+  );
+  return completer.future;
+}
