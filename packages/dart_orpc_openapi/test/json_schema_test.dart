@@ -336,7 +336,11 @@ void main() {
         () => generator.type('MissingDto'),
         throwsA(
           isA<ArgumentError>()
-              .having((error) => error.invalidValue, 'invalidValue', 'MissingDto')
+              .having(
+                (error) => error.invalidValue,
+                'invalidValue',
+                'MissingDto',
+              )
               .having((error) => error.message, 'message', contains('@luthor')),
         ),
       );
@@ -613,6 +617,102 @@ void main() {
 
       expect(generator.procedureInput(procedure), isNull);
       expect(generator.procedureOutput(procedure), generator.dto('ProductDto'));
+    });
+  });
+
+  group('Given a string field with text rules', () {
+    JsonObject schemaOf(
+      DtoFieldConstraints constraints, {
+      JsonSchemaStyle style = JsonSchemaStyle.selfContained,
+    }) {
+      final schema = JsonSchemaGenerator(
+        DtoSchemaRegistry([
+          DtoSchemaMetadata(
+            name: 'A',
+            fields: [
+              DtoFieldMetadata(
+                wireName: 'a',
+                type: const DtoStringType(),
+                constraints: constraints,
+              ),
+            ],
+          ),
+        ]),
+        style: style,
+      ).dto('A');
+      return (schema['properties'] as JsonObject)['a'] as JsonObject;
+    }
+
+    for (final (format, keywords) in [
+      (DtoStringFormat.url, {'format': 'uri'}),
+      (DtoStringFormat.ipv4, {'format': 'ipv4'}),
+      (DtoStringFormat.ipv6, {'format': 'ipv6'}),
+      (
+        DtoStringFormat.ip,
+        {
+          'anyOf': [
+            {'format': 'ipv4'},
+            {'format': 'ipv6'},
+          ],
+        },
+      ),
+      (DtoStringFormat.cuid, {'pattern': r'^[cC][^\s-]{8,}$'}),
+      (DtoStringFormat.cuid2, {'pattern': r'^[a-z][a-z0-9]*$'}),
+      (DtoStringFormat.binary, {'format': 'binary'}),
+    ]) {
+      test('When it is ${format.name} Then the schema says so', () {
+        expect(schemaOf(DtoFieldConstraints(format: format)), {
+          'type': 'string',
+          ...keywords,
+        });
+      });
+    }
+
+    test('When it is emoji Then only OpenAPI gets the unregistered format', () {
+      const emoji = DtoFieldConstraints(format: DtoStringFormat.emoji);
+
+      expect(schemaOf(emoji), {'type': 'string'});
+      expect(schemaOf(emoji, style: JsonSchemaStyle.openApiComponent), {
+        'type': 'string',
+        'format': 'emoji',
+      });
+    });
+
+    test('When it has affixes Then they are escaped patterns', () {
+      expect(
+        schemaOf(
+          const DtoFieldConstraints(
+            startsWith: 'a.',
+            endsWith: r'$',
+            contains: '+',
+          ),
+        ),
+        {
+          'type': 'string',
+          'pattern': r'^a\.',
+          'allOf': [
+            {'pattern': r'\$$'},
+            {'pattern': r'\+'},
+          ],
+        },
+      );
+    });
+
+    test('When its schemes are limited Then any case of them matches', () {
+      final pattern = RegExp(
+        schemaOf(
+              const DtoFieldConstraints(
+                format: DtoStringFormat.url,
+                allowedSchemes: ['https', 'git+ssh'],
+              ),
+            )['pattern']!
+            as String,
+      );
+
+      expect(pattern.hasMatch('HTTPS://a.dev'), isTrue);
+      expect(pattern.hasMatch('git+ssh://a.dev'), isTrue);
+      expect(pattern.hasMatch('http://a.dev'), isFalse);
+      expect(pattern.hasMatch('xhttps://a.dev'), isFalse);
     });
   });
 

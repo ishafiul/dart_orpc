@@ -328,7 +328,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
   never cancelled. rust_http now reports the closed connection for a streamed
   answer too (BUG-008 covered only one that had not started). Reported
   against the `dart:io` backend, which #115 removed.
-- [ ] **OAPI-003 · P2 · Feature:** Add operation summaries, deprecation, examples,
+- [x] **OAPI-003 · P2 · Feature:** Add operation summaries, deprecation, examples,
   and schema mappings for the remaining Luthor annotations to OpenAPI output:
   `@IsUrl`, `@IsIp`, `@IsCuid`, `@IsCuid2`, `@IsEmoji`, `@StartsWith`,
   `@EndsWith`, `@Contains`, and `@IsFile`.

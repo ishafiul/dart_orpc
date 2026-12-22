@@ -103,6 +103,14 @@ void _writeClientRequestOptions(
     ..writeln();
 }
 
+/// The blank line before a client method, and its `@Deprecated`.
+void _writeClientMethodLead(StringBuffer buffer, _ResolvedProcedure procedure) {
+  buffer.writeln();
+  if (procedure.deprecation case final deprecation?) {
+    buffer.writeln("  @Deprecated('${_escapeDartString(deprecation)}')");
+  }
+}
+
 void _writeClientProcedure(StringBuffer buffer, _ResolvedProcedure procedure) {
   if (procedure.takesInputStream) {
     _writeInputStreamClientProcedure(buffer, procedure);
@@ -142,8 +150,8 @@ void _writeClientProcedure(StringBuffer buffer, _ResolvedProcedure procedure) {
     return;
   }
   if (procedure.hasInput) {
+    _writeClientMethodLead(buffer, procedure);
     buffer
-      ..writeln()
       ..writeln(
         '  $returnType<${procedure.outputTypeCode}> ${procedure.methodName}(${procedure.inputTypeCode!} ${procedure.inputParameterName!}${optionsDeclaration.isEmpty ? '' : ', $optionsDeclaration'}) {',
       )
@@ -158,8 +166,8 @@ void _writeClientProcedure(StringBuffer buffer, _ResolvedProcedure procedure) {
       ..writeln('  }');
     return;
   }
+  _writeClientMethodLead(buffer, procedure);
   buffer
-    ..writeln()
     ..writeln(
       '  $returnType<${procedure.outputTypeCode}> ${procedure.methodName}(${optionsDeclaration.isEmpty ? '' : optionsDeclaration}) {',
     )
@@ -190,8 +198,8 @@ void _writeInputStreamClientProcedure(
   final decode = procedure.isVoid
       ? '(_) => null'
       : _clientDecodeExpression(procedure);
+  _writeClientMethodLead(buffer, procedure);
   buffer
-    ..writeln()
     ..writeln(
       '  $returnType ${procedure.methodName}(Stream<${procedure.inputTypeCode!}> $inputs, {RpcCallOptions? options}) {',
     )
@@ -254,8 +262,8 @@ void _writeVoidClientProcedure(
       : procedure.acceptsCallOptions
       ? 'options'
       : 'null';
+  _writeClientMethodLead(buffer, procedure);
   buffer
-    ..writeln()
     ..writeln('  Future<void> ${procedure.methodName}($parameters) async {')
     ..writeln('    await RpcCaller($transportExpression).call<Null>(')
     ..writeln("      method: '${_escapeDartString(procedure.rpcMethod)}',");

@@ -21,7 +21,9 @@ _ResolvedProcedure _buildMethodBinding(
   final annotationReader = ConstantReader(methodAnnotation);
   final methodName = method.displayName;
   final path = _readPathMapping(annotationReader, method);
+  final summary = annotationReader.peek('summary')?.stringValue;
   final description = annotationReader.peek('description')?.stringValue;
+  final deprecation = _readDeprecation(method);
   final tags = _readTags(annotationReader);
   final errors = _resolveProcedureErrors(method, annotationReader);
   final guardBindings = _mergeProviderReferences(
@@ -265,7 +267,17 @@ _ResolvedProcedure _buildMethodBinding(
     resumeCursorKey: resumeCursorKey,
     customMetadata: customMetadata,
     path: path,
+    summary: summary,
     description: description,
+    deprecation: deprecation,
+    examples: _readExamples(
+      method,
+      annotationReader,
+      hasInput: method.formalParameters.any(
+        (parameter) => !_isRpcContext(parameter.type),
+      ),
+      hasOutput: outputCodecKind != _OutputCodecKind.voidValue,
+    ),
     tags: tags,
     errors: errors,
     parameters: invocationDetails.parameters,
@@ -586,12 +598,12 @@ JsonObject _serializeCustomMetadataAnnotation(
       continue;
     }
     final fieldName = field.displayName;
-    final fieldValue = _resolveCustomMetadataValue(
+    final fieldValue = _readJsonConstant(
       annotationValue.getField(fieldName),
-      ownerLabel: ownerLabel,
-      metadataKey: metadataKey,
-      fieldName: fieldName,
-      sourceElement: sourceElement,
+      fail: (problem) => throw InvalidGenerationSourceError(
+        '$ownerLabel declares @RpcMetadata("$metadataKey") via field "$fieldName" with $problem',
+        element: sourceElement,
+      ),
     );
 
     if (fieldValue != null) {
@@ -602,12 +614,11 @@ JsonObject _serializeCustomMetadataAnnotation(
   return serialized;
 }
 
-Object? _resolveCustomMetadataValue(
+/// The JSON value of the constant [value]; [fail] is given what is wrong with
+/// one that is not JSON.
+Object? _readJsonConstant(
   DartObject? value, {
-  required String ownerLabel,
-  required String metadataKey,
-  required String fieldName,
-  required Element sourceElement,
+  required Never Function(String problem) fail,
 }) {
   if (value == null || value.isNull) {
     return null;
@@ -635,16 +646,7 @@ Object? _resolveCustomMetadataValue(
 
   final listValue = value.toListValue();
   if (listValue != null) {
-    return [
-      for (final item in listValue)
-        _resolveCustomMetadataValue(
-          item,
-          ownerLabel: ownerLabel,
-          metadataKey: metadataKey,
-          fieldName: fieldName,
-          sourceElement: sourceElement,
-        ),
-    ];
+    return [for (final item in listValue) _readJsonConstant(item, fail: fail)];
   }
 
   final mapValue = value.toMapValue();
@@ -653,27 +655,66 @@ Object? _resolveCustomMetadataValue(
     for (final entry in mapValue.entries) {
       final mapKey = entry.key?.toStringValue();
       if (mapKey == null) {
-        throw InvalidGenerationSourceError(
-          '$ownerLabel declares @RpcMetadata("$metadataKey") via field "$fieldName" with a non-string map key.',
-          element: sourceElement,
-        );
+        fail('a non-string map key.');
       }
 
-      serialized[mapKey] = _resolveCustomMetadataValue(
-        entry.value,
-        ownerLabel: ownerLabel,
-        metadataKey: metadataKey,
-        fieldName: fieldName,
-        sourceElement: sourceElement,
-      );
+      serialized[mapKey] = _readJsonConstant(entry.value, fail: fail);
     }
     return serialized;
   }
 
-  throw InvalidGenerationSourceError(
-    '$ownerLabel declares @RpcMetadata("$metadataKey") via field "$fieldName" with a value that is not JSON-like. Supported values are null, bool, num, String, List, and Map<String, ...>.',
-    element: sourceElement,
+  fail(
+    'a value that is not JSON-like. Supported values are null, bool, num, String, List, and Map<String, ...>.',
   );
+}
+
+/// The message of [method]'s `@Deprecated`, or `null` without one.
+String? _readDeprecation(MethodElement method) {
+  for (final annotation in method.metadata.annotations) {
+    if (!annotation.isDeprecated) continue;
+    return annotation
+            .computeConstantValue()
+            ?.getField('message')
+            ?.toStringValue() ??
+        '';
+  }
+  return null;
+}
+
+/// The `RpcMethod.examples` of [method], checked against whether it takes an
+/// input and returns an output.
+List<ProcedureExampleMetadata> _readExamples(
+  MethodElement method,
+  ConstantReader annotationReader, {
+  required bool hasInput,
+  required bool hasOutput,
+}) {
+  final examples = <ProcedureExampleMetadata>[];
+  final names = <String>{};
+  for (final value
+      in annotationReader.peek('examples')?.listValue ?? const <DartObject>[]) {
+    final reader = ConstantReader(value);
+    final name = reader.read('name').stringValue;
+    Never fail(String problem) => throw InvalidGenerationSourceError(
+      'RPC method "${method.displayName}" declares the example "$name" with '
+      '$problem',
+      element: method,
+    );
+    if (!names.add(name)) fail('a name another of its examples has.');
+    final input = _readJsonConstant(value.getField('input'), fail: fail);
+    final output = _readJsonConstant(value.getField('output'), fail: fail);
+    if (input != null && !hasInput) fail('an input, but it takes none.');
+    if (output != null && !hasOutput) fail('an output, but it returns none.');
+    examples.add(
+      ProcedureExampleMetadata(
+        name,
+        summary: reader.peek('summary')?.stringValue,
+        input: input,
+        output: output,
+      ),
+    );
+  }
+  return examples;
 }
 
 _ResolvedPathMapping? _readPathMapping(

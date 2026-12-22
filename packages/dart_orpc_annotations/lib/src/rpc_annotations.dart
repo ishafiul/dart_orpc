@@ -148,13 +148,21 @@ final class RpcMethod {
   const RpcMethod({
     this.name,
     this.path,
+    this.summary,
     this.description,
     this.tags = const [],
     this.errors = const [],
+    this.examples = const [],
   });
 
   final String? name;
   final RestMapping? path;
+
+  /// A one-line title for the procedure, such as `Create a todo`, which API
+  /// references list in place of the procedure name.
+  final String? summary;
+
+  /// What the procedure does, in as much detail as needed.
   final String? description;
   final List<String> tags;
 
@@ -166,6 +174,41 @@ final class RpcMethod {
   /// documents them with the procedure, and the generator checks that no two
   /// declared codes share a wire name.
   final List<Object> errors;
+
+  /// Example calls, which OpenAPI shows with the operation.
+  final List<RpcExample> examples;
+}
+
+/// An example call of a procedure, for `RpcMethod.examples`.
+///
+/// ```dart
+/// @RpcMethod(
+///   path: RestMapping.put('/todos/:id'),
+///   examples: [
+///     RpcExample(
+///       'rename',
+///       summary: 'Rename a todo',
+///       input: {'id': 1, 'title': 'Buy milk'},
+///       output: {'id': 1, 'title': 'Buy milk', 'done': false},
+///     ),
+///   ],
+/// )
+/// ```
+final class RpcExample {
+  const RpcExample(this.name, {this.summary, this.input, this.output});
+
+  /// Names the example in OpenAPI; unique among the method's examples.
+  final String name;
+  final String? summary;
+
+  /// The input as constant JSON, keyed by wire name. Give the whole input:
+  /// with a REST mapping, the fields bound to the path, query and headers
+  /// become those parameters' examples and the rest is the body's. A method
+  /// that takes parameters rather than an input DTO is keyed by their names.
+  final Object? input;
+
+  /// The output as constant JSON, or one event of a stream.
+  final Object? output;
 }
 
 /// Declares a DTO as the typed details of an application error code.

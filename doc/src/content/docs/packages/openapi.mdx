@@ -21,6 +21,18 @@ Nullable fields, list elements and map values carry `nullable: true`. A nullable
 
 Field constraints map to JSON Schema keywords (`minLength`, `maximum`, `minItems`, `pattern`, `format`, ...), and a field with a JSON default, from `@Default`, `JsonKey(defaultValue:)` or a constructor default, documents it as `default`. A default that is not a JSON literal, such as a const DTO instance, is left out. Path, query and header parameters bound from DTO fields carry the same constraints and default, and are `required` only when the DTO requires the field; path parameters are always required.
 
+Luthor's text rules map as follows:
+
+| Annotation | Schema |
+| --- | --- |
+| `@IsEmail`, `@IsUuid`, `@IsDateTime` | `format: email`, `uuid`, `date-time` |
+| `@IsUri`, `@IsUrl` | `format: uri`; `allowedSchemes` adds a `pattern` |
+| `@IsIp` | `format: ipv4` or `ipv6`; `anyOf` both without a version |
+| `@IsCuid`, `@IsCuid2` | a `pattern` |
+| `@IsEmoji` | `format: emoji` in OpenAPI, nothing in the JSON Schema styles, since it is not a registered format |
+| `@StartsWith`, `@EndsWith`, `@Contains`, `@MatchRegex` | a `pattern`; `allOf` holds any beyond the first |
+| `@IsFile` | `type: string, format: binary`; JSON cannot satisfy it, so use an `RpcFile` field for uploads |
+
 DTO enum fields use their serialized values in OpenAPI, including `@JsonValue` overrides. DTO schemas marked strict emit `additionalProperties: false`. A field annotated with `@WithCustomValidator` or `@WithSchemaCustomValidator` gets `x-dart-orpc-custom-validation: true`. The marker signals that the server enforces an additional rule.
 
 Use [Scalar and OpenAPI](/dart-orpc/guides/scalar-openapi) for route configuration, auth, static export, CDN/offline behavior, and schema caveats.

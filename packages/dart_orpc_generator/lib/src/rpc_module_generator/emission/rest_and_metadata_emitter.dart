@@ -181,10 +181,34 @@ void _writeProcedureMetadata(
   buffer.writeln(
     "      outputTypeCode: '${_escapeDartString(procedure.metadataOutputTypeCode)}',",
   );
+  if (procedure.summary case final summary?) {
+    buffer.writeln("      summary: '${_escapeDartString(summary)}',");
+  }
   if (procedure.description != null) {
     buffer.writeln(
       "      description: '${_escapeDartString(procedure.description!)}',",
     );
+  }
+  if (procedure.deprecation case final deprecation?) {
+    buffer.writeln("      deprecation: '${_escapeDartString(deprecation)}',");
+  }
+  if (procedure.examples.isNotEmpty) {
+    buffer.writeln('      examples: [');
+    for (final example in procedure.examples) {
+      final arguments = [
+        "'${_escapeDartString(example.name)}'",
+        if (example.summary case final summary?)
+          "summary: '${_escapeDartString(summary)}'",
+        if (example.input case final input?)
+          'input: ${_metadataValueExpression(input)}',
+        if (example.output case final output?)
+          'output: ${_metadataValueExpression(output)}',
+      ];
+      buffer.writeln(
+        '        ProcedureExampleMetadata(${arguments.join(', ')}),',
+      );
+    }
+    buffer.writeln('      ],');
   }
   if (procedure.tags.isNotEmpty) {
     buffer..writeln('      tags: [');
@@ -271,12 +295,7 @@ void _writeProcedureMetadata(
           final constraints
               when constraints.format != null &&
                   constraints.format == parameter.restValue?.format =>
-            DtoFieldConstraints(
-              min: constraints.min,
-              max: constraints.max,
-              length: constraints.length,
-              pattern: constraints.pattern,
-            ),
+            constraints.withFormat(null),
           final constraints => constraints,
         };
         if (!constraints.isEmpty) {
