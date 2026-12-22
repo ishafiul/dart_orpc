@@ -132,6 +132,8 @@ Stream<Object?> _invokeInputStream<I, O>({
   StreamSubscription<Object?>? rawSubscription;
   RpcCancellationRegistration? cancellation;
   var ended = false;
+  var consumerCancelled = false;
+  var cleanupErrorSent = false;
 
   Future<void> stopInputs() async {
     final subscription = rawSubscription;
@@ -139,15 +141,27 @@ Stream<Object?> _invokeInputStream<I, O>({
     await subscription?.cancel();
   }
 
+  /// Cancels the raw inputs and the handler's outputs, once.
+  Future<void>? stopped;
+  Future<void> stop() =>
+      stopped ??= Future.wait([stopInputs(), ?source?.cancel()]);
+
   Future<void> end([Object? error, StackTrace? stackTrace]) async {
     if (ended) return;
     ended = true;
     cancellation?.dispose();
     if (error != null) outputs.addError(error, stackTrace);
+    try {
+      await stop();
+    } on Object catch (error, stackTrace) {
+      // Nobody awaits this, so the handler's cleanup error goes the way of
+      // its other errors. A consumer that cancelled gets it from there.
+      if (!consumerCancelled) {
+        cleanupErrorSent = true;
+        outputs.addError(error, stackTrace);
+      }
+    }
     unawaited(outputs.close());
-    final handlerOutputs = source;
-    source = null;
-    await Future.wait([stopInputs(), ?handlerOutputs?.cancel()]);
   }
 
   Stream<I> decodedInputs() {
@@ -242,12 +256,15 @@ Stream<Object?> _invokeInputStream<I, O>({
     onPause: () => source?.pause(),
     onResume: () => source?.resume(),
     onCancel: () async {
-      if (ended) return;
       ended = true;
+      consumerCancelled = true;
       cancellation?.dispose();
-      final handlerOutputs = source;
-      source = null;
-      await Future.wait([stopInputs(), ?handlerOutputs?.cancel()]);
+      try {
+        await stop();
+      } on Object {
+        // Also runs when the stream is done, after its errors.
+        if (!cleanupErrorSent) rethrow;
+      }
     },
   );
   return outputs.stream;

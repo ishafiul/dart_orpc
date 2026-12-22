@@ -149,6 +149,7 @@ final class RpcStreamProcedure<I, O> implements RpcCallableStreamProcedure {
     RpcCancellationRegistration? cancellationRegistration;
     var consumerCancelled = false;
     var terminated = false;
+    var cleanupErrorSent = false;
 
     Future<void> close() async {
       cancellationRegistration?.dispose();
@@ -168,9 +169,15 @@ final class RpcStreamProcedure<I, O> implements RpcCallableStreamProcedure {
       controller.addError(error, stackTrace);
       try {
         await source?.cancel();
-      } finally {
-        await close();
+      } on Object catch (error, stackTrace) {
+        // Nobody awaits this, so the handler's cleanup error goes the way of
+        // its other errors. A consumer that cancelled gets it from there.
+        if (!consumerCancelled) {
+          cleanupErrorSent = true;
+          controller.addError(error, stackTrace);
+        }
       }
+      await close();
     }
 
     Future<void> cancelFromSignal() async {
@@ -254,7 +261,12 @@ final class RpcStreamProcedure<I, O> implements RpcCallableStreamProcedure {
         terminated = true;
         cancellationRegistration?.dispose();
         cancellationRegistration = null;
-        await source?.cancel();
+        try {
+          await source?.cancel();
+        } on Object {
+          // Also runs when the stream is done, after its errors.
+          if (!cleanupErrorSent) rethrow;
+        }
       },
     );
     return controller.stream;

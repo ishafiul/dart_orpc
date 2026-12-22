@@ -68,6 +68,126 @@ void main() {
       );
     }
   });
+
+  group('Given a stream whose cleanup throws', () {
+    Stream<int> events() async* {
+      try {
+        for (var value = 0; ; value++) {
+          yield value;
+          await Future<void>.delayed(const Duration(milliseconds: 1));
+        }
+      } finally {
+        throw StateError('cleanup failed');
+      }
+    }
+
+    late _Server server;
+    late WebSocket socket;
+    late StreamIterator<Object?> frames;
+
+    setUp(() async {
+      server = await _Server.start(procedures: [_stream('events', events)]);
+      socket = await server.connect();
+      frames = StreamIterator(socket.map(_decode));
+      for (final id in ['1', '2']) {
+        socket.add(_call(id, 'events', kind: RpcWebSocketCallKind.stream));
+      }
+      await _next(frames);
+      await _next(frames);
+    });
+
+    test('When a call is cancelled Then the error is reported and the '
+        'connection goes on', () async {
+      socket.add(
+        const RpcWebSocketFrameCodec().encode(
+          const RpcWebSocketCancelFrame('1'),
+        ),
+      );
+      await _until(() => server.errors.isNotEmpty);
+
+      expect(server.errors, [isA<StateError>()]);
+      expect(await _next(frames), containsPair('type', 'next'));
+    });
+
+    test('When the client disconnects Then the error of each call is '
+        'reported', () async {
+      await socket.close();
+      await _until(() => server.errors.length == 2);
+
+      expect(server.errors, everyElement(isA<StateError>()));
+      expect(server.handler.activeConnections, 0);
+    });
+
+    test('When the server shuts down Then the connection still closes with '
+        'going away', () async {
+      await server.handler.close(gracePeriod: Duration.zero);
+      while (await frames.moveNext()) {}
+
+      expect(socket.closeCode, WebSocketStatus.goingAway);
+      await _until(() => server.errors.length == 2);
+      expect(server.errors, everyElement(isA<StateError>()));
+    });
+  });
+
+  group('Given a bidirectional call whose handler waits for an input', () {
+    late _Server server;
+    late WebSocket socket;
+
+    setUp(() async {
+      server = await _Server.start(
+        procedures: [
+          RpcBidiStreamProcedure<Object?, Object?>(
+            method: 'echo',
+            metadata: const ProcedureMetadata(
+              rpcMethod: 'echo',
+              controllerNamespace: 'test',
+              methodName: 'echo',
+              outputTypeCode: 'Object?',
+              kind: RpcProcedureKind.bidiStream,
+            ),
+            decodeInput: (input) => input,
+            encodeOutput: (output) => output,
+            handler: (_, inputs) async* {
+              await for (final input in inputs) {
+                yield input;
+              }
+            },
+          ),
+        ],
+      );
+      socket = await server.connect();
+      final frames = StreamIterator(socket.map(_decode));
+      socket.add(_call('1', 'echo', kind: RpcWebSocketCallKind.bidiStream));
+      expect(await _next(frames), containsPair('type', 'pull'));
+      unawaited(frames.moveNext());
+    });
+
+    test(
+      'When the client disconnects Then its connection is forgotten',
+      () async {
+        await socket.close();
+
+        await _until(() => server.handler.activeConnections == 0);
+      },
+    );
+
+    test('When the server shuts down Then it does not wait for the '
+        'handler', () async {
+      await server.handler
+          .close(gracePeriod: Duration.zero)
+          .timeout(const Duration(seconds: 2));
+
+      await _until(() => server.handler.activeConnections == 0);
+    });
+  });
+}
+
+Future<void> _until(bool Function() condition) async {
+  final watch = Stopwatch()..start();
+  while (!condition()) {
+    if (watch.elapsed > const Duration(seconds: 2)) fail('Never happened.');
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+  }
 }
 
 String _call(
