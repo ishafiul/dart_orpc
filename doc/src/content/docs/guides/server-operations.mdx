@@ -129,7 +129,7 @@ JSON responses are encoded straight to UTF-8 bytes by default (`encodeJsonToByte
 
 ## Environment configuration
 
-`EnvReader` is exported by `package:dart_orpc/dart_orpc.dart`. `EnvReader.load(path: '.env')` reads platform values plus the dotenv file when it exists (file values win; a missing file is logged at info level). `EnvReader.fromMap` helps tests. Methods: `requiredString`/`required`, `string(fallback:)`, `positiveInt(fallback:)`, `duration(fallback:)` (seconds), `port(fallback:)` (1–65535), and `optionalUri` (absolute http/https or null). Validate settings at startup and inject typed app configuration. Keep secrets out of DTOs, logs, and version control.
+`EnvReader` is exported by `package:dart_orpc/dart_orpc.dart`. `EnvReader.load(path: '.env')` reads platform values plus the dotenv file when it exists (file values win; a missing file is logged at info level). `EnvReader.fromMap` helps tests. Methods: `requiredString`/`required`, `string(fallback:)`, `positiveInt(fallback:)`, `duration(fallback:)` (seconds), `port(fallback:)` (1–65535), `boolean(fallback:)`, `optionalString` (null when unset), and `optionalUri` (absolute http/https or null). Validate settings at startup and inject typed app configuration. Keep secrets out of DTOs, logs, and version control.
 
 ## Shutdown
 
