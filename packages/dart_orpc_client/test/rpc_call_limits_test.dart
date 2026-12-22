@@ -122,6 +122,58 @@ void main() {
       expect(received, [1]);
       expect(sourceCancelled, isTrue);
     });
+
+    test('When it is cancelled while its listener is paused Then its source stops at once', () async {
+      var sourceCancelled = false;
+      final source = StreamController<Object?>(
+        onCancel: () => sourceCancelled = true,
+      );
+      final stop = RpcCancellationSource();
+      final done = Completer<Object>();
+      final subscription =
+          RpcStreamCaller(_PlainTransport(events: source.stream))
+              .call<Object?>(
+                method: 'todo.watch',
+                options: RpcCallOptions(cancellation: stop.signal),
+                decode: (json) => json,
+              )
+              .listen(null, onError: done.complete);
+      await pumpEventQueue();
+
+      subscription.pause();
+      stop.cancel();
+      await pumpEventQueue();
+
+      expect(sourceCancelled, isTrue);
+      expect(done.isCompleted, isFalse);
+      subscription.resume();
+      expect(await done.future, isA<RpcException>());
+    });
+
+    test(
+      'When its source fails to stop Then the stream still ends with CANCELLED',
+      () async {
+        final source = StreamController<Object?>(
+          onCancel: () => Future<void>.error(StateError('socket is gone')),
+        );
+        final stop = RpcCancellationSource();
+        final events = RpcStreamCaller(_PlainTransport(events: source.stream))
+            .call<Object?>(
+              method: 'todo.watch',
+              options: RpcCallOptions(cancellation: stop.signal),
+              decode: (json) => json,
+            );
+        final ended = expectLater(
+          events,
+          emitsInOrder([emitsError(isA<RpcException>()), emitsDone]),
+        );
+        await pumpEventQueue();
+
+        stop.cancel();
+
+        await ended;
+      },
+    );
   });
 
   group('Given HttpRpcTransport and a server that never answers', () {

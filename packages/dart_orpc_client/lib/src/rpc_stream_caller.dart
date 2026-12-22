@@ -184,18 +184,22 @@ Stream<Object?> _untilCancelled(
   late final StreamController<Object?> controller;
   StreamSubscription<Object?>? subscription;
   RpcCancellationRegistration? registration;
-  Future<void> stop() async {
+  void stop() {
     registration?.dispose();
     if (controller.isClosed) return;
+    // The source goes first: closing the controller only completes once a
+    // paused listener resumes.
+    final source = subscription;
+    subscription = null;
+    source?.cancel().ignore();
     controller.addError(RpcException.cancelled());
-    await controller.close();
-    await subscription?.cancel();
+    unawaited(controller.close());
   }
 
   controller = StreamController<Object?>(
     onListen: () {
       if (cancellation.isCancelled) {
-        unawaited(stop());
+        stop();
         return;
       }
       subscription = events.listen(
@@ -206,7 +210,7 @@ Stream<Object?> _untilCancelled(
           unawaited(controller.close());
         },
       );
-      registration = cancellation.onCancel(() => unawaited(stop()));
+      registration = cancellation.onCancel(stop);
     },
     onPause: () => subscription?.pause(),
     onResume: () => subscription?.resume(),
