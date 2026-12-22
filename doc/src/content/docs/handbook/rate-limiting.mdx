@@ -33,8 +33,10 @@ No limit is enabled when serverOptions.rateLimit is null. The options above are 
 | --- | --- | --- |
 | `maxRequests` | Required | Maximum admitted requests per identity/window; must be positive |
 | `window` | One minute | How long earlier admitted requests count; must be positive |
-| `maxKeys` | 10,000 | Bound on stored identities; new identities are rejected while the store is full |
-| `key` | Direct peer address, or `unknown` | Optional synchronous function deriving a bucket identity from RpcHttpRequest |
+| `maxKeys` | 10,000 | Bound on stored identities. Identities whose window has passed go first; when the store is still full, a new identity evicts the one admitted least recently, so a flood of identities cannot lock new clients out |
+| `key` | `peerRateLimitKey`: the direct peer address, an IPv6 peer's /64 prefix, or `unknown` | Optional synchronous function deriving a bucket identity from RpcHttpRequest |
+
+IPv6 peers share a bucket per /64 because one host usually holds a whole /64 and could otherwise pass as billions of clients. An IPv4 address mapped into IPv6 (`::ffff:192.0.2.7`) counts as the IPv4 address. Call `peerRateLimitKey(request)` from a custom `key` to keep this grouping.
 
 The store is in memory and bounded. It is not a distributed quota service. Restarting the app resets it; multiple workers/processes have independent buckets. If a global quota matters, enforce it through coordinated application infrastructure or the deployment proxy.
 

@@ -288,13 +288,15 @@ final class RustHttpServer extends Stream<HttpRequest>
   @override
   set sessionTimeout(int timeout) {}
 
-  /// The same defaults as dart:io.
+  /// The defaults of dart:io, except `x-xss-protection`: dart:io sends
+  /// `1; mode=block`, which turns on the XSS auditor of old browsers, a
+  /// source of cross-site leaks. `0` turns it off, as OWASP recommends.
   @override
   final ResponseHeaders defaultResponseHeaders = ResponseHeaders.empty()
     ..set(HttpHeaders.contentTypeHeader, 'text/plain; charset=utf-8')
     ..set('x-frame-options', 'SAMEORIGIN')
     ..set('x-content-type-options', 'nosniff')
-    ..set('x-xss-protection', '1; mode=block');
+    ..set('x-xss-protection', '0');
 
   @override
   bool get isOpen => _native != null;

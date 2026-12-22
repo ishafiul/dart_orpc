@@ -219,6 +219,7 @@ final class RpcHttpApp {
       sseFlushEachChunk: sseFlushEachChunk,
       encodeJsonToBytes: encodeJsonToBytes,
       mapError: serverOptions.mapError,
+      dtoSchemas: appMetadata?.dtoSchemas,
     );
     handler = rpcHttpHandlerWith(dispatch, this.middleware);
     // Without middleware, requests skip the Future the handler returns.
@@ -724,6 +725,19 @@ final class RpcHttpApp {
       }
       for (final upgradeHandler in upgradeHandlers) {
         if (upgradeHandler.canHandle(request)) {
+          if (_csrf?.rejectsUpgrade(exchange.request) ?? false) {
+            final error = RpcException.forbidden(
+              'WebSocket upgrade rejected as cross-site: its origin is not '
+              'trusted.',
+            );
+            report(error, StackTrace.current);
+            await _writeResponse(
+              request,
+              rpcHttpErrorResponse(error),
+              exchange,
+            );
+            return;
+          }
           exchange.watchDisconnect?.call();
           final context = await _createContext(exchange.request);
           exchange.upgraded = true;

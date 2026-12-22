@@ -319,25 +319,37 @@ void main() {
     expect(routes['POST /rpc/:method']['requests'], 2);
   });
 
-  test('rate limiter has deterministic windows and a hard identity bound', () {
-    var now = DateTime.utc(2026);
-    final limiter = RpcHttpRateLimiter(
-      const RpcHttpRateLimitOptions(
-        maxRequests: 2,
-        maxKeys: 1,
-        window: Duration(seconds: 10),
-      ),
-      clock: () => now,
-    );
-    const one = RpcHttpRequest(method: 'GET', path: '/', remoteAddress: 'one');
-    const two = RpcHttpRequest(method: 'GET', path: '/', remoteAddress: 'two');
-    expect(limiter.check(one), isNull);
-    expect(limiter.check(one), isNull);
-    expect(limiter.check(one), const Duration(seconds: 10));
-    expect(limiter.check(two), isNotNull);
-    now = now.add(const Duration(seconds: 10));
-    expect(limiter.check(two), isNull);
-  });
+  test(
+    'rate limiter has deterministic windows and a bounded identity table',
+    () {
+      var now = DateTime.utc(2026);
+      final limiter = RpcHttpRateLimiter(
+        const RpcHttpRateLimitOptions(
+          maxRequests: 2,
+          maxKeys: 1,
+          window: Duration(seconds: 10),
+        ),
+        clock: () => now,
+      );
+      const one = RpcHttpRequest(
+        method: 'GET',
+        path: '/',
+        remoteAddress: 'one',
+      );
+      const two = RpcHttpRequest(
+        method: 'GET',
+        path: '/',
+        remoteAddress: 'two',
+      );
+      expect(limiter.check(one), isNull);
+      expect(limiter.check(one), isNull);
+      expect(limiter.check(one), const Duration(seconds: 10));
+      // Full: two evicts one instead of being refused.
+      expect(limiter.check(two), isNull);
+      expect(limiter.check(two), isNull);
+      expect(limiter.check(two), const Duration(seconds: 10));
+    },
+  );
 
   test('rate limit returns 429 and Retry-After with CORS', () async {
     final base = await serve(
