@@ -270,8 +270,15 @@ final class RustHttpServer extends Stream<HttpRequest>
   bool _lastPumpEmpty = true;
   Completer<void>? _draining;
 
+  /// Whether an answer was queued since the last pump.
+  bool _answered = false;
+
   /// How long a pump may wait for requests, when none is open and the last
   /// pump found nothing; else Dart may have other work and must not wait.
+  ///
+  /// A pump that only sends WebSocket messages or parts of a stream must not
+  /// wait either: no request is due, and each event of a slow stream would
+  /// block the isolate for the whole budget.
   ///
   /// None on Windows: its waits round up to the system timer tick (about
   /// 15.6 ms), and each such wait blocks the isolate. A WebSocket-heavy app,
@@ -407,7 +414,10 @@ final class RustHttpServer extends Stream<HttpRequest>
   void _pump() {
     final native = _native;
     if (native == null) return;
-    final budget = _open <= 0 && _lastPumpEmpty ? _idleBudget : Duration.zero;
+    final mayWait =
+        _open <= 0 && _lastPumpEmpty && (_answered || _writer.length == 0);
+    final budget = mayWait ? _idleBudget : Duration.zero;
+    _answered = false;
     final batch = native.run(_writer.buffer, _writer.length, budget);
     _writer.reset();
     _lastPumpEmpty = batch == null;
@@ -517,6 +527,7 @@ final class RustHttpServer extends Stream<HttpRequest>
   int _start(int id, int status, OutboundKind kind, {int flags = 0}) {
     if (kind.answersRequest) {
       _open--;
+      _answered = true;
       if (_waiting.isNotEmpty) _waiting.remove(id);
     }
     return _writer.start(id, status, kind, flags: flags);

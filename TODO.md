@@ -265,7 +265,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
   stays silent is never disconnected. After the idle timeout the server says
   goodbye but waits forever for the client, so a few thousand silent clients
   use up `maxConnections`. Close the connection a few seconds later.
-- [ ] **BUG-013 · P1 · Bug:** Each WebSocket or SSE event sent while no HTTP
+- [x] **BUG-013 · P1 · Bug:** Each WebSocket or SSE event sent while no HTTP
   request is open blocks the isolate for up to 1 ms, waiting for new
   requests. One slow client held a stream to 900 events per second. Wait only
   after answering a request.
