@@ -1452,7 +1452,7 @@ fn self_signed() -> (String, String, Vec<u8>) {
     let certified = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
     (
         certified.cert.pem(),
-        certified.key_pair.serialize_pem(),
+        certified.signing_key.serialize_pem(),
         certified.cert.der().to_vec(),
     )
 }
