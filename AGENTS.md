@@ -16,7 +16,6 @@ The framework is RPC-first. REST and OpenAPI are derived views of the same contr
 - This file: product direction and architecture rules.
 - [`TODO.md`](TODO.md): planned, active and finished work. Update it when work is discovered, started, completed or deferred.
 - [`doc/src/content/docs`](doc/src/content/docs): documented behavior and public APIs. Start with `core-concepts.mdx` and `architecture.mdx`. Update these pages with the code.
-- [`docs/prd`](docs/prd): approved specifications for individual features.
 
 If the docs and the code disagree, check the tests and history to find which one is wrong, and fix it. Change this file only when the product direction or the architecture changes.
 
