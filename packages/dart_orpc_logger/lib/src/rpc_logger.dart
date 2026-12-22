@@ -284,7 +284,7 @@ final class _CallObservation implements RpcCallObservation {
     required this.startedAt,
     required this.trace,
     required this.parentSpanId,
-  }) : rpcMethod = start.rpcMethod;
+  }) : rpcMethod = _bounded(start.rpcMethod);
 
   final RpcLogger logger;
   final RpcObservedCallStart start;
@@ -297,7 +297,14 @@ final class _CallObservation implements RpcCallObservation {
   var _ended = false;
 
   @override
-  void identify(String rpcMethod) => this.rpcMethod = rpcMethod;
+  void identify(String rpcMethod) => this.rpcMethod = _bounded(rpcMethod);
+
+  /// The client sends the name, which can be as long as its request allows.
+  static String? _bounded(String? rpcMethod) =>
+      rpcMethod == null || rpcMethod.length <= _maxMethodLength
+      ? rpcMethod
+      : '${rpcMethod.substring(0, _maxMethodLength)}…';
+  static const _maxMethodLength = 200;
 
   @override
   void recordError(Object error, StackTrace stackTrace) {
@@ -414,7 +421,7 @@ final class _CallObservation implements RpcCallObservation {
     'http.request.method': start.method,
     'url.path': start.path,
     'http.request.id': ?start.requestId,
-    'rpc.call.id': ?start.callId,
+    'rpc.call.id': ?_bounded(start.callId),
     'client.address': ?start.remoteAddress,
   };
 

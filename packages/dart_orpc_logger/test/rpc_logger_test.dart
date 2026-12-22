@@ -1,9 +1,30 @@
+import 'package:dart_orpc_http/dart_orpc_http.dart';
 import 'package:dart_orpc_logger/dart_orpc_logger.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';
 
 void main() {
+  test('Given a call whose method name is very long When it ends Then the '
+      'name is shortened', () async {
+    final exporter = MemoryExporter();
+    final logger = RpcLogger(exporters: [exporter], backgroundExport: false);
+    logger.startCall(
+        RpcObservedCallStart(
+          transport: RpcTransportKind.http,
+          method: 'POST',
+          path: '/rpc',
+          header: (_) => null,
+        ),
+      )
+      ..identify('m' * 100000)
+      ..end(const RpcObservedCallEnd(elapsed: Duration.zero, statusCode: 404));
+    await logger.close();
+
+    final attributes = exporter.scope('dart_orpc.access').single.attributes;
+    expect(attributes['rpc.method'], '${'m' * 200}…');
+  });
+
   group('Given an RpcLogger', () {
     test(
       'When records are below the minimum severity then they are not exported',

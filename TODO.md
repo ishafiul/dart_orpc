@@ -224,7 +224,7 @@ no finding.
 - [ ] **SEC-019 · P2 · Security:** The docs page loads Scalar from a CDN
   without a version or an integrity hash, so a bad release would run on the
   API's origin. Pin both.
-- [ ] **SEC-020 · P2 · Security:** The RPC method name a client sends
+- [x] **SEC-020 · P2 · Security:** The RPC method name a client sends
   reaches the pretty console log as it is, so it can forge log lines and send
   terminal escape codes. Escape control characters.
 - [ ] **AUTH-006 · P2 · Security:** `RemoteJwks` waits forever for a
