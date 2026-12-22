@@ -148,8 +148,17 @@ String typeScriptDoc(List<String> lines, {String indent = ''}) {
 /// The constraints of [field] as JSDoc tags. TypeScript cannot express them;
 /// the server checks them.
 List<String> _fieldTags(DtoFieldMetadata field) {
-  final DtoFieldConstraints(:min, :max, :length, :pattern, :format) =
-      field.constraints;
+  final DtoFieldConstraints(
+    :min,
+    :max,
+    :length,
+    :pattern,
+    :format,
+    :startsWith,
+    :endsWith,
+    :contains,
+    :allowedSchemes,
+  ) = field.constraints;
   final (minimum, maximum) = switch (field.type) {
     DtoStringType() => ('minLength', 'maxLength'),
     DtoListType() => ('minItems', 'maxItems'),
@@ -161,6 +170,11 @@ List<String> _fieldTags(DtoFieldMetadata field) {
     if (length ?? min case final value?) '@$minimum $value',
     if (length ?? max case final value?) '@$maximum $value',
     if (pattern != null) '@pattern $pattern',
+    if (startsWith != null) '@startsWith $startsWith',
+    if (endsWith != null) '@endsWith $endsWith',
+    if (contains != null) '@contains $contains',
+    if (allowedSchemes.isNotEmpty)
+      '@allowedSchemes ${allowedSchemes.join(', ')}',
     if (field.defaultValue case final value?) '@default ${jsonEncode(value)}',
   ];
 }

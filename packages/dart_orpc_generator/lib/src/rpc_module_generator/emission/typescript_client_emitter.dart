@@ -114,7 +114,10 @@ void _writeTypeScriptProcedure(
   buffer
     ..write(
       typeScriptDoc([
+        ?procedure.summary,
         ?procedure.description,
+        if (procedure.deprecation case final deprecation?)
+          '@deprecated $deprecation',
         for (final error in procedure.errors)
           '@throws {RpcError} `${error.wireName}`'
               '${switch (error.detailsElement) {

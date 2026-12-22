@@ -28,6 +28,28 @@ void main() {
       expect(first, second);
     });
 
+    test(
+      'When a method has a summary and is deprecated Then its doc says so',
+      () async {
+        final run = await _build({
+          ..._sources,
+          'lib/app.dart': _app.replaceFirst(
+            '@RpcMethod()\n  String ping()',
+            "@Deprecated('Use ready.')\n"
+                "  @RpcMethod(summary: 'Say hello')\n  String ping()",
+          ),
+        });
+
+        expect(run.result.errors, isEmpty);
+        expect(
+          run.read('typescript/client.ts'),
+          contains(
+            '   * Say hello\n   * @deprecated Use ready.\n   */\n  ping(',
+          ),
+        );
+      },
+    );
+
     test('When output is set Then the file is written there', () async {
       final run = await _build(
         _sources,
@@ -147,10 +169,28 @@ void main() {
               defaultValue: 1,
             ),
             DtoFieldMetadata(wireName: 'any', type: DtoAnyType()),
+            DtoFieldMetadata(
+              wireName: 'link',
+              type: DtoStringType(),
+              constraints: DtoFieldConstraints(
+                format: DtoStringFormat.url,
+                startsWith: 'https://',
+                endsWith: '.html',
+                contains: 'docs',
+                allowedSchemes: ['https', 'http'],
+              ),
+            ),
           ],
         ),
       );
 
+      expect(
+        output,
+        contains(
+          '@format url\n   * @startsWith https://\n   * @endsWith .html\n'
+          '   * @contains docs\n   * @allowedSchemes https, http\n',
+        ),
+      );
       expect(output, contains('@minLength 4\n   * @maxLength 4'));
       expect(output, contains(r'@pattern ^a*\/b'));
       expect(output, contains('/** @maxItems 3 */'));
