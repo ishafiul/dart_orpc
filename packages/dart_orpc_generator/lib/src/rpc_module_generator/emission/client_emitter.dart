@@ -300,7 +300,7 @@ String _clientCallOptionsExpression(
             "'${_escapeDartString(parameter.wireName)}': ${_clientHeaderTextExpression(parameter, '$requestOptionsName.${parameter.parameterName}')}",
       )
       .join(', ');
-  return 'RpcCallOptions(headers: {...?$requestOptionsName.call?.headers, $entries}, bearerToken: $requestOptionsName.call?.bearerToken)';
+  return 'RpcCallOptions(headers: {...?$requestOptionsName.call?.headers, $entries}, bearerToken: $requestOptionsName.call?.bearerToken, timeout: $requestOptionsName.call?.timeout, cancellation: $requestOptionsName.call?.cancellation)';
 }
 
 /// The header text of [value], an expression of [parameter]'s type: what the

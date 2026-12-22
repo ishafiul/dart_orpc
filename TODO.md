@@ -288,7 +288,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
 - [x] **GEN-011 · P2 · Bug:** A `@FromHeader` field that is not a `String`
   works over REST only. The generated client does not compile, and
   `POST /rpc` hands the DTO text where it expects a number.
-- [ ] **CLIENT-006 · P2 · Bug:** Generated methods with a `requestOptions`
+- [x] **CLIENT-006 · P2 · Bug:** Generated methods with a `requestOptions`
   parameter drop the `timeout` and `cancellation` of its `call`.
 - [x] **CLIENT-007 · P2 · Bug:** Cancelling a stream through
   `RpcCallOptions.cancellation` while its listener is paused does not cancel

@@ -750,6 +750,14 @@ final class SharedModule {
         run.generatedOutput,
         contains("..removeWhere((key, _) => ['tenantId'].contains(key))"),
       );
+      expect(
+        run.compactOutput,
+        contains(
+          'bearerToken: requestOptions.call?.bearerToken, '
+          'timeout: requestOptions.call?.timeout, '
+          'cancellation: requestOptions.call?.cancellation)',
+        ),
+      );
     });
 
     for (final (type, expected) in [
