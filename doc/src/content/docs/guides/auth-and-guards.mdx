@@ -81,7 +81,7 @@ This assumes an application `AppConfig`, `AuthUser` and `authUserKey`. List the 
 
 `JwtVerifier`:
 
-- **Keys.** `JwtKeySet([JwtKey.hmac(...), JwtKey.rsaPem(...), JwtKey.ecPem(...)])` holds fixed keys; `JwtKey.fromJwk` and `JwtKeySet.fromJwks` read JSON Web Keys. `RemoteJwks(uri)` fetches an identity provider's key set, caches it for `cacheFor`, and refetches as soon as a token names an unknown `kid`, at most once per `minRefreshInterval`. If a refetch fails, it keeps using the cached keys. `JwtVerifier.hmac(secret)` is shorthand for one shared secret.
+- **Keys.** `JwtKeySet([JwtKey.hmac(...), JwtKey.rsaPem(...), JwtKey.ecPem(...)])` holds fixed keys; `JwtKey.fromJwk` and `JwtKeySet.fromJwks` read JSON Web Keys. `RemoteJwks(uri)` fetches an identity provider's key set, caches it for `cacheFor`, and refetches as soon as a token names an unknown `kid`, at most once per `minRefreshInterval`. If a refetch fails, it keeps using the cached keys. A fetch fails after `fetchTimeout` (10 seconds). `JwtVerifier.hmac(secret)` is shorthand for one shared secret.
 - **Algorithms.** HMAC (`HS256`/`384`/`512`), RSA (`RS*`, `PS*`) and ECDSA (`ES256`/`384`/`512`). Each key verifies only its own algorithm, so `alg: none` and algorithm-confusion tokens fail. HMAC secrets must be at least as long as the hash (32 bytes for `HS256`), and RSA keys at least 2048 bits.
 - **Claims.** `exp` is required unless `requireExpiration: false`; `exp` and `nbf` allow `leeway` (30 seconds by default) of clock skew. `issuers` and `audiences` restrict `iss` and `aud` when they are not empty.
 

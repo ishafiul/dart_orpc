@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dart_orpc_core/dart_orpc_core.dart';
 
@@ -79,20 +80,26 @@ typedef JwksFetcher = Future<JsonObject> Function(Uri uri);
 /// token names a `kid` the cache doesn't have, at most once per
 /// [minRefreshInterval], so a provider's new key is picked up right away
 /// while forged `kid`s can't flood it. When a refetch fails, the cached keys
-/// stay in use; the error is thrown only when there are none.
+/// stay in use; the error is thrown only when there are none, and then the
+/// provider is asked at most once a second.
+///
+/// A fetch fails after [fetchTimeout], and when the set is over 1 MiB or an
+/// `https` [uri] redirects to `http`.
 final class RemoteJwks implements JwtKeyResolver {
   RemoteJwks(
     this.uri, {
     this.cacheFor = const Duration(minutes: 10),
     this.minRefreshInterval = const Duration(seconds: 30),
+    this.fetchTimeout = const Duration(seconds: 10),
     JwksFetcher? fetch,
     DateTime Function()? clock,
-  }) : _fetch = fetch ?? _fetchOverHttp,
+  }) : _fetch = fetch ?? ((uri) => _fetchOverHttp(uri, fetchTimeout)),
        _clock = clock ?? DateTime.now;
 
   final Uri uri;
   final Duration cacheFor;
   final Duration minRefreshInterval;
+  final Duration fetchTimeout;
   final JwksFetcher _fetch;
   final DateTime Function() _clock;
 
@@ -101,6 +108,10 @@ final class RemoteJwks implements JwtKeyResolver {
   DateTime? _attemptedAt;
   Future<JwtKeySet>? _refreshing;
 
+  /// Why there are no keys, after a first fetch that failed.
+  (Object, StackTrace)? _failure;
+  static const _retryDelay = Duration(seconds: 1);
+
   @override
   Future<Iterable<JwtKey>> keysFor({
     required JwtAlgorithm algorithm,
@@ -108,6 +119,11 @@ final class RemoteJwks implements JwtKeyResolver {
   }) async {
     final keys = _keys;
     if (keys == null) {
+      if (_failure case (final error, final stackTrace)
+          when _refreshing == null &&
+              _clock().difference(_attemptedAt!) < _retryDelay) {
+        Error.throwWithStackTrace(error, stackTrace);
+      }
       return (await _refresh()).keysFor(algorithm: algorithm, keyId: keyId);
     }
     final fetchedAt = _fetchedAt!;
@@ -140,35 +156,58 @@ final class RemoteJwks implements JwtKeyResolver {
   Future<JwtKeySet> _fetchKeys() async {
     _attemptedAt = _clock();
     try {
-      final keys = JwtKeySet.fromJwks(await _fetch(uri));
+      final keys = JwtKeySet.fromJwks(await _fetch(uri).timeout(fetchTimeout));
       _keys = keys;
       _fetchedAt = _clock();
+      _failure = null;
       return keys;
-    } on Object {
+    } on Object catch (error, stackTrace) {
       if (_keys case final cached?) return cached;
+      _attemptedAt = _clock();
+      _failure = (error, stackTrace);
       rethrow;
     }
   }
 }
 
-Future<JsonObject> _fetchOverHttp(Uri uri) async {
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+/// Far more than a key set needs.
+const _maxJwksBytes = 1024 * 1024;
+
+Future<JsonObject> _fetchOverHttp(Uri uri, Duration timeout) async {
+  final client = HttpClient();
   try {
-    final request = await client.getUrl(uri);
-    request.headers.set(HttpHeaders.acceptHeader, 'application/json');
-    final response = await request.close().timeout(const Duration(seconds: 10));
-    final body = await utf8.decodeStream(response);
-    if (response.statusCode != HttpStatus.ok) {
-      throw HttpException(
-        'JWKS request answered ${response.statusCode}',
-        uri: uri,
-      );
-    }
-    return switch (jsonDecode(body)) {
-      final JsonObject jwks => jwks,
-      _ => throw FormatException('The JWKS at $uri is not a JSON object.'),
-    };
+    // Closing the client below also stops a fetch that timed out.
+    return await _readJwks(client, uri).timeout(timeout);
   } finally {
     client.close(force: true);
   }
+}
+
+Future<JsonObject> _readJwks(HttpClient client, Uri uri) async {
+  final request = await client.getUrl(uri);
+  request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+  final response = await request.close();
+  if (uri.isScheme('https') &&
+      response.redirects.any(
+        (redirect) => redirect.location.isScheme('http'),
+      )) {
+    throw HttpException('The JWKS redirects to plain HTTP', uri: uri);
+  }
+  if (response.statusCode != HttpStatus.ok) {
+    throw HttpException(
+      'JWKS request answered ${response.statusCode}',
+      uri: uri,
+    );
+  }
+  final bytes = BytesBuilder(copy: false);
+  await for (final chunk in response) {
+    bytes.add(chunk);
+    if (bytes.length > _maxJwksBytes) {
+      throw HttpException('The JWKS is over $_maxJwksBytes bytes', uri: uri);
+    }
+  }
+  return switch (jsonDecode(utf8.decode(bytes.takeBytes()))) {
+    final JsonObject jwks => jwks,
+    _ => throw FormatException('The JWKS at $uri is not a JSON object.'),
+  };
 }
