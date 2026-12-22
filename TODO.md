@@ -176,6 +176,78 @@ prebuilt binaries are pinned by SHA-256.
   OpenAPI. Both use one rule, `DtoSchemaRegistry.holdsFiles`
   ([#192](https://github.com/ishafiul/dart_orpc/pull/192)).
 
+Bugs and security of the runtime packages, from an audit on 2026-12-22.
+Each P1 and most P2 items were reproduced against a running server or
+client. What held up: static file serving has no traversal, response headers
+can't be split, SSE disconnects don't crash the server, and the multipart
+parser, JSON writer, CSRF check, rate limiter and JWT signature checks have
+no finding.
+
+- [ ] **SEC-014 · P1 · Security:** One WebSocket frame with a long unknown
+  `type` or `kind` stops the server. The text is echoed in the close reason,
+  which may hold 123 bytes, so closing throws in a future nobody awaits.
+  Keep client text out of the reason and let closing never throw.
+- [ ] **BUG-010 · P1 · Bug:** A WebSocket stream event that is over
+  `maxFrameBytes` or can't be encoded as JSON (`NaN`) stops the server. Fail
+  that call with an error frame and report the cause instead.
+- [ ] **BUG-011 · P1 · Bug:** A stream procedure whose cleanup throws after
+  a cancel or disconnect stops a WebSocket server. Report the error through
+  `onError` instead.
+- [ ] **SEC-015 · P1 · Security:** `maxActiveCallsPerConnection` forgets a
+  call as soon as it is cancelled, though its handler still runs. A client
+  that calls and cancels in a loop ran 2,000 handlers at once. Count a call
+  until its handler ends.
+- [ ] **BUG-012 · P1 · Bug:** A WebSocket call that reuses the id of a
+  cancelled call gets the old call's `CANCELLED` error and never its own
+  result. Late results of an old call must not touch the new one.
+- [ ] **CLIENT-005 · P1 · Bug:** When a frame for a call the client just
+  cancelled is already on its way, `WebSocketRpcTransport` takes it for a
+  protocol error, closes the connection and fails every other call. Ignore
+  frames for calls that have ended.
+- [ ] **SEC-016 · P2 · Security:** WebSocket upgrades check
+  `maxConnections` and draining only before `authorize` runs, so concurrent
+  upgrades go over the limit and one can connect after shutdown began. An
+  `authorize` that throws another error than `RpcException` answers `200`,
+  and refused upgrades are logged as `101`.
+- [ ] **SEC-017 · P2 · Security:** Static file serving hands out dotfiles
+  such as `.env` and `.git/config`. Hide them unless an option allows them;
+  `.well-known` stays public.
+- [ ] **HTTP-014 · P2 · Bug:** Static paths such as `/static/foo:bar`,
+  `/static/a%2Fb` and `/static///host/x` answer `500`, and on Windows the
+  last would open a network share. Build the file path from decoded segments
+  and answer `404` for names that can't be a file.
+- [ ] **HTTP-015 · P2 · Bug:** `POST /rpc/%ff` answers `500` instead of
+  `400`.
+- [ ] **SEC-018 · P2 · Security:** The request target `//evil/metrics` is
+  read as host `evil` with path `/metrics`, so it gets past a proxy rule for
+  `/metrics`. A target that starts with `/` is a path only.
+- [ ] **SEC-019 · P2 · Security:** The docs page loads Scalar from a CDN
+  without a version or an integrity hash, so a bad release would run on the
+  API's origin. Pin both.
+- [ ] **SEC-020 · P2 · Security:** The RPC method name a client sends
+  reaches the pretty console log as it is, so it can forge log lines and send
+  terminal escape codes. Escape control characters.
+- [ ] **AUTH-006 · P2 · Security:** `RemoteJwks` waits forever for a
+  provider that stalls in the middle of its answer, reads a body of any
+  size, and fetches again for every request while the provider is down.
+- [ ] **AUTH-007 · P2 · Bug:** Keys without the optional `alg` in a JWKS
+  are skipped, so tokens of providers that leave it out are all refused.
+  One duplicate `kid` fails the whole set.
+- [ ] **SEC-021 · P3 · Security:** A malformed JWK's error message contains
+  the secret `k` value, which can end up in logs.
+- [ ] **SEC-022 · P3 · Security:** The docs basic auth compares the
+  password with `!=`, which takes longer the more of it matches.
+- [ ] **HTTP-016 · P3 · Bug:** Static files with the extensions `.mjs`,
+  `.wasm`, `.webp`, `.woff2` and others are sent as
+  `application/octet-stream`; browsers refuse such modules.
+- [ ] **HTTP-017 · P3 · Bug:** Any `FormatException` thrown while handling
+  a request, such as one from middleware, is answered with "Request body must
+  be valid UTF-8."
+- [ ] **OBS-002 · P3 · Bug:** When an exporter kills its isolate with an
+  uncaught error, `RpcLogger.close()` never completes and shutdown hangs.
+- [ ] **OBS-003 · P3 · Bug:** `/metrics` counts `uptime_seconds` from the
+  first metrics request instead of the server's start.
+
 ## Backlog
 
 - [ ] **GEN-007 · P2 · DX:** Generated `.orpc.dart` libraries import a
