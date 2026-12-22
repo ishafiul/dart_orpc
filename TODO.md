@@ -240,7 +240,7 @@ no finding.
 - [ ] **HTTP-016 · P3 · Bug:** Static files with the extensions `.mjs`,
   `.wasm`, `.webp`, `.woff2` and others are sent as
   `application/octet-stream`; browsers refuse such modules.
-- [ ] **HTTP-017 · P3 · Bug:** Any `FormatException` thrown while handling
+- [x] **HTTP-017 · P3 · Bug:** Any `FormatException` thrown while handling
   a request, such as one from middleware, is answered with "Request body must
   be valid UTF-8."
 - [ ] **OBS-002 · P3 · Bug:** When an exporter kills its isolate with an

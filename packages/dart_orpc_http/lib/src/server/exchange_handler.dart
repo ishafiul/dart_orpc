@@ -339,9 +339,7 @@ final class ExchangeHandler {
     }
     if (exchange.bodyRead) exchange.cancellation.cancel();
     exchange.report(error, stack);
-    final mapped = error is FormatException
-        ? RpcException.badRequest('Request body must be valid UTF-8.')
-        : toRpcException(error, stack, mapError: _options.mapError);
+    final mapped = toRpcException(error, stack, mapError: _options.mapError);
     final response = exchange.native.response;
     if (exchange.startedWriting || exchange.disconnected || exchange.upgraded) {
       if (exchange.disconnected) {
