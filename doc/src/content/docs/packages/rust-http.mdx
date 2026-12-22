@@ -65,11 +65,9 @@ Both `bind` and `bindSecure` serve HTTP/2 next to HTTP/1.1, with nothing to turn
 
 Handlers see the same `HttpRequest` and `HttpResponse` either way: each HTTP/2 stream is one request, `:authority` becomes the `Host` header, and split cookies are joined. A client that resets a stream ends the request like a disconnect does (`response.done` fails). While a streamed body is being sent, a client that only closes its writing side also fails `done`, unless the body has a `contentLength`; what you still send reaches it. A connection accepts up to 128 concurrent streams.
 
-HTTP/2 serves through the `h2` crate, driven by the same event loop. Current limits:
+HTTP/2 serves through the `h2` crate, driven by the same event loop. `streamRequestBodies` and gzip on the helper thread work as they do over HTTP/1.1.
 
-- WebSocket upgrades stay on HTTP/1.1 (browsers open a separate HTTP/1.1 connection for them).
-- A request body is read whole, up to the body limit, before the handler gets the request; `streamRequestBodies` applies to HTTP/1.1 only.
-- Answers that Dart asks Rust to gzip are compressed on the event loop's thread, not the helper thread HTTP/1.1 uses.
+WebSockets work over HTTP/2 as well (RFC 8441): a client that already has an HTTP/2 connection may open one on a stream of it, with an extended `CONNECT`. Handlers see the usual `GET` upgrade request, but without the `Upgrade`, `Connection` and `Sec-WebSocket-Key` headers, so check `RustWebSocket.isUpgradeRequest(request)` rather than the headers. A proxy in front has to support RFC 8441 for clients to use it; otherwise they open an HTTP/1.1 connection as before.
 
 ## Behavior notes
 

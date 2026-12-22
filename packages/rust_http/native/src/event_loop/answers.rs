@@ -1,8 +1,8 @@
 //! Dart's answers: finding their request and rendering them.
 
 use super::EventLoop;
-use crate::compress::CompressJob;
-use crate::h2::{H2_ID, Turn};
+use crate::compress::{CompressFor, CompressJob, Compressed};
+use crate::h2::H2_ID;
 use crate::http::render::render_answer;
 use crate::protocol::kinds::{InboundKind, OutboundKind};
 use crate::protocol::response_record::{ResponseRecord, ResponseRecords};
@@ -51,14 +51,8 @@ impl EventLoop {
     /// An answer for a request: whole, a WebSocket accept or streamed.
     fn answer(&mut self, record: &ResponseRecord<'_>) {
         if record.id & H2_ID != 0 {
-            let mut turn = Turn {
-                outbox: &mut self.outbox,
-                limits: &self.limits,
-                date_line: self.date.bytes(),
-                now: self.now,
-                draining: self.draining,
-            };
-            self.http2.answer(record, &mut turn);
+            let (http2, mut turn) = self.http2_turn();
+            http2.answer(record, &mut turn);
             return;
         }
         let Some((index, position)) = self.slot_of(record.id) else {
@@ -108,7 +102,7 @@ impl EventLoop {
                     lines: record.lines.to_vec(),
                     body: record.body.to_vec(),
                     date_line: self.date.bytes().to_vec(),
-                    framing,
+                    answer: CompressFor::Http1(framing),
                 };
                 self.compressor.submit(job);
                 return;
@@ -140,6 +134,19 @@ impl EventLoop {
     /// Puts finished gzip jobs in their slots.
     pub(super) fn take_compressed(&mut self) {
         for answer in self.compressor.take_done() {
+            let bytes = match answer.answer {
+                Compressed::Http1(bytes) => bytes,
+                Compressed::Http2(parts) => {
+                    self.http2.compressed(
+                        answer.connection,
+                        answer.sequence,
+                        parts,
+                        self.date.bytes(),
+                        self.now,
+                    );
+                    continue;
+                }
+            };
             let Some(connection) = self.connections.get_mut(answer.connection) else {
                 continue;
             };
@@ -151,7 +158,7 @@ impl EventLoop {
                 continue;
             };
             connection.slots[position].done = true;
-            connection.put(position, &answer.bytes, 0);
+            connection.put(position, &bytes, 0);
             self.touch(answer.connection);
         }
         self.flush_touched();

@@ -7,6 +7,7 @@ use flate2::Compression;
 use flate2::write::GzEncoder;
 use mio::Waker;
 
+use crate::h2::CompressedParts;
 use crate::http::render::{AnswerFraming, render_answer};
 
 /// Gzips `data` at the default level, like `dart:io` `gzip.encode`.
@@ -33,37 +34,65 @@ pub struct CompressJob {
     pub body: Vec<u8>,
     /// The date line at the time of the answer.
     pub date_line: Vec<u8>,
-    /// How to frame the answer.
-    pub framing: AnswerFraming,
+    /// The connection's protocol.
+    pub answer: CompressFor,
 }
 
-/// A finished job: the rendered answer.
+/// The protocol an answer goes out with.
+#[derive(Debug, Clone, Copy)]
+pub enum CompressFor {
+    /// HTTP/1, framed like this. The job renders the whole answer.
+    Http1(AnswerFraming),
+    /// HTTP/2: `h2` writes the frames, so the job only gzips.
+    Http2,
+}
+
+/// The result of a job.
+#[derive(Debug)]
+pub enum Compressed {
+    /// The whole rendered HTTP/1 answer.
+    Http1(Vec<u8>),
+    /// The parts of an HTTP/2 answer.
+    Http2(CompressedParts),
+}
+
+/// A finished job.
 #[derive(Debug)]
 pub struct CompressedAnswer {
     /// The connection.
     pub connection: usize,
     /// The request sequence number on that connection.
     pub sequence: u32,
-    /// The whole rendered answer.
-    pub bytes: Vec<u8>,
+    /// The answer.
+    pub answer: Compressed,
 }
 
 impl CompressJob {
     fn run(self) -> CompressedAnswer {
         let zipped = gzip(&self.body);
-        let mut bytes = Vec::with_capacity(zipped.len() + 256);
-        render_answer(
-            &mut bytes,
-            self.status,
-            &self.lines,
-            &zipped,
-            &self.date_line,
-            self.framing,
-        );
+        let answer = match self.answer {
+            CompressFor::Http1(framing) => {
+                let mut bytes = Vec::with_capacity(zipped.len() + 256);
+                render_answer(
+                    &mut bytes,
+                    self.status,
+                    &self.lines,
+                    &zipped,
+                    &self.date_line,
+                    framing,
+                );
+                Compressed::Http1(bytes)
+            }
+            CompressFor::Http2 => Compressed::Http2(CompressedParts {
+                status: self.status,
+                lines: self.lines,
+                body: zipped,
+            }),
+        };
         CompressedAnswer {
             connection: self.connection,
             sequence: self.sequence,
-            bytes,
+            answer,
         }
     }
 }
@@ -182,7 +211,7 @@ mod tests {
             lines: Vec::new(),
             body: b"abc".repeat(100),
             date_line: Vec::new(),
-            framing: AnswerFraming::default(),
+            answer: CompressFor::Http1(AnswerFraming::default()),
         });
         let mut done = Vec::new();
         for _ in 0..200 {
@@ -193,6 +222,9 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         assert_eq!((done[0].connection, done[0].sequence), (3, 4));
-        assert!(done[0].bytes.starts_with(b"HTTP/1.1 200 OK"));
+        let Compressed::Http1(bytes) = &done[0].answer else {
+            panic!("an HTTP/1 job renders its answer");
+        };
+        assert!(bytes.starts_with(b"HTTP/1.1 200 OK"));
     }
 }

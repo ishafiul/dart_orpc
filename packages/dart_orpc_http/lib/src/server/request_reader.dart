@@ -168,6 +168,10 @@ final class RequestReader {
               : 'Request body exceeds the maximum allowed size of '
                     '$_maxBodyBytes bytes.',
         ),
+        // The uploads of one HTTP/2 connection share a buffer limit.
+        HttpStatus.serviceUnavailable => RpcException.resourceExhausted(
+          'Too many request bytes are in flight on this connection.',
+        ),
         _ => RpcException.badRequest('Invalid request body.'),
       };
 

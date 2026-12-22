@@ -318,7 +318,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
   `package:agent_harness/src/llm/llm_client.dart`). Prefer the public
   library the module itself imported the type through, so generated code
   doesn't depend on another package's private layout.
-- [ ] **HTTP-006 · P2 · Feature:** Finish HTTP/2: stream request bodies to Dart,
+- [x] **HTTP-006 · P2 · Feature:** Finish HTTP/2: stream request bodies to Dart,
   gzip on the helper thread, and WebSockets over HTTP/2 (RFC 8441).
 - [x] **CLIENT-003 · P1 · Feature:** Add RPC batching.
 - [x] **CLIENTGEN-001 · P1 · Feature:** Add non-Dart client generation.

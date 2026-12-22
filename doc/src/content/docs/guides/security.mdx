@@ -48,6 +48,8 @@ Behind a proxy, set `serverOptions.idleTimeout` above the proxy's own idle timeo
 - A connection may have at most 128 concurrent streams.
 - h2's built-in limits stop rapid stream resets and header floods.
 - Flow control caps each connection's window at 1 MiB.
+- The request bodies open on one connection may add up to the largest allowed body, and at least 16 MiB. dart_orpc answers `RESOURCE_EXHAUSTED` to one that would pass that.
+- A WebSocket on an HTTP/2 stream has the limits of any other WebSocket. A client that sends faster than Dart reads gets no more window.
 
 **Oversized WebSocket messages.**
 - A frame or message over the limit closes the socket with `1009` before it is buffered. The limit is 16 MiB in rust_http, and dart_orpc sets it to `maxFrameBytes` (1 MiB).
@@ -69,7 +71,6 @@ Behind a proxy, set `serverOptions.idleTimeout` above the proxy's own idle timeo
 
 These are open issues. Until they are fixed, a reverse proxy in front of a public server is the recommended setup:
 
-- **HTTP/2 request bodies have no timeout.** A stream that stops sending its body stays open, and its bytes are buffered until the body completes. Only the 128-stream limit and the body size limit bound it.
 - **The body timeout restarts with every byte it receives.** A client that sends one byte just under every timeout can hold a request open almost indefinitely ("slow POST"). dart_orpc's `serverOptions.bodyTimeout` sets a total deadline in Dart, but it is off by default.
 - **There is no connection limit by default.** `maxConnections` is unlimited unless you set it.
 - **A panic in the Rust code ends the process.** The library is built with `panic = "abort"`. The request parser is fuzzed on every pull request, but the rest of the connection code is not fuzzed yet.
