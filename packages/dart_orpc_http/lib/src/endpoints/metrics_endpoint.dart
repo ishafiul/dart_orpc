@@ -16,6 +16,9 @@ final class MetricsEndpoint {
   final String _path;
   final RpcHttpMetricsCollector? _collector;
 
+  /// Since the app was created, for a handler without a collector.
+  final Stopwatch _uptime = Stopwatch()..start();
+
   /// Answers a request at the metrics path, or returns null.
   RpcHttpResponse? handle(RpcHttpRequest request, {required String path}) {
     if (path != _path) return null;
@@ -29,11 +32,8 @@ final class MetricsEndpoint {
     return jsonResponse(HttpStatus.ok, {
       'pid': pid,
       'memory_usage': ProcessInfo.currentRss,
-      'uptime_seconds':
-          (DateTime.now().millisecondsSinceEpoch - _startTime) ~/ 1000,
+      'uptime_seconds': _uptime.elapsed.inSeconds,
       ...?_collector?.snapshot(),
     });
   }
 }
-
-final _startTime = DateTime.now().millisecondsSinceEpoch;
