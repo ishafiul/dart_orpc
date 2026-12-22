@@ -233,9 +233,6 @@ void _writeVoidClientProcedure(
   _ResolvedProcedure procedure, {
   required String transportExpression,
 }) {
-  final parameterDeclaration = procedure.hasInput
-      ? '${procedure.inputTypeCode!} ${procedure.inputParameterName!}'
-      : '';
   final headerParameters = _clientHeaderParameters(procedure);
   final optionsDeclaration = headerParameters.isNotEmpty
       ? '{required ${_clientRequestOptionsTypeName(procedure)} requestOptions}'
@@ -247,6 +244,11 @@ void _writeVoidClientProcedure(
       : procedure.hasInput
       ? '${procedure.inputParameterName!}.toJson()'
       : null;
+  final parameters = [
+    if (procedure.hasInput)
+      '${procedure.inputTypeCode!} ${procedure.inputParameterName!}',
+    if (optionsDeclaration.isNotEmpty) optionsDeclaration,
+  ].join(', ');
   final optionsExpression = headerParameters.isNotEmpty
       ? _clientCallOptionsExpression('requestOptions', headerParameters)
       : procedure.acceptsCallOptions
@@ -254,9 +256,7 @@ void _writeVoidClientProcedure(
       : 'null';
   buffer
     ..writeln()
-    ..writeln(
-      '  Future<void> ${procedure.methodName}($parameterDeclaration${optionsDeclaration.isEmpty ? '' : ', $optionsDeclaration'}) async {',
-    )
+    ..writeln('  Future<void> ${procedure.methodName}($parameters) async {')
     ..writeln('    await RpcCaller($transportExpression).call<Null>(')
     ..writeln("      method: '${procedure.rpcMethod}',");
   if (procedure.hasInput) {
