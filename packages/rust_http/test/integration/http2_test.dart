@@ -243,7 +243,7 @@ void main() {
   group('WebSockets over HTTP/2', () {
     Future<Object?> connect(RustHttpServer server, String path) async {
       final run = await Process.run('node', [
-        'test/fixtures/h2_websocket.mjs',
+        'test/integration/h2_websocket.mjs',
         '${server.port}',
         path,
       ]).timeout(const Duration(seconds: 20));
