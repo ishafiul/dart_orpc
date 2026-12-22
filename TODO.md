@@ -232,7 +232,7 @@ no finding.
 - [x] **AUTH-006 · P2 · Security:** `RemoteJwks` waits forever for a
   provider that stalls in the middle of its answer, reads a body of any
   size, and fetches again for every request while the provider is down.
-- [ ] **AUTH-007 · P2 · Bug:** Keys without the optional `alg` in a JWKS
+- [x] **AUTH-007 · P2 · Bug:** Keys without the optional `alg` in a JWKS
   are skipped, so tokens of providers that leave it out are all refused.
   One duplicate `kid` fails the whole set.
 - [ ] **SEC-021 · P3 · Security:** A malformed JWK's error message contains

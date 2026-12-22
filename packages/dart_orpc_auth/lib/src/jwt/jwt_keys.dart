@@ -39,18 +39,23 @@ final class JwtKeySet implements JwtKeyResolver {
   /// The signature keys of a JSON Web Key Set, `{"keys": [...]}`.
   ///
   /// Keys this package can't use, such as encryption keys or unsupported key
-  /// types, are skipped, as RFC 7517 asks. Throws a [FormatException] when
-  /// [jwks] is not a key set.
+  /// types, are skipped, as RFC 7517 asks. A key that names no `alg`, which is
+  /// optional, is for `RS256` if it is an RSA key, and for the algorithm of its
+  /// curve if it is an EC key. Keys may share a `kid`; a token that names it is
+  /// checked against each. Throws a [FormatException] when [jwks] is not a key
+  /// set.
   factory JwtKeySet.fromJwks(JsonObject jwks) {
     final entries = switch (jwks['keys']) {
       final List<Object?> keys => keys,
       _ => throw const FormatException('A JWKS needs a "keys" list.'),
     };
-    return JwtKeySet([
+    return JwtKeySet._([
       for (final entry in entries)
         if (entry is JsonObject) ?_usableJwk(entry),
     ]);
   }
+
+  JwtKeySet._(Iterable<JwtKey> keys) : keys = List.unmodifiable(keys);
 
   final List<JwtKey> keys;
 
@@ -65,11 +70,21 @@ final class JwtKeySet implements JwtKeyResolver {
 
 JwtKey? _usableJwk(JsonObject jwk) {
   try {
-    return JwtKey.fromJwk(jwk);
+    return JwtKey.fromJwk(jwk, algorithm: _defaultAlgorithm(jwk));
   } on ArgumentError {
     return null;
   }
 }
+
+/// The algorithm of a [jwk] that names none, or null when it is unclear.
+JwtAlgorithm? _defaultAlgorithm(JsonObject jwk) =>
+    switch ((jwk['kty'], jwk['crv'])) {
+      ('RSA', _) => JwtAlgorithm.rs256,
+      ('EC', 'P-256') => JwtAlgorithm.es256,
+      ('EC', 'P-384') => JwtAlgorithm.es384,
+      ('EC', 'P-521') => JwtAlgorithm.es512,
+      _ => null,
+    };
 
 /// Reads a JSON Web Key Set document from [uri].
 typedef JwksFetcher = Future<JsonObject> Function(Uri uri);
