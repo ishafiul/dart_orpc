@@ -37,7 +37,8 @@ final class RequestReader {
     required String requestId,
     required void Function(Object, StackTrace) onError,
   }) {
-    final uri = request.uri;
+    final uri = _wellFormed('target', () => request.uri);
+    final hasQuery = uri.hasQuery;
     return nativeRpcHttpRequest(
       method: request.method,
       path: uri.path.isEmpty ? '/' : uri.path,
@@ -47,8 +48,10 @@ final class RequestReader {
         NativeHeaderMap(request.headers),
         lowercaseNames: true,
       ),
-      queryParameters: uri.hasQuery ? uri.queryParameters : const {},
-      queryParametersAll: uri.hasQuery
+      queryParameters: hasQuery
+          ? _wellFormed('query', () => uri.queryParameters)
+          : const {},
+      queryParametersAll: hasQuery
           ? Map.unmodifiable(
               uri.queryParametersAll.map(
                 (key, values) =>
@@ -60,6 +63,16 @@ final class RequestReader {
       requestId: requestId,
       onError: onError,
     );
+  }
+
+  /// The [part] of the request that [parse] reads, which the client may have
+  /// sent with an escape that is not UTF-8.
+  static T _wellFormed<T>(String part, T Function() parse) {
+    try {
+      return parse();
+    } on FormatException {
+      throw RpcException.badRequest('Request $part is malformed.');
+    }
   }
 
   /// Refuses a request line and headers over the limit.
