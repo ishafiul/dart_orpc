@@ -1,0 +1,63 @@
+name: rust_supply_chain
+
+# Checks rust_http's dependencies against the RustSec advisory database and
+# the policy in packages/rust_http/native/deny.toml (advisories, licenses,
+# sources, bans). It runs when the dependencies change and every day, since
+# a new advisory can hit a lockfile that has not changed.
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/rust_http/native/Cargo.toml
+      - packages/rust_http/native/Cargo.lock
+      - packages/rust_http/native/deny.toml
+      - packages/rust_http/native/fuzz/Cargo.toml
+      - packages/rust_http/native/fuzz/Cargo.lock
+      - .github/workflows/rust_supply_chain.yml
+  pull_request:
+    paths:
+      - packages/rust_http/native/Cargo.toml
+      - packages/rust_http/native/Cargo.lock
+      - packages/rust_http/native/deny.toml
+      - packages/rust_http/native/fuzz/Cargo.toml
+      - packages/rust_http/native/fuzz/Cargo.lock
+      - .github/workflows/rust_supply_chain.yml
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Advisories, licenses, sources and bans of the shipped library.
+  deny:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: packages/rust_http/native/Cargo.toml
+          command: check
+          arguments: --all-features
+
+  # RustSec advisories for both lockfiles, the fuzz targets' included. A
+  # yanked or unmaintained crate fails too.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        lockfile:
+          - packages/rust_http/native
+          - packages/rust_http/native/fuzz
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Audit ${{ matrix.lockfile }}
+        working-directory: ${{ matrix.lockfile }}
+        run: cargo audit --deny warnings
