@@ -145,7 +145,17 @@ void main() {
           'Basic ',
           'Basic invalid-base64',
           'Basic ${base64Encode(utf8.encode('missing-separator'))}',
-          'Basic ${base64Encode(utf8.encode('admin:wrong'))}',
+          for (final wrong in [
+            'admin:wrong',
+            'admin:',
+            'admin:secre',
+            'admin:secrets',
+            'admin:secret\x00',
+            'admin:secret\x00secret',
+            'root:secret',
+            ':secret',
+          ])
+            'Basic ${base64Encode(utf8.encode(wrong))}',
         ];
 
         for (final authorization in credentials) {
