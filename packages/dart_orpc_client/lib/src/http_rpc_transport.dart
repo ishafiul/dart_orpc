@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:dart_orpc_core/dart_orpc_core.dart';
 import 'package:http/http.dart' as http;
 
+import 'http_rpc_batcher.dart';
 import 'http_rpc_interceptor.dart';
 import 'rpc_client_exception.dart';
 import 'rpc_call_options.dart';
@@ -24,6 +25,9 @@ import 'rpc_transport.dart';
 ///
 /// [interceptors] see unary calls only; a stream's request is sent
 /// directly, with the same headers and bearer token.
+///
+/// With [batching], unary calls started close together share one HTTP
+/// request. See [RpcBatchOptions].
 final class HttpRpcTransport
     implements
         RpcDuplexTransport,
@@ -36,6 +40,7 @@ final class HttpRpcTransport
     List<RpcInterceptorCore> interceptors = const [],
     Map<String, String> headers = const {},
     this.bearerTokenProvider,
+    this.batching,
   }) : _baseUri = Uri.parse(baseUrl),
        _endpointPath = _normalizeEndpointPath(endpointPath),
        _client = client ?? http.Client(),
@@ -50,6 +55,14 @@ final class HttpRpcTransport
   final Map<String, String> _headers;
   final RpcBearerTokenProvider? bearerTokenProvider;
   final bool _ownsClient;
+
+  /// Null, the default, sends every call on its own.
+  final RpcBatchOptions? batching;
+
+  late final HttpRpcBatcher? _batcher = switch (batching) {
+    final options? => HttpRpcBatcher(options, _sendHttpRequest),
+    null => null,
+  };
 
   Uri get endpointUri => _baseUri.resolve(_endpointPath);
 
@@ -79,7 +92,9 @@ final class HttpRpcTransport
       try {
         final sent = _HttpRpcPipeline(
           interceptors: _interceptors,
-          terminal: (request) => _sendHttpRequest(request, limits: limits),
+          terminal: (request) =>
+              _batcher?.send(request, limits: limits) ??
+              _sendHttpRequest(request, limits: limits),
         ).send(httpRequest);
         response = await (limits == null ? sent : limits.bound(sent));
       } on RpcClientException {

@@ -108,6 +108,25 @@ stop.cancel(); // `pending` fails with RpcErrorCode.cancelled
 
 A call past its timeout fails with `RpcErrorCode.deadlineExceeded`. `HttpRpcTransport` aborts the HTTP request in both cases. For a stream, cancelling ends it with `CANCELLED` and stops the subscription; streams ignore `timeout`. The server only learns about it when the connection closes, so keep server-side deadlines (`RpcHttpServerOptions.handlerTimeout`) for work that must stop.
 
+## Batch calls
+
+A screen that starts many calls at once can send them in one HTTP request. Turn it on in both places:
+
+```dart
+// Server
+serverOptions: const RpcHttpServerOptions(maxRpcBatchSize: 20),
+
+// Client
+final transport = HttpRpcTransport(
+  baseUrl: 'https://api.example.com',
+  batching: const RpcBatchOptions(maxSize: 20),
+);
+```
+
+Calls started in the same turn of the event loop then share a request; `window` waits longer. Results, errors, timeouts and interceptors stay per call, and the request is aborted only when every call in it has stopped. A call goes separately when it is alone, uploads files, or has different headers or another bearer token. An interceptor that adds a unique header to each call, such as a trace id, therefore prevents batching.
+
+Keep the client's `maxSize` at or below the server's `maxRpcBatchSize`. A batch answers when its slowest call finishes, so leave batching off for a mix of fast and slow calls. Over HTTP/2, separate requests already share a connection and batching gains little.
+
 ## Call server streams
 
 If the application exposes a Stream procedure and enables WebSocket:

@@ -23,7 +23,7 @@ HTTP middleware and WebSocket connection authorization are different extension p
 
 ## HTTP RPC wire contract
 
-Endpoint: `POST /rpc`. This is a framework-specific envelope, not JSON-RPC 2.0. It uses `input`, not `params`, and `data`, not `result`. There is no JSON-RPC batch or notification contract.
+Endpoint: `POST /rpc`. This is a framework-specific envelope, not JSON-RPC 2.0. It uses `input`, not `params`, and `data`, not `result`. There are no notifications.
 
 Each unary procedure is also reachable at `POST /rpc/{method}`, for example `POST /rpc/todo.getById`. Its body is the input itself (an empty body means no input), and it answers with the same envelope. OpenAPI documents procedures without a REST mapping there; the generated client keeps using `POST /rpc`.
 
@@ -42,6 +42,20 @@ Failure response, with the code's mapped HTTP status:
 ```json
 {"error":{"code":"NOT_FOUND","message":"Todo not found."}}
 ```
+
+A server with `RpcHttpServerOptions(maxRpcBatchSize: ...)` also accepts an array of envelopes at `POST /rpc`:
+
+```json
+[{"method":"todo.getById","input":{"id":1}},{"method":"todo.getById","input":{"id":9}}]
+```
+
+The answer is HTTP 200 with one envelope per call, in the same order. An error envelope adds `status`, the HTTP status the call would have had alone:
+
+```json
+[{"data":{"id":1,"title":"Write docs","completed":false}},{"status":404,"error":{"code":"NOT_FOUND","message":"Todo not found."}}]
+```
+
+The calls run at the same time, in no set order, and each has its own context, guards and errors. An empty or oversized batch, or any batch while the option is unset, is refused as a whole with one `BAD_REQUEST` envelope. Procedures with files or streams cannot be batched.
 
 REST returns the encoded result directly on success and the same error envelope on failure. Declared REST status/headers do not change the RPC success envelope.
 
