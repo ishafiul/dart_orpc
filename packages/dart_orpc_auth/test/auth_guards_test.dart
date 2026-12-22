@@ -53,6 +53,21 @@ final class _ApiKeyGuard extends ApiKeyAuthGuard<_User> {
   _User? principal(String apiKey, RpcContext context) => _keys[apiKey];
 }
 
+final class _OptionalJwtGuard extends _JwtGuard {
+  _OptionalJwtGuard({this.acceptsBoundPrincipal = true});
+
+  @override
+  final bool acceptsBoundPrincipal;
+
+  @override
+  bool get requiresCredential => false;
+}
+
+final class _OptionalApiKeyGuard extends _ApiKeyGuard {
+  @override
+  bool get requiresCredential => false;
+}
+
 const _procedure = ProcedureMetadata(
   rpcMethod: 'test.call',
   controllerNamespace: 'test',
@@ -255,6 +270,77 @@ void main() {
       expect(
         _runBound(_StrictJwtGuard(), const {}),
         _unauthorized('A bearer token is required.'),
+      );
+    });
+  });
+
+  group('Given guards that do not require a credential', () {
+    for (final (name, headers) in [
+      ('no authorization header', <String, String>{}),
+      ('a Basic authorization header', {'authorization': 'Basic dTpw'}),
+    ]) {
+      test(
+        'When a call has $name Then it continues with no principal',
+        () async {
+          final context = await _run(_OptionalJwtGuard(), headers);
+
+          expect(context.binding(_userKey), isNull);
+        },
+      );
+    }
+
+    test('When a call has a valid token Then its principal is bound', () async {
+      final context = await _run(_OptionalJwtGuard(), {
+        'authorization': 'Bearer ${signToken(validClaims())}',
+      });
+
+      expect(context.requireBinding(_userKey).id, 'user-1');
+    });
+
+    for (final (name, token) in [
+      (
+        'an expired token',
+        signToken(validClaims({'exp': seconds(now) - 3600})),
+      ),
+      ('a token that is not a JWT', 'not-a-jwt'),
+      ('a token with a space', 'not a-jwt'),
+      ('a token with no principal', signToken(validClaims({'sub': 'deleted'}))),
+    ]) {
+      test('When a call has $name Then it is refused', () {
+        expect(
+          _run(_OptionalJwtGuard(), {'authorization': 'Bearer $token'}),
+          _unauthorized('The bearer token is invalid or expired.'),
+        );
+      });
+    }
+
+    test('When a bound principal is not accepted Then a call without a token '
+        'is refused, not passed on as that principal', () {
+      expect(
+        _runBound(_OptionalJwtGuard(acceptsBoundPrincipal: false), const {}),
+        _unauthorized('A bearer token is required.'),
+      );
+    });
+
+    test(
+      'When a call has no API key Then it continues with no principal',
+      () async {
+        final context = await _run(_OptionalApiKeyGuard(), const {});
+
+        expect(context.binding(_userKey), isNull);
+      },
+    );
+
+    test('When a call has an API key Then a known one is bound and an unknown '
+        'one refused', () async {
+      final context = await _run(_OptionalApiKeyGuard(), {
+        'x-api-key': 'key-1',
+      });
+
+      expect(context.requireBinding(_userKey).id, 'partner-1');
+      await expectLater(
+        _run(_OptionalApiKeyGuard(), {'x-api-key': 'key-2'}),
+        _unauthorized('The API key is invalid.'),
       );
     });
   });

@@ -14,8 +14,8 @@ Future<RpcWebSocketChannel> connect(
     throw ArgumentError.value(
       headers,
       'headers',
-      'Browsers cannot send WebSocket handshake headers. Send credentials in '
-          'the URL or authenticate with an RPC call after connecting.',
+      'Browsers cannot send WebSocket handshake headers. Send a token with '
+          'WebSocketRpcTransport.connect(bearerTokenProvider: ...).',
     );
   }
   final socket = await BrowserWebSocket.connect(uri, protocols: protocols);

@@ -63,7 +63,7 @@ Both `bind` and `bindSecure` serve HTTP/2 next to HTTP/1.1, with nothing to turn
 - Over TLS, clients that offer `h2` through ALPN (browsers, curl, HTTP/2 libraries) get HTTP/2; the others get HTTP/1.1.
 - Over plain TCP, a client that starts with the HTTP/2 preface gets HTTP/2 (prior knowledge, "h2c"), as proxies and load balancers that speak HTTP/2 to their backends do. HTTP/1.1's `Upgrade: h2c` is not supported.
 
-Handlers see the same `HttpRequest` and `HttpResponse` either way: each HTTP/2 stream is one request, `:authority` becomes the `Host` header, and split cookies are joined. A client that resets a stream ends the request like a disconnect does (`response.done` fails). A connection accepts up to 128 concurrent streams.
+Handlers see the same `HttpRequest` and `HttpResponse` either way: each HTTP/2 stream is one request, `:authority` becomes the `Host` header, and split cookies are joined. A client that resets a stream ends the request like a disconnect does (`response.done` fails). While a streamed body is being sent, a client that only closes its writing side also fails `done`, unless the body has a `contentLength`; what you still send reaches it. A connection accepts up to 128 concurrent streams.
 
 HTTP/2 serves through the `h2` crate, driven by the same event loop. Current limits:
 

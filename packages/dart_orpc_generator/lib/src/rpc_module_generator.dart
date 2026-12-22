@@ -69,6 +69,7 @@ part 'rpc_module_generator/support/build_app_parameters.dart';
 part 'rpc_module_generator/support/dto_codec_expressions.dart';
 part 'rpc_module_generator/support/import_directives.dart';
 part 'rpc_module_generator/support/naming_helpers.dart';
+part 'rpc_module_generator/support/public_libraries.dart';
 part 'rpc_module_generator/support/rest_generation_helpers.dart';
 
 final class RpcModuleGenerator extends Generator {

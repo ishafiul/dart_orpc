@@ -164,7 +164,7 @@ live.activity.live().listen((ActivityDto event) {
 });
 ```
 
-Browsers can't send headers on a WebSocket handshake, so `connect` takes none in a browser. Dart Kitchen's feed is public; an app that needs credentials on the socket sends them another way (see [Create a client](/dart-orpc/handbook/client)).
+Browsers can't send headers on a WebSocket handshake, so `connect` takes none in a browser. Dart Kitchen's feed is public; an app that needs credentials on the socket passes a `bearerTokenProvider` (see [Create a client](/dart-orpc/handbook/client)).
 
 :::tip[Closing the socket]
 When the page with the feed goes away, the app closes the socket itself rather than relying on cancelling the subscription: a cancelled stream subscription only ends when the next event arrives, and a quiet feed may not have one for a long time.

@@ -135,7 +135,7 @@ Stream<ChatEventDto> send(
 ) => chat.send(context, input);
 ```
 
-The Flutter web app uses one `HttpRpcTransport` for unary calls and streams alike. That way the bearer token works in the browser, which can't send it on a WebSocket upgrade.
+The Flutter web app uses one `HttpRpcTransport` for unary calls and streams alike. That way the bearer token works in the browser, which can't send it on a WebSocket upgrade. A WebSocket client can send it in a message instead; see [WebSocket authorization](/dart-orpc/guides/auth-and-guards#websocket-authorization).
 
 ```dart
 AppClient createAppClient({

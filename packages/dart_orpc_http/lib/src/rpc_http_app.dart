@@ -91,6 +91,7 @@ final class RpcHttpApp {
       encodeJsonToBytes: encodeJsonToBytes,
       mapError: serverOptions.mapError,
       dtoSchemas: appMetadata?.dtoSchemas,
+      maxRpcBatchSize: serverOptions.maxRpcBatchSize,
     );
     handler = rpcHttpHandlerWith(dispatch, this.middleware);
     // Without middleware, requests skip the Future the handler returns.
@@ -130,6 +131,7 @@ final class RpcHttpApp {
       maxRequestBodyBytes,
       maxConcurrentRequests,
       serverOptions.maxHeaderBytes,
+      serverOptions.maxRpcBatchSize,
     ]) {
       if (value != null && value <= 0) {
         throw ArgumentError('HTTP limits must be positive.');

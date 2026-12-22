@@ -129,4 +129,4 @@ data: {"sequence":42,"type":"created","todo":{...}}
 
 ## Runtime policies
 
-SSE heartbeats default to 15 seconds and help detect disconnected idle consumers. `sseFlushEachChunk` defaults to `true`; disabling it trades prompt delivery for buffering. Ensure reverse proxies allow streaming and do not buffer your event route. Long-lived streams consume capacity and should release subscriptions/resources when cancelled.
+A client that closes the connection cancels its stream at once. SSE heartbeats, every 15 seconds by default, find clients that vanished without closing it, such as on a lost network. `sseFlushEachChunk` defaults to `true`; disabling it trades prompt delivery for buffering. Ensure reverse proxies allow streaming and do not buffer your event route. Long-lived streams consume capacity and should release subscriptions/resources when cancelled.

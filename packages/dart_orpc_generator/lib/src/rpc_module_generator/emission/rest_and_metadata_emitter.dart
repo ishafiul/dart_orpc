@@ -223,11 +223,13 @@ void _writeProcedureMetadata(
     buffer.writeln('      ],');
   }
   final security = [
-    if (procedure.requiresBearerAuth)
-      "ProcedureSecurityRequirement('bearerAuth')",
+    if (procedure.bearerAuth case final bearer?)
+      "ProcedureSecurityRequirement('bearerAuth'"
+          "${bearer.required ? '' : ', optional: true'})",
     if (procedure.apiKeyAuth case final apiKey?)
       "ProcedureSecurityRequirement.apiKey('${apiKey.scheme}', "
-          "header: '${apiKey.header}')",
+          "header: '${apiKey.header}'"
+          "${apiKey.required ? '' : ', optional: true'})",
   ];
   if (security.isNotEmpty) {
     buffer.writeln('      securityRequirements: [${security.join(', ')}],');

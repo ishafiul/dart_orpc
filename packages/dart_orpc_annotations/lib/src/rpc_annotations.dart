@@ -246,18 +246,23 @@ final class UseGuards {
   final List<Type> guards;
 }
 
-/// Declares that a procedure requires an HTTP Bearer token.
+/// Declares that a procedure takes an HTTP Bearer token.
 ///
 /// This annotation describes the public API contract. Applications still
 /// provide the guard that validates the token and populates [RpcContext].
 final class BearerAuth {
-  const BearerAuth({required this.guard});
+  const BearerAuth({required this.guard, this.required = true});
 
   /// Application guard that validates the bearer token.
   final Type guard;
+
+  /// Whether calls need the token. `false` documents that anonymous calls
+  /// work too; the guard must let them through, as a `JwtAuthGuard` whose
+  /// `requiresCredential` is `false` does.
+  final bool required;
 }
 
-/// Declares that a procedure requires an API key in a request header.
+/// Declares that a procedure takes an API key in a request header.
 ///
 /// Like [BearerAuth], this documents the contract: OpenAPI gets an `apiKey`
 /// security scheme named [scheme] for [header]. The application's [guard],
@@ -268,6 +273,7 @@ final class ApiKeyAuth {
     required this.guard,
     this.header = 'x-api-key',
     this.scheme = 'apiKeyAuth',
+    this.required = true,
   });
 
   /// Application guard that validates the key.
@@ -279,6 +285,9 @@ final class ApiKeyAuth {
   /// The OpenAPI security scheme name. Procedures that read the key from
   /// different headers need different names.
   final String scheme;
+
+  /// Whether calls need the key; see [BearerAuth.required].
+  final bool required;
 }
 
 /// Marks a streaming procedure as resumable from a cursor in its events.

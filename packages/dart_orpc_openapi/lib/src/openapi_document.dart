@@ -550,13 +550,28 @@ void _describeOperation(JsonObject operation, ProcedureMetadata procedure) {
   if (description.isNotEmpty) operation['description'] = description;
   if (procedure.deprecation != null) operation['deprecated'] = true;
   if (procedure.securityRequirements.isNotEmpty) {
-    operation['security'] = [
-      {
-        for (final requirement in procedure.securityRequirements)
-          requirement.schemeName: <String>[],
-      },
+    operation['security'] = _securityAlternatives(
+      procedure.securityRequirements,
+    );
+  }
+}
+
+/// The combinations of credentials a call may carry: every required scheme,
+/// with each subset of the optional ones. OpenAPI has no optional scheme, only
+/// alternatives, where `{}` is an anonymous call.
+List<JsonObject> _securityAlternatives(
+  List<ProcedureSecurityRequirement> requirements,
+) {
+  var alternatives = <JsonObject>[{}];
+  for (final requirement in requirements) {
+    alternatives = [
+      for (final alternative in alternatives) ...[
+        {...alternative, requirement.schemeName: <String>[]},
+        if (requirement.optional) alternative,
+      ],
     ];
   }
+  return alternatives;
 }
 
 /// The OpenAPI `examples` of [procedure] whose value, as [valueOf] reads it,

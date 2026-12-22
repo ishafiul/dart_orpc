@@ -54,4 +54,55 @@ void main() {
       ]);
     });
   });
+
+  group('Given procedures with optional requirements', () {
+    Object? securityOf(List<ProcedureSecurityRequirement> requirements) {
+      final document = createOpenApiDocument(
+        title: 'API',
+        procedures: ProcedureMetadataRegistry([
+          ProcedureMetadata(
+            rpcMethod: 'shop.list',
+            controllerNamespace: 'shop',
+            methodName: 'list',
+            outputTypeCode: 'void',
+            securityRequirements: requirements,
+          ),
+        ]),
+      );
+      final paths = document['paths']! as JsonObject;
+      final path = paths['/rpc/shop.list']! as JsonObject;
+      return (path['post']! as JsonObject)['security'];
+    }
+
+    const optionalBearer = ProcedureSecurityRequirement(
+      'bearerAuth',
+      optional: true,
+    );
+
+    test(
+      'When a scheme is optional Then an anonymous call is an alternative',
+      () {
+        expect(securityOf([optionalBearer]), [
+          {'bearerAuth': <String>[]},
+          <String, Object?>{},
+        ]);
+      },
+    );
+
+    test('When another scheme is required Then every alternative has it', () {
+      expect(
+        securityOf([
+          optionalBearer,
+          const ProcedureSecurityRequirement.apiKey(
+            'apiKeyAuth',
+            header: 'x-api-key',
+          ),
+        ]),
+        [
+          {'bearerAuth': <String>[], 'apiKeyAuth': <String>[]},
+          {'apiKeyAuth': <String>[]},
+        ],
+      );
+    });
+  });
 }

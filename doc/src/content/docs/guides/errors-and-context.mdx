@@ -409,4 +409,4 @@ try {
 
 This fragment assumes application callbacks. Cancellation is cooperative: it cannot forcibly stop an arbitrary Dart `Future`. Propagate it to database/HTTP/job APIs that support cancellation, and stop stream subscriptions during cleanup.
 
-WebSocket subscription cancellation sends a cancel frame. HTTP I/O disconnects and shutdown deadlines cancel tracked work. SSE heartbeats help detect idle disconnects. `handlerTimeout` bounds response creation, not the lifetime of an already returned stream.
+WebSocket subscription cancellation sends a cancel frame. HTTP I/O disconnects and shutdown deadlines cancel tracked work. An SSE stream is cancelled as soon as its client closes the connection, even while it has nothing to send; heartbeats find clients that vanish without closing it, such as on a lost network. `handlerTimeout` bounds response creation, not the lifetime of an already returned stream.
