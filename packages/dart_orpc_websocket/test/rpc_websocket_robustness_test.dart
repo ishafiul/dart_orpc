@@ -36,6 +36,95 @@ void main() {
     }
   });
 
+  group('Given a client that reads slower than its streams send', () {
+    late _Server server;
+    late WebSocket socket;
+    late StreamIterator<Object?> frames;
+    const events = 5000;
+    // Far more than the kernel buffers for a client that does not read.
+    final payload = 'x' * 10000;
+    var produced = 0;
+
+    Future<Map<String, Object?>> next() async =>
+        (await _next(frames))! as Map<String, Object?>;
+
+    Stream<Object?> source() async* {
+      for (var i = 0; i < events; i++) {
+        produced++;
+        yield payload;
+      }
+    }
+
+    setUp(() async {
+      produced = 0;
+      server = await _Server.start(
+        procedures: [
+          _stream('events', source),
+          _unary('answer', () async => 7),
+        ],
+      );
+      socket = await server.connect();
+      // It reads only when asked for the next frame.
+      frames = StreamIterator(socket.map(_decode));
+    });
+
+    test('When it stops reading Then the streams wait and every event '
+        'arrives once it reads on', () async {
+      for (final id in ['1', '2']) {
+        socket.add(_call(id, 'events', kind: RpcWebSocketCallKind.stream));
+      }
+      final first = await next();
+      await Future<void>.delayed(const Duration(seconds: 1));
+      final producedWhilePaused = produced;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+
+      expect(produced, producedWhilePaused);
+      expect(produced, lessThan(2 * events));
+
+      final counts = {'1': 0, '2': 0, first['id']! as String: 1};
+      var completed = 0;
+      while (completed < 2) {
+        final frame = await next();
+        if (frame['type'] == 'complete') {
+          completed++;
+        } else {
+          expect(frame['type'], 'next');
+          counts.update(frame['id']! as String, (count) => count + 1);
+        }
+      }
+      expect(counts, {'1': events, '2': events});
+    });
+
+    test('When it calls while its streams fill the connection Then the call '
+        'gets its result', () async {
+      for (var id = 0; id < 10; id++) {
+        socket.add(_call('$id', 'events', kind: RpcWebSocketCallKind.stream));
+      }
+      await next();
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+
+      socket.add(_call('unary', 'answer'));
+
+      var frame = await next();
+      while (frame['id'] != 'unary') {
+        expect(frame['type'], 'next');
+        frame = await next();
+      }
+      expect(frame, {'type': 'result', 'id': 'unary', 'data': 7});
+    });
+
+    test('When the server closes Then it does not wait long for the '
+        'client', () async {
+      socket.add(_call('1', 'events', kind: RpcWebSocketCallKind.stream));
+      await next();
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+
+      await server.handler
+          .close(gracePeriod: Duration.zero)
+          .timeout(const Duration(seconds: 5));
+    });
+  });
+
   group('Given a stream that emits an event no frame can carry', () {
     for (final (name, event, error) in <(String, Object, TypeMatcher<Object>)>[
       ('too large', 'x' * 5000, isA<RpcWebSocketProtocolException>()),

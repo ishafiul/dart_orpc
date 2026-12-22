@@ -41,6 +41,9 @@ pub enum InboundKind {
     /// of the connection; the id is the request id. Sent at most once per
     /// request, so Dart can stop a handler no one waits for.
     RequestGone = 8,
+    /// Messages of a WebSocket left its send queue. The body is a `u64` count
+    /// of their bytes, so Dart can wait for a slow client.
+    WebSocketSent = 9,
 }
 
 impl InboundKind {

@@ -484,6 +484,8 @@ final class RustHttpServer extends Stream<HttpRequest>
           _webSocketBytes += record.payload.length;
         }
         _sockets[id]?.receive(kind, closeCode, record.payload);
+      case WebSocketSentRecord(:final id, :final sentBytes):
+        _sockets[id]?.onSent(sentBytes);
     }
   }
 

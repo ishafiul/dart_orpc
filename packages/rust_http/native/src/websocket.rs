@@ -24,6 +24,8 @@ pub struct WebSocketState {
     pub queue: VecDeque<Message>,
     /// Bytes in [`Self::queue`].
     pub queued_bytes: usize,
+    /// Bytes that left [`Self::queue`] and Dart was not told about.
+    pub unreported: usize,
     /// Most bytes [`Self::queue`] may hold before the socket closes with
     /// 1008: the client reads too slowly.
     pub queue_cap: usize,
@@ -55,6 +57,7 @@ impl WebSocketState {
             max_message,
             queue: VecDeque::new(),
             queued_bytes: 0,
+            unreported: 0,
             queue_cap: max_message.saturating_mul(4).max(WS_MIN_QUEUE),
             live: false,
             close_status: None,
