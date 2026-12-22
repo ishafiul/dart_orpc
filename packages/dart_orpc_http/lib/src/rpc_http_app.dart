@@ -8,6 +8,14 @@ import 'dart:typed_data';
 import 'package:dart_orpc_core/dart_orpc_core.dart';
 import 'package:rust_http/rust_http.dart';
 
+import 'endpoints/endpoint_options.dart';
+import 'endpoints/http_rpc_invoker.dart';
+import 'endpoints/request_context.dart';
+import 'message/json_response.dart';
+import 'message/rpc_http_request.dart';
+import 'message/rpc_http_response.dart';
+import 'routing/rest_route.dart';
+import 'routing/rest_route_registry.dart';
 import 'rpc_http_handler.dart';
 import 'rpc_http_options.dart';
 import 'rpc_observer.dart';

@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:dart_orpc_core/dart_orpc_core.dart';
 import 'package:rust_http/rust_http.dart' show RustHttpServer;
 
-import 'rpc_http_handler.dart';
+import 'message/rpc_http_request.dart';
 import 'middleware/cors.dart';
 
 /// Optional policies owned by the HTTP adapter. Deadlines are disabled by default.

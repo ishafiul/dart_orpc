@@ -1,4 +1,6 @@
 import 'cors_policy.dart';
+import '../message/rpc_http_request.dart';
+import '../message/rpc_http_response.dart';
 import '../rpc_http_handler.dart';
 
 final class CorsOptions {
