@@ -139,6 +139,49 @@ void main() {
       expect(keys.keys.map((key) => key.id), ['rsa-1', 'ec-1']);
     });
 
+    test('When keys have no alg Then RSA ones are for RS256 and EC ones for '
+        'their curve', () async {
+      final keys = JwtKeySet.fromJwks({
+        'keys': [
+          _rsaJwk(alg: null),
+          {..._ecJwk()}..remove('alg'),
+          {'kty': 'oct', 'k': base64Url.encode(utf8.encode(hmacSecret))},
+        ],
+      });
+
+      expect(keys.keys.map((key) => key.algorithm), [
+        JwtAlgorithm.rs256,
+        JwtAlgorithm.es256,
+      ]);
+      final token = signToken(
+        validClaims(),
+        signer: jose.JWTAlgorithm.RS256,
+        key: rsaPrivateKey,
+        keyId: 'rsa-1',
+      );
+      expect((await _verifier(keys).verify(token)).subject, 'user-1');
+    });
+
+    test('When two of its keys share a kid Then both can verify', () async {
+      final keys = JwtKeySet.fromJwks({
+        'keys': [
+          {
+            ...jose.RSAPublicKey(otherRsaPublicPem).toJWK(keyID: 'rsa-1'),
+            'alg': 'RS256',
+          },
+          _rsaJwk(),
+        ],
+      });
+      final token = signToken(
+        validClaims(),
+        signer: jose.JWTAlgorithm.RS256,
+        key: rsaPrivateKey,
+        keyId: 'rsa-1',
+      );
+
+      expect((await _verifier(keys).verify(token)).subject, 'user-1');
+    });
+
     test('When it has no keys list Then it is a FormatException', () {
       expect(() => JwtKeySet.fromJwks({}), throwsFormatException);
     });
