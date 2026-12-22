@@ -21,7 +21,8 @@ class ProviderRequiresRole extends AnalysisRule {
     "'{0}' is listed in providers but does not declare its role.",
     correctionMessage:
         "Annotate '{0}' with @Service() or @Repository(), or implement "
-        'RpcGuard for a guard. Controllers belong in controllers, and '
+        'RpcGuard for a guard, or extend ProcedureInterceptor for an '
+        'interceptor. Controllers belong in controllers, and '
         'third-party or infrastructure types in bindings.',
     severity: DiagnosticSeverity.ERROR,
   );

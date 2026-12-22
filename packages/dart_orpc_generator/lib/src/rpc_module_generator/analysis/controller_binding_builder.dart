@@ -35,6 +35,11 @@ _ControllerBinding _buildControllerBinding(
     availableProviders: availableProviders,
     ownerLabel: 'controller "${controllerElement.displayName}"',
   );
+  final controllerInterceptorBindings = _resolveInterceptorBindings(
+    controllerElement,
+    availableProviders: availableProviders,
+    ownerLabel: 'controller "${controllerElement.displayName}"',
+  );
   final controllerBearerAuth = _readBearerAuth(
     controllerElement,
     guardBindings: controllerGuardBindings,
@@ -55,6 +60,7 @@ _ControllerBinding _buildControllerBinding(
           method,
           availableProviders: availableProviders,
           inheritedGuardBindings: controllerGuardBindings,
+          inheritedInterceptorBindings: controllerInterceptorBindings,
           inheritedBearerAuth: controllerBearerAuth,
           inheritedApiKeyAuth: controllerApiKeyAuth,
           inheritedCustomMetadata: controllerCustomMetadata,

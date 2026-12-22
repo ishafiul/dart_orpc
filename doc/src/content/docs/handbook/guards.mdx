@@ -163,6 +163,47 @@ final caller = context.requireBinding(callerKey);
 
 Values bound in one call do not leak into other calls. A guard that relies on a binding should fail closed when it is missing.
 
+## Run code around a procedure
+
+A guard only decides whether a call runs. A `ProcedureInterceptor` runs around the handler, so it can time or retry a call, cache its result, or change it. It sees the procedure's metadata and the decoded input, and works the same for RPC, REST, SSE and WebSocket calls:
+
+```dart
+final class SlowCallInterceptor extends ProcedureInterceptor {
+  @override
+  Future<O> intercept<O>(
+    ProcedureInterceptorContext context,
+    Future<O> Function() next,
+  ) async {
+    final watch = Stopwatch()..start();
+    try {
+      return await next();
+    } finally {
+      if (watch.elapsedMilliseconds > 500) {
+        print('${context.procedure.rpcMethod} took ${watch.elapsed}');
+      }
+    }
+  }
+}
+
+@Controller('todo')
+@UseInterceptors([SlowCallInterceptor])
+final class TodoController { ... }
+```
+
+Register it in `providers` like a guard. It can take constructor dependencies.
+
+- Guards run first, then the input is decoded and validated (RPC decodes before its guards), then the interceptors, then the handler. The result is validated and encoded after the interceptors return it.
+- The first interceptor is outermost. A controller's are outside its methods', and a type named twice runs once.
+- `intercept` covers unary and client-stream procedures. Override `interceptStream` for server-stream and bidirectional ones; both pass calls through by default.
+- `context.input` is the `@RpcInput` DTO. It is `null` when a method takes none, streams its inputs, or takes separate REST parameters.
+- Return a value without calling `next` to skip the handler, or call `next` again to retry a unary call.
+- `context.bind` before `next` passes a typed value inward, as a guard's does.
+- `RpcMetadata` annotations are in `context.procedure`, so one interceptor can behave differently per procedure, such as caching only those marked `@Cached()`.
+
+A cache keyed only by method and input shares results between callers. Include the caller, from its binding, when results depend on it.
+
+These are server-side. The client's `RpcInterceptor` wraps HTTP requests and is unrelated.
+
 ## Guard versus middleware
 
 Middleware controls HTTP delivery. Guards protect resolved procedures through shared RPC/REST/WebSocket procedure machinery. WebSocket authorize handles connection admission; per-procedure guards remain necessary for individual access rules. Do not assume an HTTP middleware protects later calls over an upgraded connection.

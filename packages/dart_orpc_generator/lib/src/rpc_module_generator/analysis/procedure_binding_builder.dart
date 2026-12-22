@@ -4,7 +4,8 @@ _ResolvedProcedure _buildMethodBinding(
   String namespace,
   MethodElement method, {
   required Map<String, String> availableProviders,
-  List<_ResolvedGuardBinding> inheritedGuardBindings = const [],
+  List<_ResolvedProviderReference> inheritedGuardBindings = const [],
+  List<_ResolvedProviderReference> inheritedInterceptorBindings = const [],
   List<_ResolvedCustomMetadata> inheritedCustomMetadata = const [],
   _ResolvedBearerAuth? inheritedBearerAuth,
   _ResolvedApiKeyAuth? inheritedApiKeyAuth,
@@ -25,9 +26,18 @@ _ResolvedProcedure _buildMethodBinding(
   final deprecation = _readDeprecation(method);
   final tags = _readTags(annotationReader);
   final errors = _resolveProcedureErrors(method, annotationReader);
-  final guardBindings = _mergeGuardBindings(
+  final guardBindings = _mergeProviderReferences(
     inheritedGuardBindings,
     _resolveGuardBindings(
+      method,
+      availableProviders: availableProviders,
+      ownerLabel:
+          'method "${method.enclosingElement?.displayName ?? '<unknown>'}.${method.displayName}"',
+    ),
+  );
+  final interceptorBindings = _mergeProviderReferences(
+    inheritedInterceptorBindings,
+    _resolveInterceptorBindings(
       method,
       availableProviders: availableProviders,
       ownerLabel:
@@ -251,6 +261,7 @@ _ResolvedProcedure _buildMethodBinding(
     methodName: methodName,
     rpcMethod: '$namespace.$wireName',
     guardBindings: guardBindings,
+    interceptorBindings: interceptorBindings,
     bearerAuth: bearerAuth,
     apiKeyAuth: apiKeyAuth,
     resumeCursorKey: resumeCursorKey,
@@ -346,60 +357,80 @@ String? _readResumeCursorKey(
   return wireName;
 }
 
-List<_ResolvedGuardBinding> _resolveGuardBindings(
+List<_ResolvedProviderReference> _resolveGuardBindings(
   Element element, {
   required Map<String, String> availableProviders,
   required String ownerLabel,
+}) => _resolveProviderReferences(
+  element,
+  _ProviderListAnnotation.useGuards,
+  availableProviders: availableProviders,
+  ownerLabel: ownerLabel,
+);
+
+List<_ResolvedProviderReference> _resolveInterceptorBindings(
+  Element element, {
+  required Map<String, String> availableProviders,
+  required String ownerLabel,
+}) => _resolveProviderReferences(
+  element,
+  _ProviderListAnnotation.useInterceptors,
+  availableProviders: availableProviders,
+  ownerLabel: ownerLabel,
+);
+
+/// The providers [annotation] names on [element], in order.
+List<_ResolvedProviderReference> _resolveProviderReferences(
+  Element element,
+  _ProviderListAnnotation annotation, {
+  required Map<String, String> availableProviders,
+  required String ownerLabel,
 }) {
-  final resolvedGuards = <_ResolvedGuardBinding>[];
+  final references = <_ResolvedProviderReference>[];
   final seenTypeKeys = <String>{};
+  final label = '@${annotation.annotationName}';
+  Never fail(String problem) => throw InvalidGenerationSourceError(
+    '$ownerLabel $problem',
+    element: element,
+  );
 
-  for (final annotation in _useGuardsChecker.annotationsOfExact(element)) {
-    final annotationReader = ConstantReader(annotation);
-    for (final guardObject in annotationReader.read('guards').listValue) {
-      final guardType = guardObject.toTypeValue();
-      if (guardType is! InterfaceType) {
-        throw InvalidGenerationSourceError(
-          '$ownerLabel declares a @UseGuards entry that is not a class type.',
-          element: element,
-        );
-      }
-      if (!_rpcGuardChecker.isAssignableFromType(guardType)) {
-        throw InvalidGenerationSourceError(
-          '$ownerLabel declares "${guardType.element.displayName}" in @UseGuards, but it does not implement RpcGuard.',
-          element: element,
-        );
-      }
-
-      final typeKey = _typeKeyFor(guardType);
-      if (!seenTypeKeys.add(typeKey)) {
-        continue;
-      }
-
-      final variableName = availableProviders[typeKey];
-      if (variableName == null) {
-        throw InvalidGenerationSourceError(
-          '$ownerLabel declares guard "${guardType.element.displayName}" in @UseGuards, but that guard is not available as a module provider or imported exported provider.',
-          element: element,
-        );
-      }
-
-      resolvedGuards.add(
-        _ResolvedGuardBinding(
-          typeKey: typeKey,
-          typeName: guardType.element.displayName,
-          variableName: variableName,
-        ),
+  for (final entry in annotation.entriesOn(element)) {
+    final type = entry.toTypeValue();
+    if (type is! InterfaceType) {
+      fail('declares a $label entry that is not a class type.');
+    }
+    final name = type.element.displayName;
+    if (!annotation.accepts(type)) {
+      fail(
+        'declares "$name" in $label, but it does not '
+        '${annotation.requirement}.',
       );
     }
-  }
+    final typeKey = _typeKeyFor(type);
+    if (!seenTypeKeys.add(typeKey)) continue;
 
-  return resolvedGuards;
+    final variableName = availableProviders[typeKey];
+    if (variableName == null) {
+      fail(
+        'declares ${annotation.noun} "$name" in $label, but that '
+        '${annotation.noun} is not available as a module provider or '
+        'imported exported provider.',
+      );
+    }
+    references.add(
+      _ResolvedProviderReference(
+        typeKey: typeKey,
+        typeName: name,
+        variableName: variableName,
+      ),
+    );
+  }
+  return references;
 }
 
 _ResolvedBearerAuth? _readBearerAuth(
   Element element, {
-  required List<_ResolvedGuardBinding> guardBindings,
+  required List<_ResolvedProviderReference> guardBindings,
 }) {
   final annotation = _bearerAuthChecker.firstAnnotationOfExact(element);
   if (annotation == null) return null;
@@ -429,7 +460,7 @@ final _schemeName = RegExp(r'^[A-Za-z0-9._-]+$');
 /// The `@ApiKeyAuth` of [element], whose guard must be in [guardBindings].
 _ResolvedApiKeyAuth? _readApiKeyAuth(
   Element element, {
-  required List<_ResolvedGuardBinding> guardBindings,
+  required List<_ResolvedProviderReference> guardBindings,
 }) {
   final annotation = _apiKeyAuthChecker.firstAnnotationOfExact(element);
   if (annotation == null) return null;
@@ -488,20 +519,16 @@ _ResolvedApiKeyAuth? _mergeApiKeyAuth(
   return local ?? inherited;
 }
 
-List<_ResolvedGuardBinding> _mergeGuardBindings(
-  List<_ResolvedGuardBinding> inheritedGuardBindings,
-  List<_ResolvedGuardBinding> localGuardBindings,
+/// The controller's references, then its method's, each type once.
+List<_ResolvedProviderReference> _mergeProviderReferences(
+  List<_ResolvedProviderReference> inherited,
+  List<_ResolvedProviderReference> local,
 ) {
-  final merged = <_ResolvedGuardBinding>[];
+  final merged = <_ResolvedProviderReference>[];
   final seenTypeKeys = <String>{};
 
-  for (final guardBinding in [
-    ...inheritedGuardBindings,
-    ...localGuardBindings,
-  ]) {
-    if (seenTypeKeys.add(guardBinding.typeKey)) {
-      merged.add(guardBinding);
-    }
+  for (final reference in [...inherited, ...local]) {
+    if (seenTypeKeys.add(reference.typeKey)) merged.add(reference);
   }
 
   return merged;

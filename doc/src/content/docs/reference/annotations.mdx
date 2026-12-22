@@ -44,6 +44,8 @@ Binding lists default to empty. DTO defaults and per-method overrides are merged
 
 `UseGuards(List<Type> guards)` attaches ordered guard types to a controller or procedure. Register their dependencies in module metadata.
 
+`UseInterceptors(List<Type> interceptors)` runs a controller's procedures, or one method, inside `ProcedureInterceptor`s. See [Interceptors](/dart-orpc/handbook/guards#run-code-around-a-procedure).
+
 `BearerAuth({required Type guard})` declares bearer security. Its guard must also appear in `UseGuards`; generation checks the contract. The annotation does not implement authentication.
 
 `ApiKeyAuth({required Type guard, String header = 'x-api-key', String scheme = 'apiKeyAuth'})` declares an API key in a request header, documented as the OpenAPI `apiKey` scheme `scheme`. Its guard must also appear in `UseGuards`. A method's annotation replaces its controller's; generation fails when one scheme names two headers.

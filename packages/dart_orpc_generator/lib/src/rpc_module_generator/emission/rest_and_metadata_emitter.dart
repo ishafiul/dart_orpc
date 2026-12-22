@@ -38,7 +38,7 @@ void _writeRestRouteRegistries(
       buffer
         ..writeln("      path: '${_escapeDartString(procedure.path!.path)}',")
         ..writeln(
-          '      handler: (context, request, pathParameters) ${procedure.isStream || !procedure.returnsFuture ? '{' : 'async {'}',
+          '      handler: (context, request, pathParameters) ${procedure.isStream || !procedure.handlerReturnsFuture ? '{' : 'async {'}',
         );
       if (procedure.restRpcInput != null) {
         for (final declaration in _restRpcInputDeclarations(
@@ -64,32 +64,34 @@ void _writeRestRouteRegistries(
       final invocationArguments = procedure.restInvocationParameters
           .map(_restInvocationArgumentExpression)
           .join(', ');
+      final invocation = _interceptedInvocation(
+        procedure,
+        'container.${controller.instanceName}.${procedure.methodName}($invocationArguments)',
+        input: procedure.restInvocationParameters
+            .where(
+              (parameter) =>
+                  parameter.source == _InvocationParameterSourceKind.rpcInput,
+            )
+            .firstOrNull
+            ?.parameterName,
+      );
+      final awaitPrefix = procedure.handlerReturnsFuture ? 'await ' : '';
       if (procedure.isStream) {
         buffer
-          ..writeln(
-            '        final output = container.${controller.instanceName}.${procedure.methodName}($invocationArguments);',
-          )
+          ..writeln('        final output = $invocation;')
           ..writeln(
             '        return output.map(${_encodeOutputExpression(procedure, dtoValidators: names.dtoValidatorsName)});',
           );
+      } else if (procedure.isVoid) {
+        buffer
+          ..writeln('        $awaitPrefix$invocation;')
+          ..writeln('        return null;');
       } else {
-        if (procedure.isVoid) {
-          final awaitPrefix = procedure.returnsFuture ? 'await ' : '';
-          buffer
-            ..writeln(
-              '        ${awaitPrefix}container.${controller.instanceName}.${procedure.methodName}($invocationArguments);',
-            )
-            ..writeln('        return null;');
-        } else {
-          final awaitPrefix = procedure.returnsFuture ? 'await ' : '';
-          buffer
-            ..writeln(
-              '        final output = ${awaitPrefix}container.${controller.instanceName}.${procedure.methodName}($invocationArguments);',
-            )
-            ..writeln(
-              '        return ${_encodedOutput(procedure, 'output', dtoValidators: names.dtoValidatorsName)};',
-            );
-        }
+        buffer
+          ..writeln('        final output = $awaitPrefix$invocation;')
+          ..writeln(
+            '        return ${_encodedOutput(procedure, 'output', dtoValidators: names.dtoValidatorsName)};',
+          );
       }
       buffer
         ..writeln('      },')

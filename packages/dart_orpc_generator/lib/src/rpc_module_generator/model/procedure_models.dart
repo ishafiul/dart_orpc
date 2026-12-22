@@ -26,8 +26,9 @@ final class _ControllerBinding {
       .toList(growable: false);
 }
 
-final class _ResolvedGuardBinding {
-  const _ResolvedGuardBinding({
+/// A provider a procedure uses by type: a guard or an interceptor.
+final class _ResolvedProviderReference {
+  const _ResolvedProviderReference({
     required this.typeKey,
     required this.typeName,
     required this.variableName,
@@ -36,6 +37,56 @@ final class _ResolvedGuardBinding {
   final String typeKey;
   final String typeName;
   final String variableName;
+}
+
+/// An annotation that lists provider types a procedure runs through.
+enum _ProviderListAnnotation {
+  useGuards(
+    annotationName: 'UseGuards',
+    field: 'guards',
+    noun: 'guard',
+    requirement: 'implement RpcGuard',
+  ),
+  useInterceptors(
+    annotationName: 'UseInterceptors',
+    field: 'interceptors',
+    noun: 'interceptor',
+    requirement: 'extend ProcedureInterceptor',
+  );
+
+  const _ProviderListAnnotation({
+    required this.annotationName,
+    required this.field,
+    required this.noun,
+    required this.requirement,
+  });
+
+  final String annotationName;
+  final String field;
+
+  /// What an entry is, in messages.
+  final String noun;
+
+  /// What an entry must do to be one, in messages.
+  final String requirement;
+
+  /// Whether [type] is what the annotation lists.
+  bool accepts(InterfaceType type) => switch (this) {
+    useGuards => _rpcGuardChecker,
+    useInterceptors => _procedureInterceptorChecker,
+  }.isAssignableFromType(type);
+
+  /// The entries of each such annotation on [element].
+  Iterable<DartObject> entriesOn(Element element) sync* {
+    final checker = switch (this) {
+      useGuards => _useGuardsChecker,
+      useInterceptors => _useInterceptorsChecker,
+    };
+    for (final annotation in checker.annotationsOfExact(element)) {
+      final entries = ConstantReader(annotation).read(field);
+      if (entries.isList) yield* entries.listValue;
+    }
+  }
 }
 
 final class _ResolvedCustomMetadata {
@@ -75,6 +126,7 @@ final class _ResolvedProcedure {
     required this.rpcMethod,
     required this.guardBindings,
     this.bearerAuth,
+    this.interceptorBindings = const [],
     this.apiKeyAuth,
     this.resumeCursorKey,
     required this.customMetadata,
@@ -113,7 +165,8 @@ final class _ResolvedProcedure {
   final String controllerNamespace;
   final String methodName;
   final String rpcMethod;
-  final List<_ResolvedGuardBinding> guardBindings;
+  final List<_ResolvedProviderReference> guardBindings;
+  final List<_ResolvedProviderReference> interceptorBindings;
 
   /// The `@BearerAuth` of the method or its controller.
   final _ResolvedBearerAuth? bearerAuth;
@@ -165,6 +218,10 @@ final class _ResolvedProcedure {
   /// through as is and the transport writes its bytes.
   final bool outputIsJsonBytes;
   final bool returnsFuture;
+
+  /// Whether running the method gives a Future: always inside interceptors.
+  bool get handlerReturnsFuture =>
+      returnsFuture || (!isStream && interceptorBindings.isNotEmpty);
   final bool isStream;
 
   /// Whether the `@RpcInput` parameter is a `Stream<T>`: the procedure is a

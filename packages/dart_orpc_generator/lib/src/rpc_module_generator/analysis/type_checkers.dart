@@ -20,6 +20,10 @@ const _useGuardsChecker = TypeChecker.typeNamed(
   UseGuards,
   inPackage: 'dart_orpc_annotations',
 );
+const _useInterceptorsChecker = TypeChecker.typeNamed(
+  UseInterceptors,
+  inPackage: 'dart_orpc_annotations',
+);
 const _apiKeyAuthChecker = TypeChecker.typeNamed(
   ApiKeyAuth,
   inPackage: 'dart_orpc_annotations',
@@ -54,6 +58,10 @@ const _rpcErrorDetailsChecker = TypeChecker.typeNamed(
 );
 const _rpcGuardChecker = TypeChecker.typeNamed(
   RpcGuard,
+  inPackage: 'dart_orpc_core',
+);
+const _procedureInterceptorChecker = TypeChecker.typeNamed(
+  ProcedureInterceptor,
   inPackage: 'dart_orpc_core',
 );
 const _pathParamChecker = TypeChecker.typeNamed(

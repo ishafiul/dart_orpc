@@ -68,7 +68,11 @@ final class AuthGuard implements RpcGuard {
   void canActivate(Object context) {}
 }
 
-@Module(providers: [TodoService, TodoRepository, AuthGuard])
+final class CacheInterceptor extends ProcedureInterceptor {}
+
+@Module(
+  providers: [TodoService, TodoRepository, AuthGuard, CacheInterceptor],
+)
 final class AppModule {
   const AppModule();
 }
