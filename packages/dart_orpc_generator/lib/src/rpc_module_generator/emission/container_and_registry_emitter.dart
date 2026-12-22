@@ -142,7 +142,7 @@ void _writeLocalProcedureRegistry(
         ..writeln(
           '    $procedureClass<$inputTypeCode, ${procedure.outputTypeCode}>(',
         )
-        ..writeln("      method: '${procedure.rpcMethod}',")
+        ..writeln("      method: '${_escapeDartString(procedure.rpcMethod)}',")
         ..writeln(
           '      decodeInput: ${_decodeInputExpression(procedure, dtoValidators: names.dtoValidatorsName)},',
         )

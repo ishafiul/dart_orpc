@@ -14,15 +14,15 @@ String _decodeInputExpression(
   required String dtoValidators,
 }) {
   if (!procedure.hasInput) {
-    return '(rawInput) => expectNoRpcInput(rawInput, context: \'RPC method "${procedure.rpcMethod}"\')';
+    return '(rawInput) => expectNoRpcInput(rawInput, context: \'RPC method "${_escapeDartString(procedure.rpcMethod)}"\')';
   }
   if (procedure.inputMetadataDto case final type?) {
     return '(rawInput) => ${_metadataDtoDecode(type, input: 'rawInput', label: procedure.rpcMethod, dtoValidators: dtoValidators)}';
   }
   if (procedure.inputUsesLuthor) {
-    return '(rawInput) => decodeRpcInputWithLuthor<${procedure.inputTypeCode!}>(rawInput: rawInput, method: \'${procedure.rpcMethod}\', validate: \$${procedure.inputTypeName!}Validate)';
+    return '(rawInput) => decodeRpcInputWithLuthor<${procedure.inputTypeCode!}>(rawInput: rawInput, method: \'${_escapeDartString(procedure.rpcMethod)}\', validate: \$${procedure.inputTypeName!}Validate)';
   }
-  return '(rawInput) => ${procedure.inputTypeCode!}.fromJson(Map<String, dynamic>.from(expectJsonObject(rawInput, context: \'RPC method "${procedure.rpcMethod}" input\')))';
+  return '(rawInput) => ${procedure.inputTypeCode!}.fromJson(Map<String, dynamic>.from(expectJsonObject(rawInput, context: \'RPC method "${_escapeDartString(procedure.rpcMethod)}" input\')))';
 }
 
 /// The encoder every transport uses for this procedure's output: RPC, REST,
@@ -50,10 +50,10 @@ String _encodedOutput(
     return variable;
   }
   if (procedure.outputMetadataDto case final type?) {
-    return 'encodeRpcOutputJsonWithLuthor<${procedure.outputTypeCode}>(output: $variable, method: \'${procedure.rpcMethod}\', toJson: (output) => ${_jsonEncodeExpression(type, 'output')}, validateJson: (json) => $dtoValidators.validateJson(\'${dtoComponentName(type)}\', json))';
+    return 'encodeRpcOutputJsonWithLuthor<${procedure.outputTypeCode}>(output: $variable, method: \'${_escapeDartString(procedure.rpcMethod)}\', toJson: (output) => ${_jsonEncodeExpression(type, 'output')}, validateJson: (json) => $dtoValidators.validateJson(\'${dtoComponentName(type)}\', json))';
   }
   if (procedure.outputUsesLuthor) {
-    return 'encodeRpcOutputJsonWithLuthor<${procedure.outputTypeCode}>(output: $variable, method: \'${procedure.rpcMethod}\', toJson: (output) => output.toJson(), validateJson: \$${procedure.outputTypeName}Schema.validate)';
+    return 'encodeRpcOutputJsonWithLuthor<${procedure.outputTypeCode}>(output: $variable, method: \'${_escapeDartString(procedure.rpcMethod)}\', toJson: (output) => output.toJson(), validateJson: \$${procedure.outputTypeName}Schema.validate)';
   }
   if (procedure.outputIsJsonBytes) {
     return variable;
@@ -89,7 +89,7 @@ String? _restParameterDeclaration(
     _InvocationParameterSourceKind.header =>
       'final ${parameter.parameterName} = ${_restValueDecode(parameter.restValue!, source: parameter.source, wireName: parameter.wireName!, route: routeLabel, asJson: false)};',
     _InvocationParameterSourceKind.body =>
-      'final ${parameter.parameterName} = decodeRestBody<${parameter.typeCode}>(rawBody: request.body, route: \'$routeLabel\', parameterName: \'${parameter.parameterName}\', decode: ${_decodeRestBodyExpression(parameter, procedure, dtoValidators: dtoValidators)});',
+      'final ${parameter.parameterName} = decodeRestBody<${parameter.typeCode}>(rawBody: request.body, route: \'${_escapeDartString(routeLabel)}\', parameterName: \'${_escapeDartString(parameter.parameterName)}\', decode: ${_decodeRestBodyExpression(parameter, procedure, dtoValidators: dtoValidators)});',
   };
 }
 
@@ -113,15 +113,15 @@ String _decodeRestBodyExpression(
   }
   final nonNullableTypeCode = _nonNullableTypeCode(parameter.typeCode);
   if (_usesJsonObjectBodyDecode(nonNullableTypeCode)) {
-    return "(rawBody) => expectJsonObject(rawBody, context: '$bodyContext')";
+    return "(rawBody) => expectJsonObject(rawBody, context: '${_escapeDartString(bodyContext)}')";
   }
   if (_isSupportedRestScalarType(parameter.typeCode)) {
-    return "(rawBody) => decodeRestJsonValue<${parameter.typeCode}>(rawValue: rawBody, source: 'body parameter', name: '${parameter.parameterName}', issuePath: const [], route: '$routeLabel')";
+    return "(rawBody) => decodeRestJsonValue<${parameter.typeCode}>(rawValue: rawBody, source: 'body parameter', name: '${_escapeDartString(parameter.parameterName)}', issuePath: const [], route: '${_escapeDartString(routeLabel)}')";
   }
   if (parameter.usesLuthor) {
-    return "(rawBody) => decodeRpcInputWithLuthor<${parameter.typeCode}>(rawInput: rawBody, method: '$bodyContext', validate: \$${parameter.typeName!}Validate)";
+    return "(rawBody) => decodeRpcInputWithLuthor<${parameter.typeCode}>(rawInput: rawBody, method: '${_escapeDartString(bodyContext)}', validate: \$${parameter.typeName!}Validate)";
   }
-  return "(rawBody) => ${parameter.typeName!}.fromJson(Map<String, dynamic>.from(expectJsonObject(rawBody, context: '$bodyContext')))";
+  return "(rawBody) => ${parameter.typeName!}.fromJson(Map<String, dynamic>.from(expectJsonObject(rawBody, context: '${_escapeDartString(bodyContext)}')))";
 }
 
 String _restRouteLabel(_ResolvedProcedure procedure) {
@@ -139,7 +139,7 @@ List<String> _restRpcInputDeclarations(
     lines.add('final rawInput = <String, Object?>{};');
   } else if (restRpcInput.bodyFields.isNotEmpty || restRpcInput.wholeBody) {
     lines.add(
-      "final rawInput = decodeRestRpcInputBody(request, route: '$routeLabel', parameterName: '${restRpcInput.parameterName}');",
+      "final rawInput = decodeRestRpcInputBody(request, route: '${_escapeDartString(routeLabel)}', parameterName: '${_escapeDartString(restRpcInput.parameterName)}');",
     );
   } else {
     lines.add('final rawInput = <String, Object?>{};');
@@ -171,7 +171,7 @@ void _appendRestRpcInputAssignments(
         asJson: true,
         inputKey: field.jsonKey,
       );
-      lines.add("rawInput['${field.name}'] = $decode;");
+      lines.add("rawInput['${_escapeDartString(field.name)}'] = $decode;");
     }
   }
 }
