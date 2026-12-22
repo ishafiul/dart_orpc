@@ -381,7 +381,9 @@ cargo audit --deny warnings
 ### Layout
 
 - `native/src/` — `protocol/` (records shared with Dart), `http/` (head
-  parsing, body reading, rendering), `connection.rs`, `event_loop.rs`,
+  parsing, body reading, rendering), `connection.rs`, `event_loop.rs` (the
+  state and one turn; `event_loop/` has one file per part of the work:
+  accept, read, answers, streams, WebSocket, HTTP/2, timers, connections),
   `link.rs` (a connection's socket, plain or TLS), `tls.rs` (the TLS
   configuration), `h2.rs` (HTTP/2 connections), `server.rs` (idle helper
   thread), `websocket.rs`, `compress.rs`, `listener.rs`, `ffi.rs` (the only
