@@ -79,13 +79,33 @@ void main() {
           encodeOutput: (output) => {'n': output},
           handler: (_, _) => events.stream,
         ),
+        RpcUnaryProcedure<Map<Object?, Object?>, String>(
+          method: 'tenant.read',
+          metadata: const ProcedureMetadata(
+            rpcMethod: 'tenant.read',
+            controllerNamespace: 'tenant',
+            methodName: 'read',
+            outputTypeCode: 'String',
+            parameters: [
+              ProcedureParameterMetadata(
+                parameterName: 'tenant',
+                wireName: 'x-tenant',
+                source: ProcedureParameterSourceKind.header,
+                typeCode: 'String',
+              ),
+            ],
+          ),
+          decodeInput: (raw) => (raw as Map).cast<Object?, Object?>(),
+          encodeOutput: (output) => output,
+          handler: (_, input) => input['tenant'] as String,
+        ),
       ]),
       mapError: (error, _) => error is _DomainError
           ? RpcException.conflict('Domain conflict.')
           : null,
     );
     context = RpcContext(
-      headers: const {'x-user': 'ada'},
+      headers: const {'x-user': 'ada', 'x-tenant': 'from-client'},
       bindings: const RpcContextBindings.empty().withValue(
         rpcInvokerKey,
         invoker,
@@ -97,6 +117,24 @@ void main() {
     test('When a unary procedure is invoked then its encoded output is '
         'returned', () async {
       expect(await invoker.invoke(context, 'math.double', 21), {'value': 42});
+    });
+
+    test('When an explicit header-bound field is passed then the client '
+        'header does not override it (GHSA-vh7r-fqhg-3j3p)', () async {
+      // The context's x-tenant header is the original client's
+      // ('from-client'); the calling procedure picked 'explicit'.
+      expect(
+        await invoker.invoke(context, 'tenant.read', {'tenant': 'explicit'}),
+        'explicit',
+      );
+    });
+
+    test('When a header-bound field is omitted then it is inherited from the '
+        'context header', () async {
+      expect(
+        await invoker.invoke(context, 'tenant.read', <Object?, Object?>{}),
+        'from-client',
+      );
     });
 
     test('When the input does not decode then it fails with BAD_REQUEST', () {

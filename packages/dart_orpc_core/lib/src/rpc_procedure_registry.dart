@@ -6,6 +6,22 @@ import 'procedure_metadata.dart';
 import 'rpc_procedure.dart';
 import 'rpc_request.dart';
 
+/// How a dispatch fills the fields that a request header is bound to.
+enum HeaderBindingMode {
+  /// A present header overrides the input, even a field the input already
+  /// carries. Use this for a call received from a transport: the header is
+  /// the client's (or a trusted proxy's), and it is the source of truth for
+  /// a header-bound field.
+  overrideInput,
+
+  /// A header fills only a field the input leaves out; a field the caller
+  /// set explicitly is kept. Use this for an in-process `context.invoke`
+  /// call, where the headers belong to the original client but the input was
+  /// chosen by the calling procedure, so the client must not silently
+  /// redirect it.
+  fillAbsent,
+}
+
 final class RpcProcedureRegistry {
   RpcProcedureRegistry(Iterable<RegisteredRpcProcedure> procedures)
     : _procedures = _indexProcedures(procedures);
@@ -24,7 +40,11 @@ final class RpcProcedureRegistry {
   RpcProcedureKind? kindOf(String method) =>
       _procedures[method]?.procedure.kind;
 
-  Future<Object?> dispatchUnary(RpcContext context, RpcRequest request) async {
+  Future<Object?> dispatchUnary(
+    RpcContext context,
+    RpcRequest request, {
+    HeaderBindingMode headers = HeaderBindingMode.overrideInput,
+  }) async {
     final compiled = _procedures[request.method];
     if (compiled == null) {
       throw _notFound(request.method);
@@ -36,14 +56,15 @@ final class RpcProcedureRegistry {
 
     return procedure.invoke(
       context,
-      _bindHeaders(context, compiled.headerBindings, request.input),
+      _bindHeaders(context, compiled.headerBindings, request.input, headers),
     );
   }
 
   Stream<Object?> dispatchStream(
     RpcContext context,
-    RpcRequest request,
-  ) async* {
+    RpcRequest request, {
+    HeaderBindingMode headers = HeaderBindingMode.overrideInput,
+  }) async* {
     final compiled = _procedures[request.method];
     if (compiled == null) {
       throw _notFound(request.method);
@@ -55,7 +76,7 @@ final class RpcProcedureRegistry {
 
     yield* procedure.invokeStream(
       context,
-      _bindHeaders(context, compiled.headerBindings, request.input),
+      _bindHeaders(context, compiled.headerBindings, request.input, headers),
     );
   }
 
@@ -105,11 +126,16 @@ final class RpcProcedureRegistry {
     RpcContext context,
     List<_HeaderBinding> headerBindings,
     Object? input,
+    HeaderBindingMode mode,
   ) {
     if (headerBindings.isEmpty || input is! Map) return input;
     context.prepareHeaderLookup(headerBindings.length);
     final boundInput = <Object?, Object?>{...input};
     for (final binding in headerBindings) {
+      if (mode == HeaderBindingMode.fillAbsent &&
+          boundInput.containsKey(binding.parameterName)) {
+        continue;
+      }
       final value = context.headerValue(binding.wireName);
       if (value != null) {
         boundInput[binding.parameterName] = binding.decode(value);
