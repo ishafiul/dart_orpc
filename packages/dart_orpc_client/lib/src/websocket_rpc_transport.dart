@@ -241,11 +241,7 @@ final class WebSocketRpcTransport
       socket.sendText(_codec.encode(frame));
       return true;
     } on Object catch (error) {
-      _abortInputStream(
-        id,
-        call,
-        _encodingFailure(call.request.method, error),
-      );
+      _abortInputStream(id, call, _encodingFailure(call.request.method, error));
       return false;
     }
   }
@@ -413,6 +409,13 @@ final class WebSocketRpcTransport
     }
 
     switch (frame) {
+      case RpcWebSocketResultFrame(:final id) ||
+              RpcWebSocketNextFrame(:final id) ||
+              RpcWebSocketCompleteFrame(:final id) ||
+              RpcWebSocketErrorFrame(:final id)
+          when _hasEnded(id):
+        // Sent before the server saw our cancel.
+        return;
       case RpcWebSocketResultFrame(:final id, :final data):
         final call = _pending[id];
         if (call is _PendingUnaryCall && !call.completer.isCompleted) {
@@ -474,6 +477,15 @@ final class WebSocketRpcTransport
       default:
         _protocolFailure('Server sent a client-only frame.');
     }
+  }
+
+  /// Whether [id] is of a call this transport made and has dropped since.
+  bool _hasEnded(String id) {
+    final number = int.tryParse(id);
+    return number != null &&
+        number > 0 &&
+        number <= _nextId &&
+        !_pending.containsKey(id);
   }
 
   void _protocolFailure(String message) {

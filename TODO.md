@@ -202,7 +202,7 @@ no finding.
 - [x] **BUG-012 · P1 · Bug:** A WebSocket call that reuses the id of a
   cancelled call gets the old call's `CANCELLED` error and never its own
   result. Late results of an old call must not touch the new one.
-- [ ] **CLIENT-005 · P1 · Bug:** When a frame for a call the client just
+- [x] **CLIENT-005 · P1 · Bug:** When a frame for a call the client just
   cancelled is already on its way, `WebSocketRpcTransport` takes it for a
   protocol error, closes the connection and fails every other call. Ignore
   frames for calls that have ended.
