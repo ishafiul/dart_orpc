@@ -211,7 +211,7 @@ no finding.
   upgrades go over the limit and one can connect after shutdown began. An
   `authorize` that throws another error than `RpcException` answers `200`,
   and refused upgrades are logged as `101`.
-- [ ] **SEC-017 · P2 · Security:** Static file serving hands out dotfiles
+- [x] **SEC-017 · P2 · Security:** Static file serving hands out dotfiles
   such as `.env` and `.git/config`. Hide them unless an option allows them;
   `.well-known` stays public.
 - [x] **HTTP-014 · P2 · Bug:** Static paths such as `/static/foo:bar`,

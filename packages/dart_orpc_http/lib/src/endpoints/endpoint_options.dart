@@ -34,6 +34,7 @@ final class RpcHttpStaticOptions {
     required this.directory,
     this.defaultDocument = 'index.html',
     this.cacheControl = 'no-cache',
+    this.serveDotfiles = false,
   });
 
   final String path;
@@ -42,6 +43,11 @@ final class RpcHttpStaticOptions {
 
   /// Browser cache policy. Validators are checked on every request.
   final String cacheControl;
+
+  /// Whether files and directories whose name starts with a dot are served.
+  /// They tend to be private, such as `.env` or `.git`, so by default they
+  /// are not found. `.well-known` is always served.
+  final bool serveDotfiles;
 }
 
 final class RpcHttpHealthOptions {

@@ -25,6 +25,10 @@ void main() {
     root = Directory('${parent.path}/www')..createSync();
     write('index.html', 'home');
     write('docs/index.html', 'docs');
+    write('.env', 'KEY=secret');
+    write('.git/config', 'git');
+    write('docs/.secret/key.txt', 'key');
+    write('.well-known/security.txt', 'contact');
     write('a b/ü.txt', 'spaces');
     handler = serve(
       RpcHttpStaticOptions(path: '/static', directory: root.path),
@@ -46,6 +50,7 @@ void main() {
       ('/static/index.html', 'home'),
       ('/static/docs', 'docs'),
       ('/static//docs/', 'docs'),
+      ('/static/.well-known/security.txt', 'contact'),
       ('/static/a%20b/%C3%BC.txt', 'spaces'),
     ]) {
       test('When $path is requested Then its file is served', () async {
@@ -69,6 +74,10 @@ void main() {
       '/static/%ff',
       '/static/%zz',
       '/static/missing',
+      '/static/.env',
+      '/static/.git/config',
+      '/static/%2eenv',
+      '/static/docs/.secret/key.txt',
     ]) {
       test('When $path is requested Then it is not found', () async {
         final response = await get(path);
@@ -76,5 +85,21 @@ void main() {
         expect(response.statusCode, HttpStatus.notFound);
       });
     }
+  });
+
+  test('Given serveDotfiles When a dotfile is requested Then it is '
+      'served', () async {
+    handler = serve(
+      RpcHttpStaticOptions(
+        path: '/static',
+        directory: root.path,
+        serveDotfiles: true,
+      ),
+    );
+
+    final response = await get('/static/.env');
+
+    expect(response.statusCode, HttpStatus.ok);
+    expect(await textOf(response), 'KEY=secret');
   });
 }

@@ -31,7 +31,9 @@ final class StaticEndpoint {
     }
 
     final names = _fileNamesOf(path.substring(_path == '/' ? 0 : _path.length));
-    if (names == null) return notFoundResponse;
+    if (names == null || (!_options.serveDotfiles && names.any(_isHidden))) {
+      return notFoundResponse;
+    }
     final file = await _findFile(names);
     if (file == null) return notFoundResponse;
     final stat = await file.stat();
@@ -117,6 +119,8 @@ List<String>? _fileNamesOf(String path) {
   }
   return names;
 }
+
+bool _isHidden(String name) => name.startsWith('.') && name != '.well-known';
 
 final _notInFileNames = Platform.isWindows
     ? RegExp(

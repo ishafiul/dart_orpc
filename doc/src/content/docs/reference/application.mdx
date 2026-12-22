@@ -74,7 +74,7 @@ Isolated modules can introduce additional required typed dependencies. Inspect e
 | --- | --- |
 | `RpcHttpDocsOptions` | `openApiPath: '/openapi.json'`, `docsPath: '/docs'`, nullable `title`, `html`, `basicAuth` |
 | `RpcHttpBasicAuth` | required username/password; `realm: 'Restricted'` |
-| `RpcHttpStaticOptions` | required directory; `path: '/'`, `defaultDocument: 'index.html'`, `cacheControl: 'no-cache'` |
+| `RpcHttpStaticOptions` | required directory; `path: '/'`, `defaultDocument: 'index.html'`, `cacheControl: 'no-cache'`, `serveDotfiles: false` |
 | `RpcHttpHealthOptions` | `path: '/health'`; optional check/livenessPath/readinessPath/readinessCheck; checkTimeout five seconds |
 | `RpcHttpMetricsOptions` | `path: '/metrics'` |
 | `CorsOptions` | wildcard noncredentialed origin; GET/POST/PUT/DELETE/PATCH/OPTIONS/HEAD; Content-Type/Authorization/X-Requested-With; no credentials; empty exposed headers |
