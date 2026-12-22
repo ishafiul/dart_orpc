@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:dart_orpc_core/dart_orpc_core.dart';
+import 'package:rust_http/rust_http.dart';
 
 import '../endpoints/request_context.dart';
 import '../message/json_response.dart';
@@ -253,8 +254,26 @@ final class ExchangeHandler {
     exchange.watchDisconnect();
     final context = await _upgradeContext(request);
     exchange.upgraded = true;
-    exchange.statusCode = HttpStatus.switchingProtocols;
-    await upgradeHandler.handle(exchange.native, context, (
+    try {
+      await _handOver(exchange, upgradeHandler, context);
+      // Or that of the handler's refusal.
+      exchange.statusCode = exchange.native.response.statusCode;
+    } on Object {
+      // A handler that failed before it answered leaves that to the app.
+      final response = exchange.native.response;
+      exchange.upgraded = response is! RustHttpResponse || response.isClosed;
+      if (exchange.upgraded) exchange.statusCode = response.statusCode;
+      rethrow;
+    }
+  }
+
+  Future<void> _handOver(
+    HttpExchange exchange,
+    RpcHttpUpgradeHandler upgradeHandler,
+    RpcContext context,
+  ) {
+    final request = exchange.request;
+    return upgradeHandler.handle(exchange.native, context, (
       Object error,
       StackTrace stackTrace, {
       String? rpcMethod,

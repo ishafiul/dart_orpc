@@ -74,6 +74,10 @@ final class RpcWebSocketUpgradeHandler
   final RpcObserver? observer;
   final RpcWebSocketFrameCodec _codec;
   final Set<_RpcWebSocketConnection> _connections = {};
+
+  /// Upgrades between the limit check and their connection. They hold a slot,
+  /// as many could otherwise pass the check at once.
+  int _upgrading = 0;
   bool _accepting = true;
 
   int get activeConnections => _connections.length;
@@ -114,7 +118,7 @@ final class RpcWebSocketUpgradeHandler
       await _reject(request, HttpStatus.serviceUnavailable, 'Server draining.');
       return;
     }
-    if (_connections.length >= options.maxConnections) {
+    if (_connections.length + _upgrading >= options.maxConnections) {
       await _reject(
         request,
         HttpStatus.serviceUnavailable,
@@ -138,23 +142,16 @@ final class RpcWebSocketUpgradeHandler
       return;
     }
 
+    final WebSocket? socket;
+    _upgrading++;
     try {
-      await options.authorize?.call(context);
-    } on RpcException catch (error) {
-      await _reject(request, error.statusCode, error.message, code: error.code);
+      socket = await _authorizeAndUpgrade(request, context);
+    } finally {
+      _upgrading--;
+    }
+    if (socket == null) {
       return;
     }
-
-    final socket = await RustWebSocket.upgrade(
-      request,
-      protocolSelector: (protocols) =>
-          protocols.contains(rpcWebSocketSubprotocol)
-          ? rpcWebSocketSubprotocol
-          : null,
-      // The server refuses a larger message itself, closing with 1009,
-      // instead of buffering it for the codec to refuse.
-      maxMessageSize: options.maxFrameBytes,
-    );
     socket.pingInterval = options.pingInterval;
 
     final connection = _RpcWebSocketConnection(
@@ -167,11 +164,41 @@ final class RpcWebSocketUpgradeHandler
       observer: observer,
     );
     _connections.add(connection);
+    if (!_accepting) {
+      // [close] ran since the last check and did not see this connection.
+      unawaited(
+        connection.close(WebSocketStatus.goingAway, 'Server shutting down.'),
+      );
+    }
     try {
       await connection.run();
     } finally {
       _connections.remove(connection);
     }
+  }
+
+  /// The socket of [request], or null when it was refused.
+  Future<WebSocket?> _authorizeAndUpgrade(
+    RustHttpRequest request,
+    RpcContext context,
+  ) async {
+    try {
+      await options.authorize?.call(context);
+    } on RpcException catch (error) {
+      await _reject(request, error.statusCode, error.message, code: error.code);
+      return null;
+    }
+    if (!_accepting) {
+      await _reject(request, HttpStatus.serviceUnavailable, 'Server draining.');
+      return null;
+    }
+    return RustWebSocket.upgrade(
+      request,
+      protocol: rpcWebSocketSubprotocol,
+      // The server refuses a larger message itself, closing with 1009,
+      // instead of buffering it for the codec to refuse.
+      maxMessageSize: options.maxFrameBytes,
+    );
   }
 
   @override
