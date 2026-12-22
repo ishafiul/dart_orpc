@@ -36,7 +36,13 @@ final class RpcWebSocketServerOptions {
 
   final String path;
   final int maxFrameBytes;
+
+  /// How many calls one connection may run. A unary call counts until its
+  /// handler ends, even if the client cancels it, so handlers should watch
+  /// `context.cancellation`. Server streams that are slow to stop have a
+  /// limit of their own, 1024.
   final int maxActiveCallsPerConnection;
+
   final int maxBufferedFramesPerCall;
   final int maxBufferedBytesPerCall;
   final int maxBufferedFramesPerConnection;
@@ -245,6 +251,17 @@ final class _RpcWebSocketConnection {
   final RpcObserver? observer;
   final _BoundedWebSocketWriter _writer;
   final Map<String, _ActiveServerCall> _calls = {};
+
+  /// Unary calls the client cancelled whose handler still runs. They count as
+  /// active, or calling and cancelling in a loop would run any number.
+  final Set<_ActiveServerCall> _cancelledUnary = {};
+
+  /// Server streams that were cancelled and have not stopped. A stream stops
+  /// at its next event, which a quiet one may not have for long, so they do
+  /// not count as active.
+  final Set<_ActiveServerCall> _stoppingStreams = {};
+  static const _maxStoppingStreams = 1024;
+
   final Completer<void> _done = Completer<void>();
   StreamSubscription<Object?>? _incoming;
   bool _closed = false;
@@ -278,7 +295,7 @@ final class _RpcWebSocketConnection {
       case RpcWebSocketCallFrame():
         _start(frame);
       case RpcWebSocketCancelFrame(:final id):
-        unawaited(_cancel(id));
+        _cancel(id);
       case RpcWebSocketSendFrame(:final id, :final data):
         _receiveInput(id, data);
       case RpcWebSocketEndFrame(:final id):
@@ -306,7 +323,9 @@ final class _RpcWebSocketConnection {
       _rejectDuplicate(frame.id);
       return;
     }
-    if (_calls.length >= options.maxActiveCallsPerConnection) {
+    if (_calls.length + _cancelledUnary.length >=
+            options.maxActiveCallsPerConnection ||
+        _stoppingStreams.length >= _maxStoppingStreams) {
       _sendError(
         frame.id,
         RpcException.resourceExhausted(
@@ -353,7 +372,7 @@ final class _RpcWebSocketConnection {
     final call = _ActiveServerCall(
       method: frame.method,
       observation: _observe(frame),
-      streaming: frame.kind != RpcWebSocketCallKind.unary,
+      kind: frame.kind,
     );
     _calls[frame.id] = call;
     final context = baseContext.copyWith(
@@ -537,9 +556,7 @@ final class _RpcWebSocketConnection {
   }
 
   void _rejectDuplicate(String id) {
-    final existing = _removeCall(id, disconnected: true);
-    existing?.cancellation.cancel();
-    if (existing != null) unawaited(_stop(id, existing));
+    _cancel(id);
     _sendError(
       id,
       RpcException.conflict('RPC call id "$id" is already active.'),
@@ -575,6 +592,7 @@ final class _RpcWebSocketConnection {
         );
       }
     } finally {
+      _cancelledUnary.remove(call);
       if (_isActive(id, call)) {
         _removeCall(id);
       }
@@ -768,13 +786,16 @@ final class _RpcWebSocketConnection {
     unawaited(_finish(id, call));
   }
 
-  Future<void> _cancel(String id) async {
+  void _cancel(String id) {
     final call = _removeCall(id, disconnected: true);
     if (call == null) {
       return;
     }
+    if (call.kind == RpcWebSocketCallKind.unary) {
+      _cancelledUnary.add(call);
+    }
     call.cancellation.cancel();
-    await _stop(id, call);
+    unawaited(_stop(id, call));
   }
 
   Future<void> _finish(String id, _ActiveServerCall call) async {
@@ -863,6 +884,9 @@ final class _RpcWebSocketConnection {
   /// the procedure's, so it is reported.
   Future<void> _stop(String id, _ActiveServerCall call) async {
     final subscription = call.subscription;
+    if (call.kind == RpcWebSocketCallKind.stream) {
+      _stoppingStreams.add(call);
+    }
     try {
       subscription?.resume();
       await subscription?.cancel();
@@ -871,6 +895,8 @@ final class _RpcWebSocketConnection {
         return;
       }
       reportError(error, stackTrace, rpcMethod: call.method, callId: id);
+    } finally {
+      _stoppingStreams.remove(call);
     }
   }
 }
@@ -899,13 +925,13 @@ final class _ActiveServerCall {
   _ActiveServerCall({
     required this.method,
     required this.observation,
-    required this.streaming,
+    required this.kind,
   }) : _watch = observation == null ? null : (Stopwatch()..start());
 
   final String method;
   final RpcCancellationSource cancellation = RpcCancellationSource();
   final RpcCallObservation? observation;
-  final bool streaming;
+  final RpcWebSocketCallKind kind;
   final Stopwatch? _watch;
   StreamSubscription<Object?>? subscription;
 
@@ -933,7 +959,7 @@ final class _ActiveServerCall {
       observation.end(
         RpcObservedCallEnd(
           elapsed: watch.elapsed,
-          streaming: streaming,
+          streaming: kind != RpcWebSocketCallKind.unary,
           disconnected: disconnected,
           failed: failed,
         ),

@@ -195,7 +195,7 @@ no finding.
   event that can't be encoded. The error now goes to `onError`. A WebSocket
   connection also hung on closing, and so did shutdown, while a handler
   waited for an input; closing no longer waits for handlers.
-- [ ] **SEC-015 · P1 · Security:** `maxActiveCallsPerConnection` forgets a
+- [x] **SEC-015 · P1 · Security:** `maxActiveCallsPerConnection` forgets a
   call as soon as it is cancelled, though its handler still runs. A client
   that calls and cancels in a loop ran 2,000 handlers at once. Count a call
   until its handler ends.
@@ -249,6 +249,11 @@ no finding.
   uncaught error, `RpcLogger.close()` never completes and shutdown hangs.
 - [ ] **OBS-003 · P3 · Bug:** `/metrics` counts `uptime_seconds` from the
   first metrics request instead of the server's start.
+- [ ] **SEC-023 · P3 · Security:** The handler of a client or bidirectional
+  stream that is cancelled while it reads its inputs waits forever, as they
+  neither end nor fail. Such calls also don't count toward
+  `maxActiveCallsPerConnection` after a cancel. Fail the inputs with
+  `CANCELLED`, then count these calls like the others.
 
 ## Backlog
 
