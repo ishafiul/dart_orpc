@@ -334,7 +334,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
   `@EndsWith`, `@Contains`, and `@IsFile`.
 - [ ] **CORE-002 · P2 · Feature:** Add procedure-level interceptors with access to
   procedure metadata.
-- [ ] **AUTH-003 · P1 · Feature:** Authenticate browser WebSocket connections.
+- [x] **AUTH-003 · P1 · Feature:** Authenticate browser WebSocket connections.
   Browsers can't send handshake headers, and `RpcContext` doesn't expose the
   upgrade URL's query, so `JwtAuthGuard` can't read a token on a WebSocket
   call from Flutter web. Add a supported way (a query credential source fed
