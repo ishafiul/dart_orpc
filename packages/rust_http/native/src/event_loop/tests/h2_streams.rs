@@ -28,6 +28,8 @@ async fn connected(port: u16) -> Client {
     let socket = tokio::net::TcpStream::connect(("127.0.0.1", port))
         .await
         .unwrap();
+    // Else Nagle and delayed ACKs make big uploads crawl on Linux.
+    socket.set_nodelay(true).unwrap();
     h2_client(socket).await
 }
 
