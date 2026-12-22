@@ -98,11 +98,7 @@ void main() {
 
     test('When a call is cancelled Then the error is reported and the '
         'connection goes on', () async {
-      socket.add(
-        const RpcWebSocketFrameCodec().encode(
-          const RpcWebSocketCancelFrame('1'),
-        ),
-      );
+      socket.add(_cancel('1'));
       await _until(() => server.errors.isNotEmpty);
 
       expect(server.errors, [isA<StateError>()]);
@@ -180,6 +176,53 @@ void main() {
       await _until(() => server.handler.activeConnections == 0);
     });
   });
+
+  group('Given a cancelled call whose handler still runs', () {
+    late _Server server;
+    late WebSocket socket;
+    late StreamIterator<Object?> frames;
+    late List<Completer<Object?>> handlers;
+
+    setUp(() async {
+      handlers = [];
+      server = await _Server.start(
+        procedures: [
+          _unary('wait', () {
+            final handler = Completer<Object?>();
+            handlers.add(handler);
+            return handler.future;
+          }),
+        ],
+      );
+      socket = await server.connect();
+      frames = StreamIterator(socket.map(_decode));
+      socket.add(_call('1', 'wait'));
+      await _until(() => handlers.length == 1);
+      socket.add(_cancel('1'));
+    });
+
+    for (final (name, finish) in <(String, void Function(Completer<Object?>))>[
+      ('completes', (handler) => handler.complete('old')),
+      ('fails', (handler) => handler.completeError(StateError('old'))),
+    ]) {
+      test('When its id is reused and it $name Then the new call gets its own '
+          'result', () async {
+        socket.add(_call('1', 'wait'));
+        await _until(() => handlers.length == 2);
+
+        finish(handlers.first);
+        await pumpEventQueue();
+        handlers.last.complete('new');
+
+        expect(await _next(frames), {
+          'type': 'result',
+          'id': '1',
+          'data': 'new',
+        });
+        expect(server.errors, isEmpty);
+      });
+    }
+  });
 }
 
 Future<void> _until(bool Function() condition) async {
@@ -198,12 +241,31 @@ String _call(
   RpcWebSocketCallFrame(id: id, kind: kind, method: method),
 );
 
+String _cancel(String id) =>
+    const RpcWebSocketFrameCodec().encode(RpcWebSocketCancelFrame(id));
+
 Object? _decode(Object? message) => jsonDecode(message! as String);
 
 Future<Object?> _next(StreamIterator<Object?> frames) async {
   expect(await frames.moveNext().timeout(const Duration(seconds: 2)), isTrue);
   return frames.current;
 }
+
+RpcUnaryProcedure<Object?, Object?> _unary(
+  String method,
+  Future<Object?> Function() handler,
+) => RpcUnaryProcedure(
+  method: method,
+  metadata: ProcedureMetadata(
+    rpcMethod: method,
+    controllerNamespace: 'test',
+    methodName: method,
+    outputTypeCode: 'Object?',
+  ),
+  decodeInput: (input) => input,
+  encodeOutput: (output) => output,
+  handler: (_, _) => handler(),
+);
 
 RpcStreamProcedure<Object?, Object?> _stream(
   String method,

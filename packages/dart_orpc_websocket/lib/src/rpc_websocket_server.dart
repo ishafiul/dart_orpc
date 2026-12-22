@@ -367,7 +367,7 @@ final class _RpcWebSocketConnection {
     void dispatch() {
       switch (frame.kind) {
         case RpcWebSocketCallKind.unary:
-          unawaited(_runUnary(frame.id, context, request));
+          unawaited(_runUnary(frame.id, call, context, request));
         case RpcWebSocketCallKind.stream:
           _runStream(
             frame.id,
@@ -411,6 +411,12 @@ final class _RpcWebSocketConnection {
     }
   }
 
+  /// Whether [call] still runs as [id]. A cancelled call's handler may go on
+  /// while the client uses the id for another call, which must not get what
+  /// the first one sends.
+  bool _isActive(String id, _ActiveServerCall call) =>
+      identical(_calls[id], call);
+
   _ActiveServerCall? _removeCall(String id, {bool disconnected = false}) {
     final call = _calls.remove(id);
     call?.end(disconnected: disconnected);
@@ -432,7 +438,7 @@ final class _RpcWebSocketConnection {
     final inputs = call.inputs = _CallInputs(
       window,
       onListen: () {
-        if (_calls.containsKey(id)) {
+        if (_isActive(id, call)) {
           _send(id, RpcWebSocketPullFrame(id: id, count: window));
         }
       },
@@ -440,7 +446,7 @@ final class _RpcWebSocketConnection {
     final consumed = inputs.controller.stream.map((input) {
       // Grant in batches of half a window, so pull frames stay rare.
       if (++inputs.consumedSinceGrant >= (window / 2).ceil() &&
-          _calls.containsKey(id)) {
+          _isActive(id, call)) {
         inputs.granted += inputs.consumedSinceGrant;
         _send(
           id,
@@ -527,7 +533,7 @@ final class _RpcWebSocketConnection {
     if (call == null) return;
     call.cancellation.cancel();
     _sendError(id, error);
-    unawaited(_finish(id));
+    unawaited(_finish(id, call));
   }
 
   void _rejectDuplicate(String id) {
@@ -542,12 +548,13 @@ final class _RpcWebSocketConnection {
 
   Future<void> _runUnary(
     String id,
+    _ActiveServerCall call,
     RpcContext context,
     RpcRequest request,
   ) async {
     try {
       final result = await procedures.dispatchUnary(context, request);
-      if (_calls.containsKey(id) && !context.cancellation.isCancelled) {
+      if (_isActive(id, call) && !context.cancellation.isCancelled) {
         if (!_send(id, RpcWebSocketResultFrame(id: id, data: result))) {
           _sendError(
             id,
@@ -559,8 +566,8 @@ final class _RpcWebSocketConnection {
         }
       }
     } on Object catch (error, stackTrace) {
-      if (_calls.containsKey(id)) {
-        _reportCallFailure(error, stackTrace, id, request.method);
+      if (_isActive(id, call)) {
+        _reportCallFailure(error, stackTrace, id, call);
         _sendError(
           id,
           _asRpcException(error, stackTrace),
@@ -568,7 +575,9 @@ final class _RpcWebSocketConnection {
         );
       }
     } finally {
-      _removeCall(id);
+      if (_isActive(id, call)) {
+        _removeCall(id);
+      }
     }
   }
 
@@ -614,10 +623,10 @@ final class _RpcWebSocketConnection {
     RpcWebSocketFrame? completion,
   }) {
     void fail(Object error, StackTrace stackTrace) {
-      if (_calls.containsKey(id)) {
-        _reportCallFailure(error, stackTrace, id, method);
+      if (_isActive(id, call)) {
+        _reportCallFailure(error, stackTrace, id, call);
         _sendError(id, _asRpcException(error, stackTrace), rpcMethod: method);
-        unawaited(_finish(id));
+        unawaited(_finish(id, call));
       }
     }
 
@@ -631,7 +640,7 @@ final class _RpcWebSocketConnection {
           return;
         }
         if (!sent) {
-          unawaited(_overflow(id));
+          _overflow(id, call);
           return;
         }
         if (_writer.isConnectionAtCapacity) {
@@ -645,7 +654,7 @@ final class _RpcWebSocketConnection {
       },
       onError: fail,
       onDone: () {
-        if (_calls.containsKey(id)) {
+        if (_isActive(id, call)) {
           if (completion != null && !_send(id, completion)) {
             _sendError(
               id,
@@ -655,7 +664,7 @@ final class _RpcWebSocketConnection {
               rpcMethod: method,
             );
           }
-          unawaited(_finish(id));
+          unawaited(_finish(id, call));
         }
       },
       cancelOnError: false,
@@ -746,20 +755,17 @@ final class _RpcWebSocketConnection {
     );
   }
 
-  Future<void> _overflow(String id) async {
-    final call = _calls[id];
-    if (call == null) {
+  void _overflow(String id, _ActiveServerCall call) {
+    if (!_isActive(id, call)) {
       return;
     }
-    call.cancellation.cancel();
-    await _stop(id, call);
     _sendError(
       id,
       RpcException.resourceExhausted(
         'RPC stream output exceeded the configured buffer limit.',
       ),
     );
-    _removeCall(id);
+    unawaited(_finish(id, call));
   }
 
   Future<void> _cancel(String id) async {
@@ -771,11 +777,11 @@ final class _RpcWebSocketConnection {
     await _stop(id, call);
   }
 
-  Future<void> _finish(String id) async {
-    final call = _removeCall(id);
-    if (call == null) {
+  Future<void> _finish(String id, _ActiveServerCall call) async {
+    if (!_isActive(id, call)) {
       return;
     }
+    _removeCall(id);
     call.cancellation.cancel();
     await _stop(id, call);
   }
@@ -837,11 +843,11 @@ final class _RpcWebSocketConnection {
     Object error,
     StackTrace stackTrace,
     String id,
-    String method,
+    _ActiveServerCall call,
   ) {
-    _calls[id]?.recordError(error, stackTrace);
+    call.recordError(error, stackTrace);
     if (error is RpcException && error.diagnostic == null) return;
-    reportError(error, stackTrace, rpcMethod: method, callId: id);
+    reportError(error, stackTrace, rpcMethod: call.method, callId: id);
   }
 
   /// [error] for the client, mapped by the app's [RpcErrorMapper] from the
