@@ -20,7 +20,8 @@ Builder dartOrpcModuleBuilder(BuilderOptions options) =>
     LibraryBuilder(RpcModuleGenerator(), generatedExtension: '.orpc.dart');
 
 /// Writes a browser-safe contract package (DTOs and typed clients) into the
-/// `contract/` directory of a server package. Off until `package_name` is set.
+/// `output` directory of a server package, `contract/` by default. Off until
+/// `package_name` is set.
 Builder dartOrpcContractBuilder(BuilderOptions options) =>
     ContractPackageBuilder(ContractPackageOptions.fromBuilderOptions(options));
 

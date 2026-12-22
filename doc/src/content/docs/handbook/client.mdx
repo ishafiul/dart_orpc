@@ -202,7 +202,7 @@ Retrying failed connections is your decision, because the call may have run. Pas
 
 ## TypeScript clients
 
-Turn on the [`dart_orpc_typescript` builder](/dart-orpc/guides/code-generation#typescript) and the server's build writes `typescript/client.ts`. It needs only `fetch`, so it runs in browsers, Node, Deno and Bun:
+Turn on the [`dart_orpc_typescript` builder](/dart-orpc/guides/code-generation#typescript) and the server's build writes `typescript/client.ts`, or the path set with `output`. It needs only `fetch`, so it runs in browsers, Node, Deno and Bun:
 
 ```ts
 import { createClient, RpcError } from './client.ts';
