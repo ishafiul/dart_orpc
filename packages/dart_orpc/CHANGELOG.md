@@ -1,3 +1,9 @@
+## 0.1.0-dev.23
+
+ - **FIX**(rust_http): report a client that leaves a quiet stream.
+ - **FEAT**(client,http): batch unary RPC calls (CLIENT-003).
+ - **FEAT**(core): add optional string and boolean EnvReader helpers.
+
 ## 0.1.0-dev.22
 
  - **FIX**(dart_orpc): Bind app metadata in InMemoryRpcTransport stream calls.

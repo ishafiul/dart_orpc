@@ -1,3 +1,25 @@
+## 0.1.0-dev.22
+
+> Note: This release has breaking changes.
+
+ - **REFACTOR**(http): split rpc_http_app.dart and break up its request handling.
+ - **REFACTOR**(http): split rpc_http_handler.dart into message, routing and endpoint libraries.
+ - **FIX**(rust_http): report a client that leaves a quiet stream.
+ - **FIX**(http): accept every method and header for a CORS wildcard.
+ - **FIX**(http): send download names outside ASCII.
+ - **FIX**(websocket): hold the connection limit and shutdown during an upgrade.
+ - **FIX**(http): count the metrics uptime from the start of the app.
+ - **FIX**(http): send the right content type for modules, wasm, fonts and more.
+ - **FIX**(http): compare the docs credentials in constant time.
+ - **FIX**(http): stop blaming the body for every FormatException.
+ - **FIX**(http): answer 400 for a malformed escape in an RPC path.
+ - **FIX**(http): read a request target that starts with // as a path.
+ - **FIX**(http): answer 404 for static paths that name no file.
+ - **FIX**(core): report errors of a stream's cleanup instead of leaving them uncaught.
+ - **FEAT**(rust_http): stream HTTP/2 request bodies, gzip off-thread and serve WebSockets over HTTP/2.
+ - **FEAT**(client,http): batch unary RPC calls (CLIENT-003).
+ - **BREAKING** **FIX**(http): hide dotfiles from static file serving.
+
 ## 0.1.0-dev.21
 
 > Note: This release has breaking changes.

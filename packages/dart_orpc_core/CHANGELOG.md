@@ -1,3 +1,12 @@
+## 0.1.0-dev.14
+
+ - **FIX**(generator): support header fields that are not strings over RPC.
+ - **FIX**(core): do not let a broken input stream look like a complete one.
+ - **FIX**(core): report errors of a stream's cleanup instead of leaving them uncaught.
+ - **FEAT**(core): add procedure interceptors.
+ - **FEAT**(openapi): add summaries, deprecation, examples and the remaining Luthor rules.
+ - **FEAT**(auth): add an optional mode to the JWT and API key guards.
+
 ## 0.1.0-dev.13
 
 > Note: This release has breaking changes.

@@ -1,3 +1,9 @@
+## 0.1.0-dev.12
+
+ - **FIX**(logger): export attributes that are NaN or infinite.
+ - **FIX**(logger): survive an exporter that breaks its isolate.
+ - **FIX**(logger): escape and shorten what clients put in the logs.
+
 ## 0.1.0-dev.11
 
 > Note: This release has breaking changes.

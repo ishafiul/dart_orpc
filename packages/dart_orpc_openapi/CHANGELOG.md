@@ -1,3 +1,9 @@
+## 0.1.0-dev.15
+
+ - **FIX**(openapi): pin the docs script to a version and an integrity hash.
+ - **FEAT**(openapi): add summaries, deprecation, examples and the remaining Luthor rules.
+ - **FEAT**(auth): add an optional mode to the JWT and API key guards.
+
 ## 0.1.0-dev.14
 
 > Note: This release has breaking changes.

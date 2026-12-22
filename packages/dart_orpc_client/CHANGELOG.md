@@ -1,3 +1,10 @@
+## 0.1.0-dev.15
+
+ - **FIX**(client): cancel a paused stream at once.
+ - **FIX**(client): ignore WebSocket frames for calls that have ended.
+ - **FEAT**(client,http): batch unary RPC calls (CLIENT-003).
+ - **FEAT**(websocket): let clients send their bearer token in a message.
+
 ## 0.1.0-dev.14
 
  - **FEAT**: Stream server-stream procedures over HTTP with HttpRpcTransport (TRANSPORT-007).

@@ -1,3 +1,14 @@
+## 0.1.0-dev.23
+
+ - **FIX**(websocket): slow streams down for a client that reads slowly.
+ - **FIX**(websocket): hold the connection limit and shutdown during an upgrade.
+ - **FIX**(websocket): count cancelled calls until their handler ends.
+ - **FIX**(websocket): keep a cancelled call away from the next call with its id.
+ - **FIX**(core): report errors of a stream's cleanup instead of leaving them uncaught.
+ - **FIX**(websocket): fail only the call whose event cannot be sent.
+ - **FIX**(websocket): keep a long client frame type from stopping the server.
+ - **FEAT**(websocket): let clients send their bearer token in a message.
+
 ## 0.1.0-dev.22
 
 > Note: This release has breaking changes.
