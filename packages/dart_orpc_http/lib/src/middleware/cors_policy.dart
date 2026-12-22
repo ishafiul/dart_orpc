@@ -53,13 +53,12 @@ final class CompiledCorsPolicy {
     if (origin != null && method != null) {
       final denied =
           !_allowsOrigin(origin) ||
-          !_methods.contains(method.toUpperCase()) ||
+          !_allows(_methods, method.toUpperCase()) ||
           (requestedHeaders != null &&
               requestedHeaders
                   .split(',')
-                  .any(
-                    (value) => !_headers.contains(value.trim().toLowerCase()),
-                  ));
+                  .map((value) => value.trim().toLowerCase())
+                  .any((name) => name.isNotEmpty && !_allows(_headers, name)));
       if (denied)
         return rpcHttpErrorResponse(
           RpcException.forbidden('CORS preflight rejected.'),
@@ -132,6 +131,11 @@ final class CompiledCorsPolicy {
       _origins.contains(origin) ||
       _originPredicate?.call(origin) == true ||
       (_allowOrigin != '*' && _allowOrigin == origin);
+
+  /// Whether [names] lists [name], or everything with `*`. Browsers read `*`
+  /// as a plain name when credentials are allowed.
+  bool _allows(Set<String> names, String name) =>
+      names.contains(name) || (!_allowCredentials && names.contains('*'));
 
   bool _allowsOrigin(String origin) =>
       _origins.contains(origin) ||

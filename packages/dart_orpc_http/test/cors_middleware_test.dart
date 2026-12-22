@@ -214,5 +214,63 @@ void main() {
       expect(response.headers['access-control-expose-headers'], 'X-Exposed');
       expect(response.headers['access-control-max-age'], '3600');
     });
+
+    group('preflight with wildcards', () {
+      Future<RpcHttpResponse> preflight(
+        CorsOptions options, {
+        String method = 'PURGE',
+        String headers = 'x-tenant-id, x-trace',
+      }) async => createCorsMiddleware(options)(next)(
+        RpcHttpRequest(
+          method: 'OPTIONS',
+          path: '/',
+          headers: {
+            'origin': 'https://app.example',
+            'access-control-request-method': method,
+            'access-control-request-headers': headers,
+          },
+        ),
+      );
+
+      test('"*" allows every method and header', () async {
+        final response = await preflight(
+          const CorsOptions(allowMethods: ['*'], allowHeaders: ['*']),
+        );
+        expect(response.statusCode, HttpStatus.noContent);
+        expect(response.headers['access-control-allow-methods'], '*');
+        expect(response.headers['access-control-allow-headers'], '*');
+      });
+
+      test('"*" in one list does not open the other', () async {
+        for (final options in const [
+          CorsOptions(allowMethods: ['*']),
+          CorsOptions(allowHeaders: ['*']),
+        ]) {
+          final response = await preflight(options);
+          expect(response.statusCode, HttpStatus.forbidden);
+        }
+      });
+
+      test('"*" is only a name with credentials, as browsers read it', () async {
+        final response = await preflight(
+          const CorsOptions(
+            allowOrigin: 'https://app.example',
+            allowCredentials: true,
+            allowMethods: ['*'],
+            allowHeaders: ['*'],
+          ),
+        );
+        expect(response.statusCode, HttpStatus.forbidden);
+      });
+
+      test('an empty header list asks for nothing', () async {
+        final response = await preflight(
+          const CorsOptions(),
+          method: 'GET',
+          headers: '',
+        );
+        expect(response.statusCode, HttpStatus.noContent);
+      });
+    });
   });
 }
