@@ -252,6 +252,15 @@ void main() {
       expect(schemas['RpcErrorResponse'], isNotNull);
     });
 
+    test('When the docs page loads a script then its version and hash are '
+        'pinned', () {
+      final html = createScalarHtml(title: 'API');
+
+      expect(html, matches(RegExp(r'src="https://[^"]*@\d+\.\d+\.\d+/')));
+      expect(html, matches(RegExp('integrity="sha384-[A-Za-z0-9+/]{64}"')));
+      expect(html, contains('crossorigin="anonymous"'));
+    });
+
     test('When building Scalar docs HTML then it embeds the configured OpenAPI URL', () {
       final html = createScalarHtml(
         title: 'Example API Docs',
