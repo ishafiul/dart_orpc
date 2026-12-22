@@ -15,6 +15,28 @@ Packages with breaking changes:
 
 Packages with other changes:
 
+ - [`dart_orpc` - `v0.1.0-dev.24`](#dart_orpc---v010-dev24)
+
+---
+
+#### `dart_orpc` - `v0.1.0-dev.24`
+
+ - **DOCS**(dart_orpc): describe the package on pub.dev and mark the TypeScript client as released.
+ - **DOCS**(dart_orpc): rewrite the package README with setup, clients and benchmarks.
+
+
+## 2026-12-23
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
  - [`dart_orpc_generator` - `v0.1.0-dev.20`](#dart_orpc_generator---v010-dev20)
 
 ---
