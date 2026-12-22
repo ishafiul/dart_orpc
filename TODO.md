@@ -233,7 +233,7 @@ no finding.
 - [ ] **AUTH-007 · P2 · Bug:** Keys without the optional `alg` in a JWKS
   are skipped, so tokens of providers that leave it out are all refused.
   One duplicate `kid` fails the whole set.
-- [ ] **SEC-021 · P3 · Security:** A malformed JWK's error message contains
+- [x] **SEC-021 · P3 · Security:** A malformed JWK's error message contains
   the secret `k` value, which can end up in logs.
 - [ ] **SEC-022 · P3 · Security:** The docs basic auth compares the
   password with `!=`, which takes longer the more of it matches.

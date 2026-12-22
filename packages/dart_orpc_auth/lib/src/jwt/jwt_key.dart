@@ -106,15 +106,16 @@ final class JwtKey {
   /// The algorithm is the key's `alg`, or [algorithm] when it has none; the
   /// id is its `kid`. Throws an [ArgumentError] for a malformed key, one
   /// that is not for signatures (`use` other than `sig`), or one whose
-  /// algorithm is missing, unsupported or doesn't fit the key.
+  /// algorithm is missing, unsupported or doesn't fit the key. The error holds
+  /// no key material.
   factory JwtKey.fromJwk(JsonObject jwk, {JwtAlgorithm? algorithm}) {
     String member(String name) => switch (jwk[name]) {
       final String value when value.isNotEmpty => value,
-      _ => throw ArgumentError.value(jwk, 'jwk', 'needs a "$name" string'),
+      _ => throw ArgumentError.value('<jwk>', 'jwk', 'needs a "$name" string'),
     };
 
     if (jwk['use'] case final Object use when use != 'sig') {
-      throw ArgumentError.value(jwk, 'jwk', 'is not a signature key');
+      throw ArgumentError.value('<jwk>', 'jwk', 'is not a signature key');
     }
     final resolved = switch (jwk['alg']) {
       null => algorithm,
@@ -131,7 +132,7 @@ final class JwtKey {
     final id = switch (jwk['kid']) {
       null => null,
       final String kid => kid,
-      _ => throw ArgumentError.value(jwk, 'jwk', '"kid" must be a string'),
+      _ => throw ArgumentError.value('<jwk>', 'jwk', '"kid" must be a string'),
     };
     final kty = member('kty');
     final expectedKty = switch (resolved.keyType) {
@@ -180,10 +181,10 @@ final class JwtKey {
             _unsigned(_base64UrlBytes(member('y'), 'y')),
           );
         } on Object {
-          throw ArgumentError.value(jwk, 'jwk', 'is not a point on $crv');
+          throw ArgumentError.value('<jwk>', 'jwk', 'is not a point on $crv');
         }
         if (!_isOnCurve(point, domain.curve)) {
-          throw ArgumentError.value(jwk, 'jwk', 'is not a point on $crv');
+          throw ArgumentError.value('<jwk>', 'jwk', 'is not a point on $crv');
         }
         return JwtKey._(
           resolved,
@@ -278,10 +279,10 @@ String? _curveOf(String? domainName) => switch (domainName) {
 };
 
 /// [value] decoded as unpadded base64url, or an [ArgumentError] naming
-/// [member].
+/// [member]. The value stays out of the error: `k` is the secret itself.
 Uint8List _base64UrlBytes(String value, String member) =>
     decodeBase64Url(value) ??
-    (throw ArgumentError.value(value, member, 'is not base64url'));
+    (throw ArgumentError.value('<jwk>', 'jwk', '"$member" is not base64url'));
 
 /// Whether [point] satisfies y² = x³ + ax + b, so a crafted JWK can't
 /// smuggle in a point off the curve (an invalid-curve attack).
