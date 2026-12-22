@@ -315,6 +315,12 @@ After the Rust sources change, and before publishing the package:
 2. In `packages/rust_http`, run `dart run tool/prebuilt.dart update` and
    commit `lib/src/native_build/prebuilt_manifest.dart`.
 
+GitHub's `macos-latest` runners can queue for a long time. To build
+macos-arm64 on an Apple Silicon Mac instead, register it as a repository
+runner with the label `rust-http-release` (`--ephemeral` unregisters it after
+one job), and run the workflow with `macos_arm64_runner: self-hosted`. Only a
+manual run can choose it, so pull requests never reach that Mac.
+
 Fuzzing needs nightly Rust and `cargo install cargo-fuzz`:
 
 ```bash
