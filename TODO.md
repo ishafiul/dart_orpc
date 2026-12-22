@@ -237,7 +237,7 @@ no finding.
   the secret `k` value, which can end up in logs.
 - [ ] **SEC-022 · P3 · Security:** The docs basic auth compares the
   password with `!=`, which takes longer the more of it matches.
-- [ ] **HTTP-016 · P3 · Bug:** Static files with the extensions `.mjs`,
+- [x] **HTTP-016 · P3 · Bug:** Static files with the extensions `.mjs`,
   `.wasm`, `.webp`, `.woff2` and others are sent as
   `application/octet-stream`; browsers refuse such modules.
 - [ ] **HTTP-017 · P3 · Bug:** Any `FormatException` thrown while handling

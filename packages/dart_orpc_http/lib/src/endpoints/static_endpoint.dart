@@ -243,16 +243,40 @@ String _trimTrailingSeparator(String path, {required String separator}) {
 }
 
 String _contentTypeOf(String path) =>
-    switch (path.split('.').lastOrNull?.toLowerCase()) {
-      'html' => 'text/html; charset=utf-8',
-      'js' => 'application/javascript; charset=utf-8',
-      'css' => 'text/css; charset=utf-8',
-      'json' => 'application/json; charset=utf-8',
-      'png' => 'image/png',
-      'jpg' || 'jpeg' => 'image/jpeg',
-      'gif' => 'image/gif',
-      'svg' => 'image/svg+xml',
-      'ico' => 'image/x-icon',
-      'txt' => 'text/plain; charset=utf-8',
-      _ => 'application/octet-stream',
-    };
+    _contentTypes[path.split('.').last.toLowerCase()] ??
+    'application/octet-stream';
+
+/// What browsers load from a web app. They refuse a module or a stylesheet of
+/// another type.
+const _contentTypes = {
+  'html': 'text/html; charset=utf-8',
+  'htm': 'text/html; charset=utf-8',
+  'js': 'application/javascript; charset=utf-8',
+  'mjs': 'application/javascript; charset=utf-8',
+  'css': 'text/css; charset=utf-8',
+  'json': 'application/json; charset=utf-8',
+  'map': 'application/json; charset=utf-8',
+  'webmanifest': 'application/manifest+json; charset=utf-8',
+  'wasm': 'application/wasm',
+  'txt': 'text/plain; charset=utf-8',
+  'md': 'text/markdown; charset=utf-8',
+  'csv': 'text/csv; charset=utf-8',
+  'xml': 'application/xml; charset=utf-8',
+  'pdf': 'application/pdf',
+  'png': 'image/png',
+  'jpg': 'image/jpeg',
+  'jpeg': 'image/jpeg',
+  'gif': 'image/gif',
+  'webp': 'image/webp',
+  'avif': 'image/avif',
+  'svg': 'image/svg+xml',
+  'ico': 'image/x-icon',
+  'woff': 'font/woff',
+  'woff2': 'font/woff2',
+  'ttf': 'font/ttf',
+  'otf': 'font/otf',
+  'mp3': 'audio/mpeg',
+  'wav': 'audio/wav',
+  'mp4': 'video/mp4',
+  'webm': 'video/webm',
+};
