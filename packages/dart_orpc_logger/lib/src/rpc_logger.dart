@@ -221,13 +221,25 @@ final class RpcLogger implements RpcObserver {
     return _worker ??= ExportWorker.spawn(
       exporters,
       exportTimeout: exportTimeout,
+      onUncaughtError: (error, stackTrace) =>
+          _reportWorkerFailures([(error, stackTrace)]),
     );
+  }
+
+  /// Counts a failed export and tells [onExportError], whose own failure must
+  /// not stop the logger.
+  void _reportExportError(Object error, StackTrace stackTrace) {
+    _exportFailures++;
+    try {
+      onExportError?.call(error, stackTrace);
+    } on Object {
+      return;
+    }
   }
 
   void _reportWorkerFailures(List<(String, String)> failures) {
     for (final (message, stackTrace) in failures) {
-      _exportFailures++;
-      onExportError?.call(
+      _reportExportError(
         RpcExportFailure(message),
         StackTrace.fromString(stackTrace),
       );
@@ -246,8 +258,7 @@ final class RpcLogger implements RpcObserver {
     try {
       await exporter.export(batch).timeout(exportTimeout);
     } on Object catch (error, stackTrace) {
-      _exportFailures++;
-      onExportError?.call(error, stackTrace);
+      _reportExportError(error, stackTrace);
     }
   }
 
@@ -270,8 +281,7 @@ final class RpcLogger implements RpcObserver {
       try {
         await exporter.shutdown().timeout(exportTimeout);
       } on Object catch (error, stackTrace) {
-        _exportFailures++;
-        onExportError?.call(error, stackTrace);
+        _reportExportError(error, stackTrace);
       }
     }
   }

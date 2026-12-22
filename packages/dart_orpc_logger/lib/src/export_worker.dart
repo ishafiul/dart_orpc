@@ -16,20 +16,26 @@ final class RpcExportFailure implements Exception {
 /// Runs exporters in their own isolate, so formatting and I/O never take CPU
 /// time from the isolate that serves requests.
 final class ExportWorker {
-  ExportWorker._(this._replies, this._commands) {
+  ExportWorker._(this._replies, this._commands, this._onUncaughtError) {
     _replies.handler = _onReply;
   }
 
   final RawReceivePort _replies;
   final SendPort _commands;
+  final void Function(String error, String stackTrace) _onUncaughtError;
   final Map<int, Completer<List<(String, String)>>> _pending = {};
   var _nextId = 0;
+  var _stopped = false;
 
   /// Starts a worker that owns [exporters]. Returns null when the exporters
   /// cannot move to another isolate, such as one holding an open `IOSink`.
+  ///
+  /// An error that an exporter leaves uncaught goes to [onUncaughtError], and
+  /// the worker goes on.
   static Future<ExportWorker?> spawn(
     List<RpcTelemetryExporter> exporters, {
     required Duration exportTimeout,
+    required void Function(String error, String stackTrace) onUncaughtError,
   }) async {
     final ready = Completer<SendPort>();
     final replies = RawReceivePort();
@@ -39,18 +45,21 @@ final class ExportWorker {
       }
     };
     try {
-      await Isolate.spawn(_workerMain, (
-        replies.sendPort,
-        exporters,
-        exportTimeout,
-      ), debugName: 'dart_orpc_logger export');
+      await Isolate.spawn(
+        _workerMain,
+        (replies.sendPort, exporters, exportTimeout),
+        errorsAreFatal: false,
+        onError: replies.sendPort,
+        onExit: replies.sendPort,
+        debugName: 'dart_orpc_logger export',
+      );
     } on ArgumentError {
       replies.close();
       return null;
     }
     final commands = await ready.future;
     replies.keepIsolateAlive = false;
-    return ExportWorker._(replies, commands);
+    return ExportWorker._(replies, commands, onUncaughtError);
   }
 
   /// Exports [batch] in the worker. Returns the failures as error and
@@ -66,6 +75,7 @@ final class ExportWorker {
   }
 
   Future<List<(String, String)>> _request(RpcTelemetryBatch? batch) {
+    if (_stopped) return Future.value(_stoppedFailures);
     final id = _nextId++;
     final reply = Completer<List<(String, String)>>();
     _pending[id] = reply;
@@ -74,12 +84,24 @@ final class ExportWorker {
     return reply.future;
   }
 
+  static const _stoppedFailures = [('The export isolate stopped.', '')];
+
   void _onReply(Object? message) {
-    if (message case (final int id, final List<(String, String)> failures)) {
-      _pending.remove(id)?.complete(failures);
-      if (_pending.isEmpty) {
-        _replies.keepIsolateAlive = false;
-      }
+    switch (message) {
+      case (final int id, final List<(String, String)> failures):
+        _pending.remove(id)?.complete(failures);
+      case [final String error, final String? stackTrace]:
+        _onUncaughtError(error, stackTrace ?? '');
+      case null:
+        // The isolate exited: it answers nothing any more.
+        _stopped = true;
+        for (final reply in _pending.values) {
+          reply.complete(_stoppedFailures);
+        }
+        _pending.clear();
+    }
+    if (_pending.isEmpty) {
+      _replies.keepIsolateAlive = false;
     }
   }
 }
