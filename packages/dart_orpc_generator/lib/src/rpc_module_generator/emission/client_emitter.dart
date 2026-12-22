@@ -297,10 +297,25 @@ String _clientCallOptionsExpression(
   final entries = headerParameters
       .map(
         (parameter) =>
-            "'${_escapeDartString(parameter.wireName)}': $requestOptionsName.${parameter.parameterName}",
+            "'${_escapeDartString(parameter.wireName)}': ${_clientHeaderTextExpression(parameter, '$requestOptionsName.${parameter.parameterName}')}",
       )
       .join(', ');
   return 'RpcCallOptions(headers: {...?$requestOptionsName.call?.headers, $entries}, bearerToken: $requestOptionsName.call?.bearerToken)';
+}
+
+/// The header text of [value], an expression of [parameter]'s type: what the
+/// server's REST and RPC header decoding reads back.
+String _clientHeaderTextExpression(_ResolvedParameter parameter, String value) {
+  final restValue = parameter.restValue;
+  return switch (restValue?.kind) {
+    null || _RestScalarKind.string => value,
+    _RestScalarKind.integer ||
+    _RestScalarKind.number ||
+    _RestScalarKind.boolean => '$value.toString()',
+    _RestScalarKind.dateTime => '$value.toUtc().toIso8601String()',
+    _RestScalarKind.enumeration =>
+      'switch ($value) {${[for (final (name, jsonValue) in restValue!.enumConstants) "${parameter.typeCode}.$name => '${_escapeDartString('$jsonValue')}'"].join(', ')}}',
+  };
 }
 
 void _writeGeneratedExtension(

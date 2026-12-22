@@ -1,3 +1,4 @@
+import 'dto_schema_metadata.dart';
 import 'rpc_context.dart';
 import 'rpc_input_stream_procedure.dart';
 import 'rpc_exception.dart';
@@ -102,7 +103,7 @@ final class RpcProcedureRegistry {
 
   static Object? _bindHeaders(
     RpcContext context,
-    List<({String parameterName, String wireName})> headerBindings,
+    List<_HeaderBinding> headerBindings,
     Object? input,
   ) {
     if (headerBindings.isEmpty || input is! Map) return input;
@@ -110,7 +111,9 @@ final class RpcProcedureRegistry {
     final boundInput = <Object?, Object?>{...input};
     for (final binding in headerBindings) {
       final value = context.headerValue(binding.wireName);
-      if (value != null) boundInput[binding.parameterName] = value;
+      if (value != null) {
+        boundInput[binding.parameterName] = binding.decode(value);
+      }
     }
     return boundInput;
   }
@@ -137,11 +140,57 @@ final class _CompiledProcedure {
     : headerBindings = [
         for (final parameter in procedure.metadata.parameters)
           if (parameter.source == ProcedureParameterSourceKind.header)
-            (
-              parameterName: parameter.parameterName,
-              wireName: parameter.wireName.toLowerCase(),
-            ),
+            _HeaderBinding(parameter),
       ];
   final RegisteredRpcProcedure procedure;
-  final List<({String parameterName, String wireName})> headerBindings;
+  final List<_HeaderBinding> headerBindings;
+}
+
+/// An input field that a request header fills.
+final class _HeaderBinding {
+  _HeaderBinding(ProcedureParameterMetadata parameter)
+    : parameterName = parameter.parameterName,
+      wireName = parameter.wireName.toLowerCase(),
+      _valueType = parameter.valueType ?? _typeOf(parameter.typeCode);
+
+  final String parameterName;
+  final String wireName;
+  final DtoFieldType? _valueType;
+
+  static final _decimalInt = RegExp(r'^-?[0-9]+$');
+  static final _jsonNumber = RegExp(
+    r'^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$',
+  );
+
+  static DtoFieldType? _typeOf(String typeCode) =>
+      switch (typeCode.trim().replaceFirst(RegExp(r'\?$'), '')) {
+        'int' => const DtoIntegerType(),
+        'double' || 'num' => const DtoNumberType(),
+        'bool' => const DtoBooleanType(),
+        _ => null,
+      };
+
+  /// The JSON value [text] stands for, spelled as REST headers are.
+  ///
+  /// Text that is not a valid value stays as it is, for the DTO to reject.
+  Object decode(String text) {
+    final decoded = switch (_valueType) {
+      DtoIntegerType() when _decimalInt.hasMatch(text) => int.tryParse(text),
+      DtoNumberType() when _jsonNumber.hasMatch(text) => _finite(text),
+      DtoBooleanType() => switch (text.toLowerCase()) {
+        'true' || '1' => true,
+        'false' || '0' => false,
+        _ => null,
+      },
+      DtoEnumType(:final values) =>
+        values.where((value) => '$value' == text).firstOrNull,
+      _ => null,
+    };
+    return decoded ?? text;
+  }
+
+  static double? _finite(String text) {
+    final value = double.parse(text);
+    return value.isFinite ? value : null;
+  }
 }
