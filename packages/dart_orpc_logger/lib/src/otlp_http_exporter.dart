@@ -150,7 +150,10 @@ Map<String, Object?> _anyValue(Object value) => switch (value) {
   String() => {'stringValue': value},
   bool() => {'boolValue': value},
   int() => {'intValue': '$value'},
-  double() => {'doubleValue': value},
+  double() when value.isFinite => {'doubleValue': value},
+  // JSON has no such numbers; protobuf's JSON mapping spells them `NaN`,
+  // `Infinity` and `-Infinity`, as `toString` does.
+  double() => {'doubleValue': value.toString()},
   Iterable() => {
     'arrayValue': {
       'values': [

@@ -252,6 +252,38 @@ void main() {
       },
     );
 
+    test('When an attribute is not a finite number then the batch is still '
+        'sent', () async {
+      final exporter = RpcOtlpHttpExporter(endpoint: endpoint());
+      final batch = RpcTelemetryBatch(
+        resource: _resource,
+        logs: [
+          RpcLogRecord(
+            timestamp: _log.timestamp,
+            severity: _log.severity,
+            message: _log.message,
+            scope: _log.scope,
+            attributes: const {
+              'ratio': double.nan,
+              'limits': [double.negativeInfinity, 1.5],
+            },
+          ),
+        ],
+      );
+
+      await exporter.export(batch);
+      await exporter.shutdown();
+
+      expect(received, hasLength(1));
+      final body = jsonEncode(encodeOtlpLogs(batch));
+      // The spelling of the protobuf JSON mapping.
+      expect(body, contains('{"doubleValue":"NaN"}'));
+      expect(
+        body,
+        contains('[{"doubleValue":"-Infinity"},{"doubleValue":1.5}]'),
+      );
+    });
+
     test('When the collector rejects a batch then the export fails', () async {
       status = HttpStatus.serviceUnavailable;
       final exporter = RpcOtlpHttpExporter(endpoint: endpoint());

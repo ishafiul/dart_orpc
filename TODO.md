@@ -298,7 +298,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
 - [ ] **GEN-012 · P3 · Bug:** A quote or `$` in an RPC method name,
   controller namespace, REST path or parameter name ends up unescaped in the
   generated code, which then is not valid Dart.
-- [ ] **OBS-004 · P3 · Bug:** One `NaN` or infinite log attribute makes the
+- [x] **OBS-004 · P3 · Bug:** One `NaN` or infinite log attribute makes the
   OTLP exporter drop the whole batch.
 - [ ] **AUTH-008 · P3 · Bug:** A verified token whose `jti` is not a string
   throws a `TypeError` when `VerifiedJwt.id` is read, and an `exp` at the
