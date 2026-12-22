@@ -3,7 +3,7 @@
 use mio::{Interest, Token};
 
 use super::{EventLoop, H2_TOKEN};
-use crate::h2::{Preface, Turn};
+use crate::h2::{Http2, Preface, Turn};
 
 impl EventLoop {
     /// After a read: moves connection `index` to HTTP/2 when it starts it,
@@ -34,14 +34,21 @@ impl EventLoop {
         if self.http2.is_empty() {
             return;
         }
-        let mut turn = Turn {
+        let (http2, mut turn) = self.http2_turn();
+        http2.drive(&mut turn);
+    }
+
+    /// The HTTP/2 connections, and what they need from the loop.
+    pub(super) fn http2_turn(&mut self) -> (&mut Http2, Turn<'_>) {
+        let turn = Turn {
             outbox: &mut self.outbox,
             limits: &self.limits,
+            compressor: &mut self.compressor,
             date_line: self.date.bytes(),
             now: self.now,
             draining: self.draining,
         };
-        self.http2.drive(&mut turn);
+        (&mut self.http2, turn)
     }
 
     /// Moves connection `index` to HTTP/2: TLS negotiated `h2`, or the

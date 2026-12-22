@@ -92,14 +92,13 @@ cookies split over several headers are joined. A connection accepts up to
 crate (the one hyper uses), driven by the same event loop, with no async
 runtime.
 
-Current limits:
-
-- WebSocket upgrades stay on HTTP/1.1. Browsers open a separate HTTP/1.1
-  connection for them.
-- A request body is read whole, up to `maxBodySize`, before the handler
-  gets the request: `streamRequestBodies` applies to HTTP/1.1 only.
-- Responses that rust_http gzips are compressed on the loop's thread, not
-  on the helper thread that HTTP/1.1 uses.
+`streamRequestBodies` and gzip on the helper thread work as over HTTP/1.1.
+WebSockets do too: the server announces RFC 8441, so a client that already
+has an HTTP/2 connection may open a WebSocket on one of its streams with an
+extended `CONNECT`. The handler sees the `GET` upgrade request it knows, and
+`RustWebSocket.upgrade` accepts it. There is no `Upgrade`, `Connection` or
+`Sec-WebSocket-Key` header on such a request, so check
+`RustWebSocket.isUpgradeRequest(request)` instead of the headers.
 
 Try it with `curl --http2-prior-knowledge http://localhost:3000/` or
 `curl --http2 https://localhost:3443/`.
@@ -231,7 +230,9 @@ and the default of every limit and timeout.
   gets `408`, as over HTTP/1.1. A connection buffers at most the largest
   allowed body (and at least 16 MiB) across its streams; a stream that
   would pass that is refused with `REFUSED_STREAM`, which clients may
-  retry.
+  retry. With `streamRequestBodies` the handler may have the request
+  already: then its body stream fails with a `RustHttpBodyException` of
+  status `503`.
 - `bodyTimeout` restarts with every byte, so on its own a client could
   hold a request open by trickling a byte just before each timeout. Once
   `bodyTimeout` has passed, a body must also average
@@ -251,7 +252,8 @@ and the default of every limit and timeout.
   duplicate), as does a target that is neither `/path` nor `http(s)://…`.
   `CONNECT`, `OPTIONS *` and methods with a lowercase letter get `501`:
   methods are case-sensitive, so `get` is not `GET`. Over HTTP/2,
-  `CONNECT` and lowercase methods get `501` too.
+  `CONNECT` and lowercase methods get `501` too, except the extended
+  `CONNECT` that opens a WebSocket.
 - Request heads must end their lines with CRLF; a bare LF gets `400`, as
   in chunk lines, so a proxy in front can't read different headers.
 - `multipart/form-data` gets the `maxMultipartSize` limit only when it is

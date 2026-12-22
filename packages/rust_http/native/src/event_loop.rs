@@ -291,7 +291,7 @@ impl EventLoop {
         if self.draining
             && !self.drained_reported
             && self.outbox.is_empty()
-            && self.http2.is_empty()
+            && self.http2.is_drained()
             && self
                 .connections
                 .iter()

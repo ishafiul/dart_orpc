@@ -12,7 +12,7 @@
 )]
 
 use super::*;
-use crate::compress::CompressJob;
+use crate::compress::{CompressFor, CompressJob};
 use crate::http::render::AnswerFraming;
 use crate::limits::{
     CLOSE_WAIT, KEEP_WRITE_BUFFER, MAX_INFLIGHT, MAX_PENDING, MAX_TIMEOUT, READ_ROOM, SEND_WAIT,
@@ -929,7 +929,7 @@ fn a_finished_gzip_job_counts_as_work() {
         lines: Vec::new(),
         body: b"zip".repeat(100),
         date_line: Vec::new(),
-        framing: AnswerFraming::default(),
+        answer: CompressFor::Http1(AnswerFraming::default()),
     });
     let end = Instant::now() + Duration::from_secs(5);
     while !core.compressor.has_done() && Instant::now() < end {
@@ -2227,3 +2227,5 @@ fn an_h2_request_that_names_two_hosts_gets_400() {
     let seen = log.lock().unwrap();
     assert!(seen.iter().all(|r| !r.target.contains("b.example")));
 }
+
+mod h2_streams;

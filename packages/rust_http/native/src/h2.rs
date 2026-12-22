@@ -12,9 +12,15 @@
 //! it; [`H2Io`] reports a full socket as `Pending` and relies on the
 //! loop's edge-triggered events to come back.
 //!
-//! Request ids have [`H2_ID`] set, so answers find their way here. Request
-//! bodies are read whole (up to the limit) before Dart gets the request.
-//! WebSockets stay on HTTP/1.1.
+//! Request ids have [`H2_ID`] set, so answers find their way here. A
+//! request body that has not come whole with its head goes to Dart in chunks
+//! when the server streams bodies ([`upload`]), and is read whole (up to the
+//! limit) before Dart gets the request when it does not. Answers are gzipped
+//! on the helper thread. A WebSocket opens with an extended `CONNECT` and
+//! lives on its stream ([`websocket`]).
+
+mod upload;
+mod websocket;
 
 use std::collections::{HashMap, VecDeque};
 use std::future::Future;
@@ -31,12 +37,16 @@ use http::{HeaderMap, HeaderName, HeaderValue, Method, Request, Response, Status
 use slab::Slab;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
+use self::upload::Upload;
+use self::websocket::H2WebSocket;
+use crate::compress::{CompressFor, CompressJob, Compressor};
 use crate::limits::{Limits, MAX_HEAD, SEND_WAIT};
 use crate::link::Link;
-use crate::protocol::kinds::{InboundKind, OutboundKind};
+use crate::protocol::kinds::{InboundKind, OutboundKind, request_flags};
 use crate::protocol::outbox::Outbox;
 use crate::protocol::request_record::{HEAD_LEN, Peer, RecordHead, header_entry_len, write_names};
 use crate::protocol::response_record::ResponseRecord;
+use crate::websocket::ABNORMAL_CLOSURE;
 
 /// Set in the id of every HTTP/2 request: HTTP/1 ids never have it.
 pub const H2_ID: u64 = 1 << 63;
@@ -91,8 +101,7 @@ pub enum Preface {
 /// The HTTP/2 connections of a loop.
 pub struct Http2 {
     connections: Slab<H2Connection>,
-    /// Dart stream ids of streamed answers: connection and request sequence.
-    streams: HashMap<u64, (usize, u32)>,
+    routes: Routes,
     /// Connections to poll.
     ready: Arc<Mutex<Vec<usize>>>,
     sequence: u32,
@@ -102,11 +111,20 @@ impl Default for Http2 {
     fn default() -> Self {
         Self {
             connections: Slab::new(),
-            streams: HashMap::new(),
+            routes: Routes::default(),
             ready: Arc::new(Mutex::new(Vec::new())),
             sequence: 0,
         }
     }
+}
+
+/// Where Dart's ids lead: connection and request sequence.
+#[derive(Default)]
+struct Routes {
+    /// Dart stream ids of streamed answers.
+    streams: HashMap<u64, (usize, u32)>,
+    /// WebSocket ids.
+    websockets: HashMap<u64, (usize, u32)>,
 }
 
 /// What a turn needs from the loop.
@@ -115,6 +133,8 @@ pub struct Turn<'a> {
     pub outbox: &'a mut Outbox,
     /// The limits.
     pub limits: &'a Limits,
+    /// Gzips answers on its thread.
+    pub compressor: &'a mut Compressor,
     /// The `date: ...\r\n` line.
     pub date_line: &'a [u8],
     /// The loop's clock.
@@ -154,6 +174,7 @@ impl Http2 {
             .max_concurrent_streams(MAX_STREAMS)
             .max_header_list_size(u32::try_from(MAX_HEAD).unwrap_or(u32::MAX))
             .initial_connection_window_size(CONNECTION_WINDOW)
+            .enable_connect_protocol()
             .handshake(io);
         let index = self.connections.insert(H2Connection {
             phase: Phase::Handshake(handshake),
@@ -213,10 +234,10 @@ impl Http2 {
         let Some(connection) = self.connections.get_mut(index) else {
             return;
         };
-        let open = connection.poll(index, &mut cx, turn, &mut self.sequence, &mut self.streams);
+        let open = connection.poll(index, &mut cx, turn, &mut self.sequence, &mut self.routes);
         if !open {
             let connection = self.connections.remove(index);
-            connection.gone(index, turn.outbox, &mut self.streams);
+            connection.gone(index, turn.outbox, &mut self.routes);
         }
     }
 
@@ -229,80 +250,179 @@ impl Http2 {
             Self::refuse_stream(record, turn.outbox);
             return;
         };
-        let Some(StreamState::Waiting { respond, head }) = connection.requests.remove(&sequence)
+        let waiting = connection.requests.remove(&sequence);
+        let Some(H2Stream {
+            state:
+                StreamState::Waiting {
+                    respond,
+                    head,
+                    tunnel,
+                },
+            upload,
+        }) = waiting
         else {
+            // A second answer: the first one goes on.
+            if let Some(stream) = waiting {
+                connection.requests.insert(sequence, stream);
+            }
             Self::refuse_stream(record, turn.outbox);
             return;
         };
         connection.idle_since = turn.now;
-        let streamed = record.kind == OutboundKind::StreamStart;
-        let dart_stream = if streamed { record.body_word(0) } else { None };
-        if record.kind == OutboundKind::WebSocketAccept {
-            // WebSockets are HTTP/1.1 only: nothing on this stream upgrades.
-            if let Some(ws) = record.body_word(0) {
-                turn.outbox
-                    .push(ws, InboundKind::WebSocketClosed, 1006, b"");
-            }
-            let _ = send_head(respond, 400, b"", turn.date_line, Some(0), true);
-            self.mark(index);
-            return;
-        }
-        let body: &[u8] = if streamed {
-            record.body.get(8..).unwrap_or_default()
-        } else {
-            record.body
-        };
-        let no_body = head || matches!(record.status, 204 | 304);
-        // Dart already set content-encoding: gzip and leaves the work here.
-        // HTTP/1 gzips on the helper thread; HTTP/2 does it inline for now.
-        let gzipped;
-        let body = if record.gzip() && !streamed && !no_body && !body.is_empty() {
-            gzipped = crate::compress::gzip(body);
-            &gzipped[..]
-        } else {
-            body
-        };
-        let length = (!streamed).then_some(body.len());
-        let Ok(send) = send_head(
-            respond,
-            record.status,
-            record.lines,
-            turn.date_line,
-            length,
-            no_body || (!streamed && body.is_empty()),
-        ) else {
-            if let Some(stream) = dart_stream {
-                turn.outbox.push(stream, InboundKind::StreamGone, 0, b"");
-            }
-            self.mark(index);
-            return;
-        };
-        if no_body {
-            if let Some(stream) = dart_stream {
-                turn.outbox.push(stream, InboundKind::StreamGone, 0, b"");
-            }
-        } else if !streamed && body.is_empty() {
-            // The head ended the stream.
-        } else {
-            let mut queue = VecDeque::new();
-            if !body.is_empty() {
-                queue.push_back(Bytes::copy_from_slice(body));
-            }
-            if let Some(stream) = dart_stream {
-                self.streams.insert(stream, (index, sequence));
-            }
-            connection.queueing(turn.now);
-            connection.requests.insert(
+        let state = if record.kind == OutboundKind::WebSocketAccept {
+            accept_websocket(record, respond, tunnel, turn).map(|socket| {
+                self.routes
+                    .websockets
+                    .insert(socket.state.id, (index, sequence));
+                StreamState::WebSocket(Box::new(socket))
+            })
+        } else if record.gzip()
+            && record.kind == OutboundKind::Answer
+            && !head
+            && !matches!(record.status, 204 | 304)
+            && !record.body.is_empty()
+        {
+            // Dart already set content-encoding: gzip, and leaves the work
+            // to the helper thread.
+            turn.compressor.submit(CompressJob {
+                connection: index,
                 sequence,
-                StreamState::Sending {
+                status: record.status,
+                lines: record.lines.to_vec(),
+                body: record.body.to_vec(),
+                date_line: Vec::new(),
+                answer: CompressFor::Http2,
+            });
+            Some(StreamState::Zipping { respond })
+        } else {
+            let streamed = record.kind == OutboundKind::StreamStart;
+            let dart_stream = if streamed { record.body_word(0) } else { None };
+            let body = if streamed {
+                record.body.get(8..).unwrap_or_default()
+            } else {
+                record.body
+            };
+            let sending = start_answer(
+                respond,
+                record.status,
+                record.lines,
+                turn.date_line,
+                Bytes::copy_from_slice(body),
+                streamed,
+                head,
+            );
+            match (&sending, dart_stream) {
+                (Some(_), Some(stream)) => {
+                    self.routes.streams.insert(stream, (index, sequence));
+                }
+                (None, Some(stream)) => {
+                    turn.outbox.push(stream, InboundKind::StreamGone, 0, b"");
+                }
+                (_, None) => {}
+            }
+            sending.map(|(send, queue)| StreamState::Sending {
+                send,
+                queue,
+                end: (!streamed).then_some(true),
+                dart_stream,
+            })
+        };
+        connection.put(sequence, state, upload, turn.now);
+        self.mark(index);
+    }
+
+    /// Sends a gzipped answer. Its stream may be gone by now.
+    pub fn compressed(
+        &mut self,
+        index: usize,
+        sequence: u32,
+        answer: CompressedParts,
+        date_line: &[u8],
+        now: Instant,
+    ) {
+        let Some(connection) = self.connections.get_mut(index) else {
+            return;
+        };
+        match connection.requests.remove(&sequence) {
+            Some(H2Stream {
+                state: StreamState::Zipping { respond },
+                upload,
+            }) => {
+                let state = start_answer(
+                    respond,
+                    answer.status,
+                    &answer.lines,
+                    date_line,
+                    Bytes::from(answer.body),
+                    false,
+                    false,
+                )
+                .map(|(send, queue)| StreamState::Sending {
                     send,
                     queue,
-                    end: (!streamed).then_some(true),
-                    dart_stream,
-                },
-            );
+                    end: Some(true),
+                    dart_stream: None,
+                });
+                connection.put(sequence, state, upload, now);
+            }
+            Some(stream) => {
+                connection.requests.insert(sequence, stream);
+            }
+            None => return,
         }
         self.mark(index);
+    }
+
+    /// A message or the close from Dart for a WebSocket.
+    pub fn websocket_send(&mut self, record: &ResponseRecord<'_>, turn: &mut Turn<'_>) {
+        if let Some((index, socket)) = self.websocket(record.id) {
+            socket.send(record, turn);
+            self.mark(index);
+        }
+    }
+
+    /// Sets the heartbeat of WebSocket `id`; 0 turns it off.
+    pub fn websocket_ping_interval(&mut self, id: u64, milliseconds: u64, now: Instant) {
+        if let Some((index, socket)) = self.websocket(id) {
+            socket.state.set_ping_interval(milliseconds, now);
+            self.mark(index);
+        }
+    }
+
+    /// Dart caught up with the messages: reads the WebSockets on.
+    pub fn resume_websockets(&self) {
+        let mut open: Vec<usize> = self.routes.websockets.values().map(|at| at.0).collect();
+        open.sort_unstable();
+        open.dedup();
+        for index in open {
+            self.mark(index);
+        }
+    }
+
+    fn websocket(&mut self, id: u64) -> Option<(usize, &mut H2WebSocket)> {
+        let &(index, sequence) = self.routes.websockets.get(&id)?;
+        let stream = self
+            .connections
+            .get_mut(index)?
+            .requests
+            .get_mut(&sequence)?;
+        match &mut stream.state {
+            StreamState::WebSocket(socket) => Some((index, socket)),
+            _ => None,
+        }
+    }
+
+    /// Whether every connection only serves open WebSockets, which belong
+    /// to the app when the server drains.
+    #[must_use]
+    pub fn is_drained(&self) -> bool {
+        self.connections.iter().all(|(_, connection)| {
+            !connection.requests.is_empty()
+                && connection
+                    .requests
+                    .values()
+                    .all(|stream| matches!(stream.state, StreamState::WebSocket(_)))
+        })
     }
 
     /// A part, or the end, of the streamed answer `stream`. Returns false
@@ -315,7 +435,7 @@ impl Http2 {
         ok: bool,
         now: Instant,
     ) -> bool {
-        let Some(&(index, sequence)) = self.streams.get(&stream) else {
+        let Some(&(index, sequence)) = self.routes.streams.get(&stream) else {
             return false;
         };
         let connection = self.connections.get_mut(index);
@@ -323,7 +443,8 @@ impl Http2 {
             queue, end: ends, ..
         }) = connection.and_then(|connection| {
             connection.queueing(now);
-            connection.requests.get_mut(&sequence)
+            let stream = connection.requests.get_mut(&sequence)?;
+            Some(&mut stream.state)
         }) {
             if !data.is_empty() {
                 queue.push_back(Bytes::copy_from_slice(data));
@@ -333,7 +454,7 @@ impl Http2 {
             }
         }
         if end {
-            self.streams.remove(&stream);
+            self.routes.streams.remove(&stream);
         }
         self.mark(index);
         true
@@ -342,7 +463,7 @@ impl Http2 {
     /// Whether `stream` is a streamed answer of an HTTP/2 request.
     #[must_use]
     pub fn has_stream(&self, stream: u64) -> bool {
-        self.streams.contains_key(&stream)
+        self.routes.streams.contains_key(&stream)
     }
 
     /// Starts a graceful shutdown of every connection: no new streams,
@@ -389,15 +510,21 @@ impl Http2 {
     /// Closes every connection now.
     pub fn stop(&mut self) {
         self.connections.clear();
-        self.streams.clear();
+        self.routes = Routes::default();
     }
 
-    /// An answer for a stream that is gone: tell Dart to stop a stream.
+    /// An answer for a stream that is gone: tell Dart to stop a streamed
+    /// answer or a WebSocket.
     fn refuse_stream(record: &ResponseRecord<'_>, outbox: &mut Outbox) {
-        if record.kind == OutboundKind::StreamStart
-            && let Some(stream) = record.body_word(0)
-        {
-            outbox.push(stream, InboundKind::StreamGone, 0, b"");
+        let Some(id) = record.body_word(0) else {
+            return;
+        };
+        match record.kind {
+            OutboundKind::StreamStart => outbox.push(id, InboundKind::StreamGone, 0, b""),
+            OutboundKind::WebSocketAccept => {
+                outbox.push(id, InboundKind::WebSocketClosed, ABNORMAL_CLOSURE, b"");
+            }
+            _ => {}
         }
     }
 }
@@ -428,7 +555,7 @@ enum Phase {
 
 struct H2Connection {
     phase: Phase,
-    requests: HashMap<u32, StreamState>,
+    requests: HashMap<u32, H2Stream>,
     peer: Peer,
     /// When the last request finished, for the idle timeout.
     idle_since: Instant,
@@ -439,6 +566,42 @@ struct H2Connection {
     /// When the server said goodbye (GOAWAY). The client closes once it read
     /// everything; one that does not is dropped after [`SEND_WAIT`].
     closing_since: Option<Instant>,
+}
+
+/// A gzipped answer, as the helper thread returns it.
+#[derive(Debug)]
+pub struct CompressedParts {
+    /// The status.
+    pub status: u16,
+    /// Dart's header lines.
+    pub lines: Vec<u8>,
+    /// The gzipped body.
+    pub body: Vec<u8>,
+}
+
+/// One request and its answer.
+struct H2Stream {
+    state: StreamState,
+    /// The part of the request body that comes after Dart got the request.
+    upload: Option<Upload>,
+}
+
+impl H2Stream {
+    /// Request body bytes the stream counts for.
+    fn buffered(&self) -> usize {
+        let body = match &self.state {
+            StreamState::Body { body, .. } => body.len(),
+            _ => 0,
+        };
+        body + self.upload.as_ref().map_or(0, |upload| upload.received)
+    }
+
+    /// See [`StreamState::due`].
+    fn due(&self, limits: &Limits, sent_at: Instant) -> Option<Instant> {
+        let state = self.state.due(limits, sent_at);
+        let upload = self.upload.as_ref().map(|upload| upload.due(limits));
+        state.into_iter().chain(upload).min()
+    }
 }
 
 enum StreamState {
@@ -459,7 +622,11 @@ enum StreamState {
     Waiting {
         respond: SendResponse<Bytes>,
         head: bool,
+        /// What the client sends, for a request that opens a WebSocket.
+        tunnel: Option<RecvStream>,
     },
+    /// The helper thread gzips the answer.
+    Zipping { respond: SendResponse<Bytes> },
     /// Sending the answer's body.
     Sending {
         send: SendStream<Bytes>,
@@ -469,17 +636,13 @@ enum StreamState {
         /// The Dart stream id of a streamed answer.
         dart_stream: Option<u64>,
     },
+    /// The stream carries a WebSocket.
+    WebSocket(Box<H2WebSocket>),
+    /// The answer is out, and the request body still comes.
+    Answered,
 }
 
 impl StreamState {
-    /// Request body bytes the stream holds.
-    fn buffered(&self) -> usize {
-        match self {
-            Self::Body { body, .. } => body.len(),
-            Self::Waiting { .. } | Self::Sending { .. } => 0,
-        }
-    }
-
     /// Whether answer bytes wait for the client to take them.
     fn has_queued(&self) -> bool {
         matches!(self, Self::Sending { queue, .. } if !queue.is_empty())
@@ -496,7 +659,10 @@ impl StreamState {
                 ..
             } => Some(limits.body_due(*started, *since, body.len())),
             Self::Sending { .. } if self.has_queued() => Some(sent_at + SEND_WAIT),
-            Self::Waiting { .. } | Self::Sending { .. } => None,
+            Self::WebSocket(socket) => socket.due(sent_at),
+            Self::Waiting { .. } | Self::Zipping { .. } | Self::Sending { .. } | Self::Answered => {
+                None
+            }
         }
     }
 }
@@ -513,15 +679,32 @@ impl H2Connection {
         }
         self.requests
             .values()
-            .filter_map(|state| state.due(limits, self.sent_at))
+            .filter_map(|stream| stream.due(limits, self.sent_at))
             .min()
     }
 
     /// Answer bytes are about to be queued: when none waited before, the
     /// client's time to take them starts now.
     fn queueing(&mut self, now: Instant) {
-        if !self.requests.values().any(StreamState::has_queued) {
+        if !self.requests.values().any(|s| s.state.has_queued()) {
             self.sent_at = now;
+        }
+    }
+
+    /// Keeps stream `sequence`, whose answer is now in `state` (None: it is
+    /// out), while it has something left to do.
+    fn put(
+        &mut self,
+        sequence: u32,
+        state: Option<StreamState>,
+        upload: Option<Upload>,
+        now: Instant,
+    ) {
+        if matches!(state, Some(StreamState::Sending { .. })) {
+            self.queueing(now);
+        }
+        if let Some(stream) = stream_of(state, upload) {
+            self.requests.insert(sequence, stream);
         }
     }
 
@@ -544,7 +727,7 @@ impl H2Connection {
         cx: &mut Context<'_>,
         turn: &mut Turn<'_>,
         sequence: &mut u32,
-        streams: &mut HashMap<u64, (usize, u32)>,
+        routes: &mut Routes,
     ) -> bool {
         if let Phase::Handshake(handshake) = &mut self.phase {
             match Pin::new(handshake).poll(cx) {
@@ -573,11 +756,13 @@ impl H2Connection {
             loop {
                 match connection.poll_accept(cx) {
                     Poll::Ready(Some(Ok((request, respond))))
-                        if !crate::http::head::is_supported_method(
-                            request.method().as_str().as_bytes(),
-                        ) =>
+                        if !websocket::opens_websocket(&request)
+                            && !crate::http::head::is_supported_method(
+                                request.method().as_str().as_bytes(),
+                            ) =>
                     {
-                        // As over HTTP/1.1: no CONNECT, no lowercase methods.
+                        // As over HTTP/1.1: no lowercase methods, and no
+                        // CONNECT but the one that opens a WebSocket.
                         let _ = send_head(respond, 501, b"", turn.date_line, Some(0), true);
                     }
                     Poll::Ready(Some(Ok((request, respond)))) if !names_one_host(&request) => {
@@ -586,19 +771,24 @@ impl H2Connection {
                     Poll::Ready(Some(Ok((request, respond)))) => {
                         let id = *sequence;
                         *sequence = sequence.wrapping_add(1);
-                        self.requests.insert(
-                            id,
-                            begin(request, respond, &self.peer, turn.limits, turn.now),
-                        );
+                        let begun = if websocket::opens_websocket(&request) {
+                            begin_websocket(request, respond, &self.peer, id, index, turn)
+                        } else {
+                            begin(request, respond, &self.peer, turn)
+                        };
+                        if let Some(state) = begun {
+                            let upload = None;
+                            self.requests.insert(id, H2Stream { state, upload });
+                        }
                     }
                     Poll::Ready(Some(Err(_)) | None) => return false,
                     Poll::Pending => break,
                 }
             }
-            let mut buffered: usize = self.requests.values().map(StreamState::buffered).sum();
+            let mut buffered: usize = self.requests.values().map(H2Stream::buffered).sum();
             let ids: Vec<u32> = self.requests.keys().copied().collect();
             for id in ids {
-                let Some(state) = self.requests.remove(&id) else {
+                let Some(stream) = self.requests.remove(&id) else {
                     continue;
                 };
                 let dart_id = request_id(index, id);
@@ -606,8 +796,8 @@ impl H2Connection {
                     buffered: &mut buffered,
                     sent_at: &mut self.sent_at,
                 };
-                if let Some(state) = progress(state, dart_id, cx, turn, streams, &mut shared) {
-                    self.requests.insert(id, state);
+                if let Some(stream) = progress(stream, dart_id, cx, turn, routes, &mut shared) {
+                    self.requests.insert(id, stream);
                 }
             }
         }
@@ -617,24 +807,40 @@ impl H2Connection {
         true
     }
 
-    /// The connection closed: Dart's waiting requests and streams end.
-    fn gone(self, index: usize, outbox: &mut Outbox, streams: &mut HashMap<u64, (usize, u32)>) {
-        for (id, state) in self.requests {
-            match state {
+    /// The connection closed: Dart's waiting requests, streams, uploads
+    /// and WebSockets end.
+    fn gone(self, index: usize, outbox: &mut Outbox, routes: &mut Routes) {
+        for (sequence, stream) in self.requests {
+            let id = request_id(index, sequence);
+            match stream.state {
                 StreamState::Waiting { .. } => {
-                    outbox.push(request_id(index, id), InboundKind::RequestGone, 0, b"");
+                    outbox.push(id, InboundKind::RequestGone, 0, b"");
                 }
-                StreamState::Sending {
-                    dart_stream: Some(stream),
-                    ..
-                } => {
-                    streams.remove(&stream);
-                    outbox.push(stream, InboundKind::StreamGone, 0, b"");
+                StreamState::Sending { dart_stream, .. } => {
+                    let _ = gone(dart_stream, routes, outbox);
                 }
-                StreamState::Body { .. } | StreamState::Sending { .. } => {}
+                StreamState::WebSocket(mut socket) => {
+                    routes.websockets.remove(&socket.state.id);
+                    socket.state.tell_closed(outbox);
+                }
+                StreamState::Body { .. } | StreamState::Zipping { .. } | StreamState::Answered => {}
+            }
+            if stream.upload.is_some() {
+                Upload::ended(id, 400, outbox);
             }
         }
     }
+}
+
+/// A stream with something left to do: its answer (`state`), or the rest of
+/// its request body.
+fn stream_of(state: Option<StreamState>, upload: Option<Upload>) -> Option<H2Stream> {
+    let state = match state {
+        Some(state) => state,
+        None if upload.is_some() => StreamState::Answered,
+        None => return None,
+    };
+    Some(H2Stream { state, upload })
 }
 
 /// Whether the request names at most one host: a `host` header may only
@@ -655,41 +861,118 @@ fn names_one_host<T>(request: &Request<T>) -> bool {
     }
 }
 
-/// A new stream: the request's record, waiting for its body.
+/// A new stream: the request's record, waiting for its body. None when the
+/// body says it is over the limit: that gets 413.
 fn begin(
     request: Request<RecvStream>,
     respond: SendResponse<Bytes>,
     peer: &Peer,
-    limits: &Limits,
-    now: Instant,
-) -> StreamState {
+    turn: &Turn<'_>,
+) -> Option<StreamState> {
     let (parts, recv) = request.into_parts();
-    let head = parts.method == Method::HEAD;
     let multipart = parts
         .headers
         .get(http::header::CONTENT_TYPE)
         .is_some_and(|value| crate::http::head::is_multipart_form_data(value.as_bytes()));
-    let max = if multipart {
-        limits.multipart
-    } else {
-        limits.body
-    };
-    let target = parts
-        .uri
-        .path_and_query()
-        .map_or("/", http::uri::PathAndQuery::as_str);
-    let host = parts.uri.authority().map(http::uri::Authority::as_str);
-    let record = request_record(parts.method.as_str(), target, host, &parts.headers, peer);
-    StreamState::Body {
-        record,
+    let max = turn.limits.body_for(multipart);
+    let length = parts
+        .headers
+        .get(http::header::CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok()?.parse::<u64>().ok());
+    if length.is_some_and(|length| length > max as u64) {
+        let _ = send_head(respond, 413, b"", turn.date_line, Some(0), true);
+        return None;
+    }
+    Some(StreamState::Body {
+        record: request_record(&parts, peer),
         body: Vec::new(),
         max,
-        started: now,
-        since: now,
+        started: turn.now,
+        since: turn.now,
         recv,
         respond,
-        head,
+        head: parts.method == Method::HEAD,
+    })
+}
+
+/// A new stream that opens a WebSocket: Dart gets the request at once, as
+/// the `GET` it would be over HTTP/1.1. None when it asks for another
+/// WebSocket version: that gets 400.
+fn begin_websocket(
+    request: Request<RecvStream>,
+    respond: SendResponse<Bytes>,
+    peer: &Peer,
+    sequence: u32,
+    index: usize,
+    turn: &mut Turn<'_>,
+) -> Option<StreamState> {
+    if !websocket::has_known_version(&request) {
+        let lines = b"sec-websocket-version: 13\r\n";
+        let _ = send_head(respond, 400, lines, turn.date_line, Some(0), true);
+        return None;
     }
+    let (mut parts, recv) = request.into_parts();
+    parts.method = Method::GET;
+    let mut record = request_record(&parts, peer);
+    add_flags(&mut record, request_flags::WEBSOCKET_UPGRADE);
+    let id = request_id(index, sequence);
+    turn.outbox.push_record(&record, id, Vec::new());
+    Some(StreamState::Waiting {
+        respond,
+        head: false,
+        tunnel: Some(recv),
+    })
+}
+
+/// Opens the WebSocket Dart accepted on its stream. None when it cannot:
+/// the client did not ask for one, or is gone.
+fn accept_websocket(
+    record: &ResponseRecord<'_>,
+    respond: SendResponse<Bytes>,
+    tunnel: Option<RecvStream>,
+    turn: &mut Turn<'_>,
+) -> Option<H2WebSocket> {
+    let id = record.body_word(0)?;
+    let opened = if let (Some(recv), Some(max)) = (tunnel, record.body_word(1)) {
+        let max = usize::try_from(max.min(u64::from(u32::MAX))).unwrap_or(usize::MAX);
+        send_head(respond, 200, record.lines, turn.date_line, None, false)
+            .ok()
+            .map(|send| H2WebSocket::new(id, max, recv, send))
+    } else {
+        let _ = send_head(respond, 400, b"", turn.date_line, Some(0), true);
+        None
+    };
+    if opened.is_none() {
+        turn.outbox
+            .push(id, InboundKind::WebSocketClosed, ABNORMAL_CLOSURE, b"");
+    }
+    opened
+}
+
+/// Sends the head of an answer and returns what is left to send. None when
+/// nothing is: the answer has no body, or the client is gone.
+fn start_answer(
+    respond: SendResponse<Bytes>,
+    status: u16,
+    lines: &[u8],
+    date_line: &[u8],
+    body: Bytes,
+    streamed: bool,
+    head: bool,
+) -> Option<(SendStream<Bytes>, VecDeque<Bytes>)> {
+    let no_body = head || matches!(status, 204 | 304);
+    let length = (!streamed).then_some(body.len());
+    let end = no_body || (!streamed && body.is_empty());
+    let send = send_head(respond, status, lines, date_line, length, end).ok()?;
+    if end {
+        return None;
+    }
+    let queue = if body.is_empty() {
+        VecDeque::new()
+    } else {
+        VecDeque::from([body])
+    };
+    Some((send, queue))
 }
 
 /// What the streams of a connection share.
@@ -702,14 +985,15 @@ struct Shared<'a> {
 
 /// Moves a stream on as far as it can now. None when it is over.
 fn progress(
-    state: StreamState,
+    stream: H2Stream,
     id: u64,
     cx: &mut Context<'_>,
     turn: &mut Turn<'_>,
-    streams: &mut HashMap<u64, (usize, u32)>,
+    routes: &mut Routes,
     shared: &mut Shared<'_>,
-) -> Option<StreamState> {
-    match state {
+) -> Option<H2Stream> {
+    let H2Stream { state, upload } = stream;
+    let state = match state {
         StreamState::Body {
             record,
             body,
@@ -719,8 +1003,8 @@ fn progress(
             recv,
             respond,
             head,
-        } => read_body(
-            BodyRead {
+        } => {
+            let read = BodyRead {
                 record,
                 body,
                 max,
@@ -729,37 +1013,58 @@ fn progress(
                 recv,
                 respond,
                 head,
-            },
-            id,
-            cx,
-            turn,
-            shared.buffered,
-        ),
-        StreamState::Waiting { mut respond, head } => match respond.poll_reset(cx) {
-            Poll::Ready(_) => {
+            };
+            return read_body(read, id, cx, turn, shared.buffered);
+        }
+        StreamState::Waiting {
+            mut respond,
+            head,
+            tunnel,
+        } => {
+            if respond.poll_reset(cx).is_ready() {
                 turn.outbox.push(id, InboundKind::RequestGone, 0, b"");
                 None
+            } else {
+                Some(StreamState::Waiting {
+                    respond,
+                    head,
+                    tunnel,
+                })
             }
-            Poll::Pending => Some(StreamState::Waiting { respond, head }),
-        },
+        }
+        // Dart answered, so a reset is no news to it.
+        StreamState::Zipping { mut respond } => respond
+            .poll_reset(cx)
+            .is_pending()
+            .then_some(StreamState::Zipping { respond }),
         StreamState::Sending {
             send,
             queue,
             end,
             dart_stream,
-        } => send_some(
-            Answer {
+        } => {
+            let answer = Answer {
                 send,
                 queue,
                 end,
                 dart_stream,
-            },
-            cx,
-            turn,
-            streams,
-            shared.sent_at,
-        ),
-    }
+            };
+            send_some(answer, cx, turn, routes, shared.sent_at)
+        }
+        StreamState::WebSocket(mut socket) => {
+            if socket.progress(cx, turn, shared.sent_at) {
+                Some(StreamState::WebSocket(socket))
+            } else {
+                routes.websockets.remove(&socket.state.id);
+                None
+            }
+        }
+        StreamState::Answered => None,
+    };
+    // After the state: Dart learns that the client is gone before the body
+    // it reads is cut.
+    let upload = upload.and_then(|upload| upload.progress(id, cx, turn, shared.buffered));
+    stream_of(state, upload)
 }
 
 /// The parts of a stream that is reading its request body.
@@ -777,14 +1082,15 @@ struct BodyRead {
 /// Reads a request body as far as it can now. Over the size limit gets
 /// 413, over the connection's buffer is refused, and a body that sends
 /// nothing for the body timeout, or falls below the minimum body rate, gets
-/// 408. A whole body goes to Dart.
+/// 408. A whole body goes to Dart. So does a request whose body is still on
+/// its way when the server streams bodies: the rest becomes its [`Upload`].
 fn read_body(
     mut read: BodyRead,
     id: u64,
     cx: &mut Context<'_>,
     turn: &mut Turn<'_>,
     buffered: &mut usize,
-) -> Option<StreamState> {
+) -> Option<H2Stream> {
     loop {
         match read.recv.poll_data(cx) {
             Poll::Ready(Some(Ok(chunk))) => {
@@ -814,9 +1120,36 @@ fn read_body(
                 turn.outbox.push_record(&read.record, id, read.body);
                 // Learn of a reset while Dart works.
                 let _ = read.respond.poll_reset(cx);
-                return Some(StreamState::Waiting {
-                    respond: read.respond,
-                    head: read.head,
+                return Some(H2Stream {
+                    state: StreamState::Waiting {
+                        respond: read.respond,
+                        head: read.head,
+                        tunnel: None,
+                    },
+                    upload: None,
+                });
+            }
+            Poll::Pending if turn.limits.stream_request_bodies => {
+                add_flags(&mut read.record, request_flags::STREAMING_BODY);
+                turn.outbox.push_record(&read.record, id, Vec::new());
+                let received = read.body.len();
+                if received > 0 {
+                    turn.outbox.push_body_chunk(id, read.body);
+                }
+                let _ = read.respond.poll_reset(cx);
+                return Some(H2Stream {
+                    state: StreamState::Waiting {
+                        respond: read.respond,
+                        head: read.head,
+                        tunnel: None,
+                    },
+                    upload: Some(Upload {
+                        recv: read.recv,
+                        received,
+                        max: read.max,
+                        started: read.started,
+                        since: read.since,
+                    }),
                 });
             }
             Poll::Pending
@@ -830,15 +1163,18 @@ fn read_body(
                 return None;
             }
             Poll::Pending => {
-                return Some(StreamState::Body {
-                    record: read.record,
-                    body: read.body,
-                    max: read.max,
-                    started: read.started,
-                    since: read.since,
-                    recv: read.recv,
-                    respond: read.respond,
-                    head: read.head,
+                return Some(H2Stream {
+                    state: StreamState::Body {
+                        record: read.record,
+                        body: read.body,
+                        max: read.max,
+                        started: read.started,
+                        since: read.since,
+                        recv: read.recv,
+                        respond: read.respond,
+                        head: read.head,
+                    },
+                    upload: None,
                 });
             }
         }
@@ -861,7 +1197,7 @@ fn send_some(
     answer: Answer,
     cx: &mut Context<'_>,
     turn: &mut Turn<'_>,
-    streams: &mut HashMap<u64, (usize, u32)>,
+    routes: &mut Routes,
     sent_at: &mut Instant,
 ) -> Option<StreamState> {
     let Answer {
@@ -871,7 +1207,7 @@ fn send_some(
         dart_stream,
     } = answer;
     if send.poll_reset(cx).is_ready() {
-        return gone(dart_stream, streams, turn.outbox);
+        return gone(dart_stream, routes, turn.outbox);
     }
     while let Some(front) = queue.front_mut() {
         send.reserve_capacity(front.len());
@@ -883,7 +1219,7 @@ fn send_some(
                     queue.pop_front();
                 }
                 if send.send_data(chunk, false).is_err() {
-                    return gone(dart_stream, streams, turn.outbox);
+                    return gone(dart_stream, routes, turn.outbox);
                 }
                 *sent_at = turn.now;
                 if let Some(stream) = dart_stream {
@@ -897,11 +1233,11 @@ fn send_some(
             }
             Poll::Ready(Some(Ok(_))) | Poll::Pending if turn.now >= *sent_at + SEND_WAIT => {
                 send.send_reset(Reason::CANCEL);
-                return gone(dart_stream, streams, turn.outbox);
+                return gone(dart_stream, routes, turn.outbox);
             }
             Poll::Ready(Some(Ok(_))) | Poll::Pending => break,
             Poll::Ready(Some(Err(_)) | None) => {
-                return gone(dart_stream, streams, turn.outbox);
+                return gone(dart_stream, routes, turn.outbox);
             }
         }
     }
@@ -924,13 +1260,9 @@ fn send_some(
 }
 
 /// The client is gone from a stream that was being sent.
-fn gone(
-    dart_stream: Option<u64>,
-    streams: &mut HashMap<u64, (usize, u32)>,
-    outbox: &mut Outbox,
-) -> Option<StreamState> {
+fn gone(dart_stream: Option<u64>, routes: &mut Routes, outbox: &mut Outbox) -> Option<StreamState> {
     if let Some(stream) = dart_stream {
-        streams.remove(&stream);
+        routes.streams.remove(&stream);
         outbox.push(stream, InboundKind::StreamGone, 0, b"");
     }
     None
@@ -996,13 +1328,14 @@ fn add_line(headers: &mut HeaderMap, line: &[u8]) {
 /// The head and names of a request record (no id or body yet): the method,
 /// the target, a `host` from the `:authority`, and the headers. Cookies,
 /// which HTTP/2 may split, are joined into one header.
-fn request_record(
-    method: &str,
-    target: &str,
-    authority: Option<&str>,
-    headers: &HeaderMap,
-    peer: &Peer,
-) -> Vec<u8> {
+fn request_record(parts: &http::request::Parts, peer: &Peer) -> Vec<u8> {
+    let method = parts.method.as_str();
+    let target = parts
+        .uri
+        .path_and_query()
+        .map_or("/", http::uri::PathAndQuery::as_str);
+    let authority = parts.uri.authority().map(http::uri::Authority::as_str);
+    let headers = &parts.headers;
     let mut owned: Vec<(&str, Vec<u8>)> = Vec::with_capacity(headers.len() + 1);
     if let Some(host) = authority
         && !headers.contains_key(http::header::HOST)
@@ -1041,6 +1374,13 @@ fn request_record(
         &parsed,
     );
     out
+}
+
+/// Adds `flags` to a request record.
+fn add_flags(record: &mut [u8], flags: u32) {
+    let mut head = RecordHead::read(record);
+    head.flags |= flags;
+    head.write(record);
 }
 
 /// The connection's bytes for h2: first what the loop read before it knew

@@ -1,6 +1,7 @@
 // HTTP/2 from Dart's side: the same handlers, reached by curl over
 // prior-knowledge h2c and over TLS with ALPN. dart:io has no HTTP/2
 // client, so these run where curl supports HTTP/2.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -144,5 +145,173 @@ void main() {
     ]);
 
     expect(answer, ('1.1', 200, 'GET /old null 0'));
+  });
+
+  test(
+    'Given a server that streams request bodies When a client uploads over '
+    'HTTP/2 Then the handler reads the start before the rest is sent',
+    () async {
+      if (!curlHttp2) return markTestSkipped('curl has no HTTP/2');
+      final server = await RustHttpServer.bind(
+        0,
+        address: InternetAddress.loopbackIPv4,
+        streamRequestBodies: true,
+      );
+      addTearDown(() => server.close(force: true));
+      final started = Completer<void>();
+      server.listen((request) async {
+        final body = StringBuffer();
+        await for (final chunk in utf8.decoder.bind(request)) {
+          body.write(chunk);
+          if (!started.isCompleted) started.complete();
+        }
+        request.response.write('got $body');
+        await request.response.close();
+      });
+
+      final upload = await Process.start('curl', [
+        '--silent',
+        '--max-time',
+        '10',
+        '--http2-prior-knowledge',
+        '--no-buffer',
+        '--upload-file',
+        '.',
+        'http://127.0.0.1:${server.port}/upload',
+      ]);
+      addTearDown(upload.kill);
+      final answer = utf8.decodeStream(upload.stdout);
+      upload.stdin.write('first');
+      await upload.stdin.flush();
+      await started.future.timeout(const Duration(seconds: 5));
+      upload.stdin.write(' last');
+      await upload.stdin.close();
+
+      expect(await answer, 'got first last');
+    },
+  );
+
+  test('Given a streamed HTTP/2 upload over the limit When the handler reads '
+      'it Then it gets the 413 as an error', () async {
+    if (!curlHttp2) return markTestSkipped('curl has no HTTP/2');
+    final server = await RustHttpServer.bind(
+      0,
+      address: InternetAddress.loopbackIPv4,
+      streamRequestBodies: true,
+      maxBodySize: 1000,
+    );
+    addTearDown(() => server.close(force: true));
+    final started = Completer<void>();
+    server.listen((request) async {
+      try {
+        await for (final _ in request) {
+          if (!started.isCompleted) started.complete();
+        }
+        request.response.write('whole');
+      } on RustHttpBodyException catch (error) {
+        request.response
+          ..statusCode = error.statusCode
+          ..write('cut');
+      }
+      await request.response.close();
+    });
+
+    final upload = await Process.start('curl', [
+      '--silent',
+      '--max-time',
+      '10',
+      '--http2-prior-knowledge',
+      '--upload-file',
+      '.',
+      '--write-out',
+      ' %{http_code}',
+      'http://127.0.0.1:${server.port}/upload',
+    ]);
+    addTearDown(upload.kill);
+    final answer = utf8.decodeStream(upload.stdout);
+    upload.stdin.write('small');
+    await upload.stdin.flush();
+    // More at once would get the 413 without the handler.
+    await started.future.timeout(const Duration(seconds: 5));
+    upload.stdin.write('x' * 5000);
+    // curl may stop reading once it has the answer.
+    unawaited(upload.stdin.close().catchError((Object _) {}));
+
+    expect(await answer, 'cut 413');
+  });
+
+  group('WebSockets over HTTP/2', () {
+    Future<Object?> connect(RustHttpServer server, String path) async {
+      final run = await Process.run('node', [
+        'test/fixtures/h2_websocket.mjs',
+        '${server.port}',
+        path,
+      ]).timeout(const Duration(seconds: 20));
+      expect(run.exitCode, 0, reason: '${run.stderr}');
+      return jsonDecode('${run.stdout}');
+    }
+
+    var hasNode = false;
+    late RustHttpServer server;
+    final closeCodes = <int?>[];
+
+    setUpAll(() async {
+      try {
+        hasNode = (await Process.run('node', ['--version'])).exitCode == 0;
+      } on ProcessException {
+        hasNode = false;
+      }
+    });
+
+    setUp(() async {
+      closeCodes.clear();
+      server = await RustHttpServer.bind(
+        0,
+        address: InternetAddress.loopbackIPv4,
+      );
+      server.listen((request) async {
+        if (request.uri.path != '/ws' ||
+            !RustWebSocket.isUpgradeRequest(request)) {
+          request.response.statusCode = 403;
+          return request.response.close();
+        }
+        final socket = await RustWebSocket.upgrade(
+          request,
+          protocolSelector: (offered) => offered.first,
+        );
+        socket.listen(
+          (message) => socket.add('echo $message'),
+          onDone: () {
+            closeCodes.add(socket.closeCode);
+            unawaited(socket.close());
+          },
+        );
+      });
+    });
+
+    tearDown(() => server.close(force: true));
+
+    test('Given an upgrade handler When a client sends an extended CONNECT '
+        'Then the same handler serves the socket', () async {
+      if (!hasNode) return markTestSkipped('node is not installed');
+
+      final result = await connect(server, '/ws');
+
+      expect(result, {
+        'status': 200,
+        'protocol': 'chat',
+        'text': 'echo hi',
+        'close': 1000,
+      });
+      await pumpEventQueue();
+      expect(closeCodes, [1000]);
+    });
+
+    test('Given a handler that refuses the upgrade When a client sends an '
+        'extended CONNECT Then it gets the plain answer', () async {
+      if (!hasNode) return markTestSkipped('node is not installed');
+
+      expect(await connect(server, '/no'), {'status': 403, 'protocol': null});
+    });
   });
 }

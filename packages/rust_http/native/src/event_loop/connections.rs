@@ -5,7 +5,6 @@ use std::net::Shutdown;
 use super::EventLoop;
 use crate::limits::{WS_HOLD, WS_UNACKED};
 use crate::protocol::kinds::InboundKind;
-use crate::websocket::ABNORMAL_CLOSURE;
 
 impl EventLoop {
     /// Gives a connection a turn to read.
@@ -173,13 +172,9 @@ impl EventLoop {
                 self.outbox.push(stream, InboundKind::StreamGone, 0, b"");
             }
         }
-        if let Some(ws) = connection.websocket {
+        if let Some(mut ws) = connection.websocket {
             self.websockets.remove(&ws.id);
-            if !ws.told_dart {
-                let (code, reason) = ws.close_status.unwrap_or((ABNORMAL_CLOSURE, Vec::new()));
-                self.outbox
-                    .push(ws.id, InboundKind::WebSocketClosed, code, &reason);
-            }
+            ws.tell_closed(&mut self.outbox);
         }
     }
 

@@ -1,6 +1,6 @@
 //! HTTP/2 frames after the prior-knowledge preface: the glue between the
 //! h2 crate, the loop and Dart's answers (streams, bodies, flow control,
-//! resets, streamed answers). No input may panic.
+//! resets, streamed bodies both ways, WebSockets). No input may panic.
 //!
 //! Input: frame bytes (writes cut at 0xFE), then 0xFF 0xFF and the script.
 #![no_main]
@@ -17,7 +17,9 @@ fuzz_target!(|data: &[u8]| {
     let mut writes = vec![PREFACE.to_vec()];
     writes.extend(frames);
     let mut script = common::Script::new(&script);
-    common::with_harness(common::small_limits(false), |harness| {
+    // Both ways to hand over request bodies.
+    let streaming = data.len() % 2 == 1;
+    common::with_harness(common::small_limits(streaming), |harness| {
         harness.session(&writes, &mut script, b"");
     });
 });
