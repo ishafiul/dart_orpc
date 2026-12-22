@@ -282,7 +282,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
 - [x] **GEN-010 · P2 · Bug:** A `void` procedure without input that has
   `@BearerAuth` or `@ApiKeyAuth`, such as `logout()`, generates a client that
   is not valid Dart.
-- [ ] **GEN-011 · P2 · Bug:** A `@FromHeader` field that is not a `String`
+- [x] **GEN-011 · P2 · Bug:** A `@FromHeader` field that is not a `String`
   works over REST only. The generated client does not compile, and
   `POST /rpc` hands the DTO text where it expects a number.
 - [ ] **CLIENT-006 · P2 · Bug:** Generated methods with a `requestOptions`

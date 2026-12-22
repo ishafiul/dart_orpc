@@ -752,6 +752,40 @@ final class SharedModule {
       );
     });
 
+    for (final (type, expected) in [
+      ('int', 'requestOptions.tenantId.toString()'),
+      ('double', 'requestOptions.tenantId.toString()'),
+      ('bool', 'requestOptions.tenantId.toString()'),
+      ('DateTime', 'requestOptions.tenantId.toUtc().toIso8601String()'),
+      (
+        'Tier',
+        r"switch (requestOptions.tenantId) { Tier.free => 'free', Tier.paid => '\$paid'}",
+      ),
+    ]) {
+      test('When a required DTO header is a $type then the client sends its text', () async {
+        final source = _sharedRpcAndRestBodySource
+            .replaceFirst(
+              'const UpdateUserDto({required this.id, required this.name, this.tenantId});',
+              'const UpdateUserDto({required this.id, required this.name, required this.tenantId});',
+            )
+            .replaceFirst(
+              "tenantId: object['tenantId'] as String?,",
+              "tenantId: object['tenantId'] as $type,",
+            )
+            .replaceFirst('final String? tenantId;', 'final $type tenantId;');
+        final run = await runModuleBuilder(
+          "$source\nenum Tier { free, @JsonValue(r'\$paid') paid }"
+              .replaceFirst(
+                "part 'example.g.dart';",
+                "import 'package:json_annotation/json_annotation.dart';\npart 'example.g.dart';",
+              ),
+        );
+
+        expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
+        expect(run.compactOutput, contains("'x-tenant-id': $expected"));
+      });
+    }
+
     test('When a REST-enabled method uses @RpcInput(binding: ...) field refs for a POST route then it emits path, header, and body merging code', () async {
       final run = await runModuleBuilder(_sharedRpcAndRestBodySource);
 

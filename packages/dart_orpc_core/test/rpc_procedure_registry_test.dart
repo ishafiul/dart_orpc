@@ -85,6 +85,65 @@ void main() {
       expect(response, 'tenant-1');
     });
 
+    group('decodes a header into the JSON type of its field', () {
+      Future<Object?> bound(
+        String text, {
+        required String typeCode,
+        DtoFieldType? valueType,
+      }) {
+        final registry = RpcProcedureRegistry([
+          RpcProcedure<JsonObject, Object?>(
+            method: 'page.read',
+            metadata: ProcedureMetadata(
+              rpcMethod: 'page.read',
+              controllerNamespace: 'page',
+              methodName: 'read',
+              outputTypeCode: 'Object?',
+              parameters: [
+                ProcedureParameterMetadata(
+                  parameterName: 'value',
+                  wireName: 'x-value',
+                  source: ProcedureParameterSourceKind.header,
+                  typeCode: typeCode,
+                  valueType: valueType,
+                ),
+              ],
+            ),
+            decodeInput: (rawInput) =>
+                expectJsonObject(rawInput, context: 'page input'),
+            encodeOutput: (output) => output,
+            handler: (_, input) => input['value'],
+          ),
+        ]);
+        return registry.dispatch(
+          RpcContext(headers: {'x-value': text}),
+          const RpcRequest(method: 'page.read', input: {}),
+        );
+      }
+
+      test('numbers and booleans', () async {
+        expect(await bound('42', typeCode: 'int'), 42);
+        expect(await bound('-7', typeCode: 'int?'), -7);
+        expect(await bound('1.5e1', typeCode: 'double'), 15.0);
+        expect(await bound('TRUE', typeCode: 'bool'), isTrue);
+        expect(await bound('0', typeCode: 'bool'), isFalse);
+      });
+
+      test('an enum, by its JSON value', () async {
+        const level = DtoEnumType([1, 2]);
+        expect(await bound('2', typeCode: 'Level', valueType: level), 2);
+        expect(await bound('3', typeCode: 'Level', valueType: level), '3');
+      });
+
+      test('and leaves other text for the DTO to reject', () async {
+        expect(await bound('0x10', typeCode: 'int'), '0x10');
+        expect(await bound('NaN', typeCode: 'double'), 'NaN');
+        expect(await bound('1e999', typeCode: 'double'), '1e999');
+        expect(await bound('yes', typeCode: 'bool'), 'yes');
+        expect(await bound('42', typeCode: 'String'), '42');
+      });
+    });
+
     test('throws not found when an unknown stream is dispatched', () {
       final registry = RpcProcedureRegistry(const []);
 
