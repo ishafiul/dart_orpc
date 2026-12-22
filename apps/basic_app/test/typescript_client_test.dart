@@ -46,9 +46,11 @@ void main() {
       expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
       expect(result.stdout, contains('typescript client ok'));
     },
-    skip: _nodeRunsTypeScript()
-        ? false
-        : 'needs a Node that runs TypeScript files (22.18 or newer)',
+    skip: !File('typescript/client.ts').existsSync()
+        ? 'the client is not generated: run build_runner build'
+        : !_nodeRunsTypeScript()
+        ? 'needs a Node that runs TypeScript files (22.18 or newer)'
+        : false,
   );
 }
 
