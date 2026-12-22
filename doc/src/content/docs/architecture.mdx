@@ -23,7 +23,7 @@ HTTP middleware and WebSocket connection authorization are different extension p
 
 ## HTTP RPC wire contract
 
-Endpoint: `POST /rpc`. This is a framework-specific envelope, not JSON-RPC 2.0. It uses `input`, not `params`, and `data`, not `result`. There is no JSON-RPC batch or notification contract.
+Endpoint: `POST /rpc`. This is a framework-specific envelope, not JSON-RPC 2.0. It uses `input`, not `params`, and `data`, not `result`. There are no notifications.
 
 Each unary procedure is also reachable at `POST /rpc/{method}`, for example `POST /rpc/todo.getById`. Its body is the input itself (an empty body means no input), and it answers with the same envelope. OpenAPI documents procedures without a REST mapping there; the generated client keeps using `POST /rpc`.
 
@@ -43,6 +43,20 @@ Failure response, with the code's mapped HTTP status:
 {"error":{"code":"NOT_FOUND","message":"Todo not found."}}
 ```
 
+A server with `RpcHttpServerOptions(maxRpcBatchSize: ...)` also accepts an array of envelopes at `POST /rpc`:
+
+```json
+[{"method":"todo.getById","input":{"id":1}},{"method":"todo.getById","input":{"id":9}}]
+```
+
+The answer is HTTP 200 with one envelope per call, in the same order. An error envelope adds `status`, the HTTP status the call would have had alone:
+
+```json
+[{"data":{"id":1,"title":"Write docs","completed":false}},{"status":404,"error":{"code":"NOT_FOUND","message":"Todo not found."}}]
+```
+
+The calls run at the same time, in no set order, and each has its own context, guards and errors. An empty or oversized batch, or any batch while the option is unset, is refused as a whole with one `BAD_REQUEST` envelope. Procedures with files or streams cannot be batched.
+
 REST returns the encoded result directly on success and the same error envelope on failure. Declared REST status/headers do not change the RPC success envelope.
 
 ## WebSocket handshake
@@ -53,6 +67,7 @@ Frames are UTF-8 JSON **text** messages. Each call has a string ID. Calls of eve
 
 | Direction | Frame | Meaning |
 | --- | --- | --- |
+| Client → server | `auth` | The bearer token of later calls in `bearerToken`, or `null` for none; needs `acceptBearerTokens` and has no `id` or reply |
 | Client → server | `call` | Invoke with `kind` `unary`, `stream`, `clientStream` or `bidiStream` |
 | Client → server | `send` | One streamed input in `data`, within the granted count |
 | Client → server | `end` | No more inputs |
@@ -62,6 +77,10 @@ Frames are UTF-8 JSON **text** messages. Each call has a string ID. Calls of eve
 | Server → client | `next` | One stream item in `data` |
 | Server → client | `complete` | Stream ended normally |
 | Server → client | `error` | Terminal error in `error` |
+
+```json
+{"type":"auth","bearerToken":"eyJhbGciOi..."}
+```
 
 ```json
 {"type":"call","id":"1","kind":"stream","method":"todo.watch","input":null}
@@ -95,7 +114,7 @@ A client-stream or bidirectional call sends no `input`. When the procedure start
 
 Sending more inputs than granted fails the call with `RESOURCE_EXHAUSTED`. A `send` after `end`, a second `end`, inputs for a call that takes none, or a `kind` that does not match the procedure fail it with `BAD_REQUEST`. Inputs for a call that already ended are ignored.
 
-Limits bound frame sizes, active calls, connections, outbound queues, and unread inputs. Reconnection and resumable streams are opt-in; see [Reconnect and resume](/dart-orpc/guides/websocket-streaming#reconnect-and-resume). Browser adapters are not provided.
+Limits bound frame sizes, active calls, connections, outbound queues, and unread inputs. Reconnection and resumable streams are opt-in; see [Reconnect and resume](/dart-orpc/guides/websocket-streaming#reconnect-and-resume).
 
 ## SSE protocol
 

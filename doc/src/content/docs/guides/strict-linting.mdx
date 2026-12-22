@@ -61,7 +61,7 @@ Interpolated text cannot be `const`, so give it a name instead: `String todoNotF
 | `no_cross_module_internal_import` | using another module's controllers or non-exported providers |
 | `no_undeclared_module_dependency` | using a provider of a module that is neither imported nor global |
 | `no_manual_provider_construction` | constructing a provider, or any class with a role, outside DI; a provider may construct itself, such as in a factory constructor used by `useFactory` |
-| `provider_requires_role` | a class in `providers` without `@Service()`, `@Repository()`, or an `RpcGuard` implementation |
+| `provider_requires_role` | a class in `providers` without `@Service()`, `@Repository()`, an `RpcGuard` implementation, or a `ProcedureInterceptor` |
 | `role_must_be_provided` | a `@Service` or `@Repository` missing from the `providers` of the module that owns its folder |
 | `layer_dependencies` | a dependency that breaks the layer order below |
 

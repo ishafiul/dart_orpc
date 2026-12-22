@@ -37,6 +37,7 @@ typedef RpcHttpDispatch = FutureOr<RpcHttpResponse> Function(
 /// [RpcHttpApp] and generated `buildRpcApp()` helpers enable it by default.
 /// [openApiDocument] is serialized once at construction as a startup snapshot.
 /// Disabling [sseFlushEachChunk] trades immediate SSE delivery for buffering.
+/// [maxRpcBatchSize] is [RpcHttpServerOptions.maxRpcBatchSize].
 RpcHttpHandler createRpcHttpHandler({
   required RpcProcedureRegistry procedures,
   RestRouteRegistry? restRoutes,
@@ -58,6 +59,7 @@ RpcHttpHandler createRpcHttpHandler({
   Iterable<RpcHttpMiddleware> middleware = const [],
   RpcErrorMapper? mapError,
   DtoSchemaRegistry? dtoSchemas,
+  int? maxRpcBatchSize,
 }) => rpcHttpHandlerWith(
   createRpcHttpDispatch(
     procedures: procedures,
@@ -79,6 +81,7 @@ RpcHttpHandler createRpcHttpHandler({
     sseFlushEachChunk: sseFlushEachChunk,
     encodeJsonToBytes: encodeJsonToBytes,
     mapError: mapError,
+    maxRpcBatchSize: maxRpcBatchSize,
   ),
   middleware,
 );
@@ -126,6 +129,7 @@ RpcHttpDispatch createRpcHttpDispatch({
   bool encodeJsonToBytes = false,
   RpcErrorMapper? mapError,
   DtoSchemaRegistry? dtoSchemas,
+  int? maxRpcBatchSize,
 }) {
   final routes = restRoutes ?? RestRouteRegistry(const []);
   for (final route in routes.routes) {
@@ -158,7 +162,7 @@ RpcHttpDispatch createRpcHttpDispatch({
     sseFlushEachChunk: sseFlushEachChunk,
   );
   return _Dispatcher(
-    rpc: RpcEndpoint(procedures, pipeline),
+    rpc: RpcEndpoint(procedures, pipeline, maxBatchSize: maxRpcBatchSize),
     rest: RestEndpoint(routes, pipeline),
     docs: DocsEndpoint(
       openApiPath: openApiPath,

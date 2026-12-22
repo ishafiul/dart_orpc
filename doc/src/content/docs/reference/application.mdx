@@ -61,6 +61,7 @@ Isolated modules can introduce additional required typed dependencies. Inspect e
 | `idleTimeout` | null (30 seconds) | Keep-alive idle and request-head deadline |
 | `maxConnections` | null (no limit) | Open-connection bound; excess clients wait in the OS listen queue |
 | `csrf` | null (multipart and WebSocket upgrades) | Cross-site browser request check; `RpcHttpCsrfOptions.disabled` turns it off |
+| `maxRpcBatchSize` | null (batches refused) | Most calls one `POST /rpc` may carry |
 
 `RpcHttpCsrfOptions` has `protectAllUnsafeMethods` (default false: only `multipart/form-data` is checked) and `trustedOrigins` (exact origins trusted on top of those the CORS options allow by name). See [CSRF](/dart-orpc/handbook/cors#cross-site-request-forgery-csrf).
 

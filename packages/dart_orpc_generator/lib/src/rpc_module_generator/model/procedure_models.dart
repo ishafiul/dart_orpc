@@ -26,8 +26,9 @@ final class _ControllerBinding {
       .toList(growable: false);
 }
 
-final class _ResolvedGuardBinding {
-  const _ResolvedGuardBinding({
+/// A provider a procedure uses by type: a guard or an interceptor.
+final class _ResolvedProviderReference {
+  const _ResolvedProviderReference({
     required this.typeKey,
     required this.typeName,
     required this.variableName,
@@ -36,6 +37,56 @@ final class _ResolvedGuardBinding {
   final String typeKey;
   final String typeName;
   final String variableName;
+}
+
+/// An annotation that lists provider types a procedure runs through.
+enum _ProviderListAnnotation {
+  useGuards(
+    annotationName: 'UseGuards',
+    field: 'guards',
+    noun: 'guard',
+    requirement: 'implement RpcGuard',
+  ),
+  useInterceptors(
+    annotationName: 'UseInterceptors',
+    field: 'interceptors',
+    noun: 'interceptor',
+    requirement: 'extend ProcedureInterceptor',
+  );
+
+  const _ProviderListAnnotation({
+    required this.annotationName,
+    required this.field,
+    required this.noun,
+    required this.requirement,
+  });
+
+  final String annotationName;
+  final String field;
+
+  /// What an entry is, in messages.
+  final String noun;
+
+  /// What an entry must do to be one, in messages.
+  final String requirement;
+
+  /// Whether [type] is what the annotation lists.
+  bool accepts(InterfaceType type) => switch (this) {
+    useGuards => _rpcGuardChecker,
+    useInterceptors => _procedureInterceptorChecker,
+  }.isAssignableFromType(type);
+
+  /// The entries of each such annotation on [element].
+  Iterable<DartObject> entriesOn(Element element) sync* {
+    final checker = switch (this) {
+      useGuards => _useGuardsChecker,
+      useInterceptors => _useInterceptorsChecker,
+    };
+    for (final annotation in checker.annotationsOfExact(element)) {
+      final entries = ConstantReader(annotation).read(field);
+      if (entries.isList) yield* entries.listValue;
+    }
+  }
 }
 
 final class _ResolvedCustomMetadata {
@@ -74,7 +125,8 @@ final class _ResolvedProcedure {
     required this.methodName,
     required this.rpcMethod,
     required this.guardBindings,
-    required this.requiresBearerAuth,
+    this.bearerAuth,
+    this.interceptorBindings = const [],
     this.apiKeyAuth,
     this.resumeCursorKey,
     required this.customMetadata,
@@ -87,7 +139,10 @@ final class _ResolvedProcedure {
     this.inputTypeName,
     this.inputTypeElement,
     this.inputParameterName,
+    this.summary,
     this.description,
+    this.deprecation,
+    this.examples = const [],
     this.tags = const [],
     this.errors = const [],
     required this.inputUsesLuthor,
@@ -110,15 +165,18 @@ final class _ResolvedProcedure {
   final String controllerNamespace;
   final String methodName;
   final String rpcMethod;
-  final List<_ResolvedGuardBinding> guardBindings;
-  final bool requiresBearerAuth;
+  final List<_ResolvedProviderReference> guardBindings;
+  final List<_ResolvedProviderReference> interceptorBindings;
+
+  /// The `@BearerAuth` of the method or its controller.
+  final _ResolvedBearerAuth? bearerAuth;
 
   /// The `@ApiKeyAuth` of the method or its controller.
   final _ResolvedApiKeyAuth? apiKeyAuth;
 
   /// Whether the generated client method takes `RpcCallOptions`, for a
   /// bearer token or API key header per call.
-  bool get acceptsCallOptions => requiresBearerAuth || apiKeyAuth != null;
+  bool get acceptsCallOptions => bearerAuth != null || apiKeyAuth != null;
 
   /// The wire name of the stream event field `@ResumableStream` names.
   final String? resumeCursorKey;
@@ -132,7 +190,12 @@ final class _ResolvedProcedure {
   final String? inputTypeName;
   final Element? inputTypeElement;
   final String? inputParameterName;
+  final String? summary;
   final String? description;
+
+  /// The message of the method's `@Deprecated`, if it has one.
+  final String? deprecation;
+  final List<ProcedureExampleMetadata> examples;
   final List<String> tags;
   final List<_ResolvedProcedureError> errors;
   final bool inputUsesLuthor;
@@ -155,6 +218,10 @@ final class _ResolvedProcedure {
   /// through as is and the transport writes its bytes.
   final bool outputIsJsonBytes;
   final bool returnsFuture;
+
+  /// Whether running the method gives a Future: always inside interceptors.
+  bool get handlerReturnsFuture =>
+      returnsFuture || (!isStream && interceptorBindings.isNotEmpty);
   final bool isStream;
 
   /// Whether the `@RpcInput` parameter is a `Stream<T>`: the procedure is a
@@ -181,14 +248,27 @@ final class _ResolvedProcedure {
   ];
 }
 
+/// A `@BearerAuth` declaration.
+final class _ResolvedBearerAuth {
+  const _ResolvedBearerAuth({required this.required});
+
+  final bool required;
+}
+
 /// An `@ApiKeyAuth` declaration.
 final class _ResolvedApiKeyAuth {
-  const _ResolvedApiKeyAuth({required this.scheme, required this.header});
+  const _ResolvedApiKeyAuth({
+    required this.scheme,
+    required this.header,
+    required this.required,
+  });
 
   final String scheme;
 
   /// The header name, in lower case.
   final String header;
+
+  final bool required;
 }
 
 /// An error declared in `RpcMethod.errors`.

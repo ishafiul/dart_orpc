@@ -25,6 +25,7 @@ final class RpcHttpServerOptions {
     this.minBodyBytesPerSecond = RustHttpServer.defaultMinBodyBytesPerSecond,
     this.mapError,
     this.csrf,
+    this.maxRpcBatchSize,
   });
 
   /// Applies to all responses, including failures before request middleware.
@@ -71,6 +72,17 @@ final class RpcHttpServerOptions {
   /// [RpcHttpCsrfOptions.disabled] turns the check off. See
   /// [RpcHttpCsrfOptions].
   final RpcHttpCsrfOptions? csrf;
+
+  /// The most calls one `POST /rpc` may batch, as a JSON array of
+  /// `{method, input}` envelopes. Null, the default, refuses batches.
+  ///
+  /// The calls of a batch run at the same time, each with its own guards
+  /// and errors. The batch is one HTTP request to everything around it:
+  /// middleware, metrics, [handlerTimeout], `maxConcurrentRequests` and
+  /// [rateLimit]. A client can therefore make [maxRpcBatchSize] times as many
+  /// calls as [rateLimit] allows requests; keep it small, and limit
+  /// sensitive procedures such as a login in a guard.
+  final int? maxRpcBatchSize;
 }
 
 /// The cross-site request forgery (CSRF) defense of [RpcHttpApp].

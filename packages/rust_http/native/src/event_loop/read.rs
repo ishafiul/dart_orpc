@@ -107,6 +107,10 @@ impl EventLoop {
             let ok = connection.read();
             connection.read_pos = connection.read_len;
             connection.return_scratch(&mut self.scratch, borrowed);
+            if connection.eof {
+                connection.tell_requests_gone(index, &mut self.outbox);
+            }
+            let connection = &mut self.connections[index];
             if !ok || connection.is_finished() {
                 self.kill(index);
             }

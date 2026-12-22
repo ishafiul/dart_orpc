@@ -9,13 +9,22 @@ Future<Set<String>> _collectImportDirectivesForModule(
 }) async {
   final currentLibraryAsset = buildStep.inputId;
   final imports = <String>{};
+  final publicLibraries = _PublicLibraries.of(
+    rootModule,
+    currentPackage: currentLibraryAsset.package,
+  );
 
-  Future<void> addElementImport(Element? element) async {
+  Future<void> addElementImport(Element? element, {String? usedIn}) async {
     if (element == null) {
       return;
     }
     final library = element.library;
     if (library == null || library.isInSdk || _isFrameworkCore(library)) {
+      return;
+    }
+    if (publicLibraries.find(element, usedIn: usedIn)
+        case (:final uri, :final names)?) {
+      imports.add("import '$uri' show ${names.join(', ')};");
       return;
     }
     final asset = await buildStep.resolver.assetIdForElement(element);
@@ -41,15 +50,23 @@ Future<Set<String>> _collectImportDirectivesForModule(
     ...importedProviderInstantiations,
     ...rootModule.providerInstantiations,
   ]) {
-    await addElementImport(instantiation.providerElement);
-    await addElementImport(instantiation.tokenElement);
+    final usedIn =
+        '${instantiation.typeName} ${instantiation.creationExpression}';
+    await addElementImport(instantiation.providerElement, usedIn: usedIn);
+    await addElementImport(instantiation.tokenElement, usedIn: usedIn);
   }
   for (final requirement in externalProviderRequirements) {
-    await addElementImport(requirement.typeElement);
+    await addElementImport(
+      requirement.typeElement,
+      usedIn: requirement.typeName,
+    );
   }
 
   for (final controller in rootModule.allControllers) {
-    await addElementImport(controller.controllerElement);
+    await addElementImport(
+      controller.controllerElement,
+      usedIn: controller.typeName,
+    );
   }
 
   for (final controller in rootModule.controllerBindings) {
@@ -74,6 +91,10 @@ Future<Set<String>> _collectExportDirectivesForModule(
 }) async {
   final currentLibraryAsset = buildStep.inputId;
   final exports = <String>{};
+  final publicLibraries = _PublicLibraries.of(
+    rootModule,
+    currentPackage: currentLibraryAsset.package,
+  );
 
   Future<void> addElementExport(Element? element) async {
     if (element == null) {
@@ -81,6 +102,10 @@ Future<Set<String>> _collectExportDirectivesForModule(
     }
     final library = element.library;
     if (library == null || library.isInSdk || _isFrameworkCore(library)) {
+      return;
+    }
+    if (publicLibraries.find(element) case (:final uri, :final names)?) {
+      exports.add("export '$uri' show ${names.join(', ')};");
       return;
     }
     final asset = await buildStep.resolver.assetIdForElement(element);

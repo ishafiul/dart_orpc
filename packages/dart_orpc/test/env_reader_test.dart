@@ -57,6 +57,52 @@ void main() {
     expect(() => env.optionalUri('FTP'), throwsA(isA<StateError>()));
   });
 
+  test('When reading an optional string then unset and blank are null and values are trimmed', () {
+    final env = EnvReader.fromMap({'NAME': ' app ', 'BLANK': '  '});
+
+    expect(env.optionalString('MISSING'), isNull);
+    expect(env.optionalString('BLANK'), isNull);
+    expect(env.optionalString('NAME'), 'app');
+  });
+
+  group('Given a boolean setting', () {
+    bool read(String value, {bool fallback = false}) =>
+        EnvReader.fromMap({'FLAG': value}).boolean('FLAG', fallback: fallback);
+
+    test('When it is unset or blank then the fallback is used', () {
+      final env = EnvReader.fromMap({});
+
+      expect(env.boolean('FLAG', fallback: true), isTrue);
+      expect(env.boolean('FLAG', fallback: false), isFalse);
+      expect(read('  ', fallback: true), isTrue);
+    });
+
+    for (final value in ['true', 'TRUE', ' 1 ', 'yes', 'On']) {
+      test('When it is "$value" then it is true', () {
+        expect(read(value), isTrue);
+      });
+    }
+
+    for (final value in ['false', 'False', '0', 'no', ' OFF ']) {
+      test('When it is "$value" then it is false', () {
+        expect(read(value, fallback: true), isFalse);
+      });
+    }
+
+    test('When it is anything else then it fails and names the setting', () {
+      expect(
+        () => read('ture', fallback: true),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            startsWith('FLAG must be a boolean'),
+          ),
+        ),
+      );
+    });
+  });
+
   group('Given EnvReader.load', () {
     late Directory directory;
     late _Capture capture;

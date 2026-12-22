@@ -85,9 +85,9 @@ final class _ModuleAnalyzer {
             typeName: instantiation.typeName,
             name: instantiation.variableName,
           ),
-        // Passed in rather than built, but procedures reach guards through
-        // the container, so a guard nothing in the graph provides is kept
-        // here too.
+        // Passed in rather than built, but procedures reach guards and
+        // interceptors through the container, so one nothing in the graph
+        // provides is kept here too.
         for (final requirement in externalProviderRequirements)
           _GeneratedContainerMember(
             typeName: requirement.typeName,

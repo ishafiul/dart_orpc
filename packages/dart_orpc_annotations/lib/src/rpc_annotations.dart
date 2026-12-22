@@ -148,13 +148,21 @@ final class RpcMethod {
   const RpcMethod({
     this.name,
     this.path,
+    this.summary,
     this.description,
     this.tags = const [],
     this.errors = const [],
+    this.examples = const [],
   });
 
   final String? name;
   final RestMapping? path;
+
+  /// A one-line title for the procedure, such as `Create a todo`, which API
+  /// references list in place of the procedure name.
+  final String? summary;
+
+  /// What the procedure does, in as much detail as needed.
   final String? description;
   final List<String> tags;
 
@@ -166,6 +174,41 @@ final class RpcMethod {
   /// documents them with the procedure, and the generator checks that no two
   /// declared codes share a wire name.
   final List<Object> errors;
+
+  /// Example calls, which OpenAPI shows with the operation.
+  final List<RpcExample> examples;
+}
+
+/// An example call of a procedure, for `RpcMethod.examples`.
+///
+/// ```dart
+/// @RpcMethod(
+///   path: RestMapping.put('/todos/:id'),
+///   examples: [
+///     RpcExample(
+///       'rename',
+///       summary: 'Rename a todo',
+///       input: {'id': 1, 'title': 'Buy milk'},
+///       output: {'id': 1, 'title': 'Buy milk', 'done': false},
+///     ),
+///   ],
+/// )
+/// ```
+final class RpcExample {
+  const RpcExample(this.name, {this.summary, this.input, this.output});
+
+  /// Names the example in OpenAPI; unique among the method's examples.
+  final String name;
+  final String? summary;
+
+  /// The input as constant JSON, keyed by wire name. Give the whole input:
+  /// with a REST mapping, the fields bound to the path, query and headers
+  /// become those parameters' examples and the rest is the body's. A method
+  /// that takes parameters rather than an input DTO is keyed by their names.
+  final Object? input;
+
+  /// The output as constant JSON, or one event of a stream.
+  final Object? output;
 }
 
 /// Declares a DTO as the typed details of an application error code.
@@ -203,18 +246,33 @@ final class UseGuards {
   final List<Type> guards;
 }
 
-/// Declares that a procedure requires an HTTP Bearer token.
+/// Runs a controller's procedures, or one method, inside `ProcedureInterceptor`s.
+///
+/// The first is outermost, and a controller's are outside its methods'. Each
+/// type must be a provider the module can inject, as a guard must.
+final class UseInterceptors {
+  const UseInterceptors(this.interceptors);
+
+  final List<Type> interceptors;
+}
+
+/// Declares that a procedure takes an HTTP Bearer token.
 ///
 /// This annotation describes the public API contract. Applications still
 /// provide the guard that validates the token and populates [RpcContext].
 final class BearerAuth {
-  const BearerAuth({required this.guard});
+  const BearerAuth({required this.guard, this.required = true});
 
   /// Application guard that validates the bearer token.
   final Type guard;
+
+  /// Whether calls need the token. `false` documents that anonymous calls
+  /// work too; the guard must let them through, as a `JwtAuthGuard` whose
+  /// `requiresCredential` is `false` does.
+  final bool required;
 }
 
-/// Declares that a procedure requires an API key in a request header.
+/// Declares that a procedure takes an API key in a request header.
 ///
 /// Like [BearerAuth], this documents the contract: OpenAPI gets an `apiKey`
 /// security scheme named [scheme] for [header]. The application's [guard],
@@ -225,6 +283,7 @@ final class ApiKeyAuth {
     required this.guard,
     this.header = 'x-api-key',
     this.scheme = 'apiKeyAuth',
+    this.required = true,
   });
 
   /// Application guard that validates the key.
@@ -236,6 +295,9 @@ final class ApiKeyAuth {
   /// The OpenAPI security scheme name. Procedures that read the key from
   /// different headers need different names.
   final String scheme;
+
+  /// Whether calls need the key; see [BearerAuth.required].
+  final bool required;
 }
 
 /// Marks a streaming procedure as resumable from a cursor in its events.

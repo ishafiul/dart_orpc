@@ -83,4 +83,62 @@ void main() {
       },
     );
   });
+
+  group('Given a streamed answer with nothing to send', () {
+    late StreamController<List<int>> source;
+    late Socket socket;
+    late HttpResponse response;
+
+    setUp(() => source = StreamController<List<int>>());
+    tearDown(() async {
+      socket.destroy();
+      await source.close();
+    });
+
+    Future<void> startStream() async {
+      socket = await sendRequest('/events');
+      response = (await requests.stream.first).response;
+      response.bufferOutput = false;
+      unawaited(response.addStream(source.stream));
+      source.add([97, 98]);
+    }
+
+    test('When the client closes the connection Then done fails', () async {
+      await startStream();
+      final done = expectLater(
+        response.done.timeout(const Duration(seconds: 5)),
+        throwsA(isA<HttpException>()),
+      );
+      await socket.first;
+
+      socket.destroy();
+
+      await done;
+    });
+
+    test(
+      'When the client only stops writing Then the rest still reaches it',
+      () async {
+        await startStream();
+        unawaited(response.done.then((_) {}, onError: (_) {}));
+        final received = <int>[];
+        final ended = socket.listen(received.addAll).asFuture<void>();
+        await socket.flush();
+        // Closes the writing side only.
+        unawaited(socket.close());
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+
+        source.add([99]);
+        await source.close();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        unawaited(response.close().then((_) {}, onError: (_) {}));
+
+        await ended.timeout(const Duration(seconds: 5));
+        expect(
+          String.fromCharCodes(received),
+          endsWith('2\r\nab\r\n1\r\nc\r\n0\r\n\r\n'),
+        );
+      },
+    );
+  });
 }

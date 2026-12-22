@@ -173,6 +173,14 @@ String _dtoConstraintsLiteral(DtoFieldConstraints constraints) {
       "pattern: '${_escapeDartString(pattern)}'",
     if (constraints.format case final format?)
       'format: DtoStringFormat.${format.name}',
+    if (constraints.startsWith case final text?)
+      "startsWith: '${_escapeDartString(text)}'",
+    if (constraints.endsWith case final text?)
+      "endsWith: '${_escapeDartString(text)}'",
+    if (constraints.contains case final text?)
+      "contains: '${_escapeDartString(text)}'",
+    if (constraints.allowedSchemes case final schemes when schemes.isNotEmpty)
+      'allowedSchemes: [${schemes.map((scheme) => "'${_escapeDartString(scheme)}'").join(', ')}]',
   ];
   return 'DtoFieldConstraints(${arguments.join(', ')})';
 }

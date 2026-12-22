@@ -4,9 +4,10 @@ _ResolvedProcedure _buildMethodBinding(
   String namespace,
   MethodElement method, {
   required Map<String, String> availableProviders,
-  List<_ResolvedGuardBinding> inheritedGuardBindings = const [],
+  List<_ResolvedProviderReference> inheritedGuardBindings = const [],
+  List<_ResolvedProviderReference> inheritedInterceptorBindings = const [],
   List<_ResolvedCustomMetadata> inheritedCustomMetadata = const [],
-  bool inheritedBearerAuth = false,
+  _ResolvedBearerAuth? inheritedBearerAuth,
   _ResolvedApiKeyAuth? inheritedApiKeyAuth,
 }) {
   final methodAnnotation = _rpcMethodChecker.firstAnnotationOfExact(method);
@@ -20,10 +21,12 @@ _ResolvedProcedure _buildMethodBinding(
   final annotationReader = ConstantReader(methodAnnotation);
   final methodName = method.displayName;
   final path = _readPathMapping(annotationReader, method);
+  final summary = annotationReader.peek('summary')?.stringValue;
   final description = annotationReader.peek('description')?.stringValue;
+  final deprecation = _readDeprecation(method);
   final tags = _readTags(annotationReader);
   final errors = _resolveProcedureErrors(method, annotationReader);
-  final guardBindings = _mergeGuardBindings(
+  final guardBindings = _mergeProviderReferences(
     inheritedGuardBindings,
     _resolveGuardBindings(
       method,
@@ -32,11 +35,19 @@ _ResolvedProcedure _buildMethodBinding(
           'method "${method.enclosingElement?.displayName ?? '<unknown>'}.${method.displayName}"',
     ),
   );
-  final methodBearerAuthGuard = _readBearerAuthGuard(
-    method,
-    guardBindings: guardBindings,
+  final interceptorBindings = _mergeProviderReferences(
+    inheritedInterceptorBindings,
+    _resolveInterceptorBindings(
+      method,
+      availableProviders: availableProviders,
+      ownerLabel:
+          'method "${method.enclosingElement?.displayName ?? '<unknown>'}.${method.displayName}"',
+    ),
   );
-  final requiresBearerAuth = inheritedBearerAuth || methodBearerAuthGuard;
+  final bearerAuth = _mergeBearerAuth(
+    inheritedBearerAuth,
+    _readBearerAuth(method, guardBindings: guardBindings),
+  );
   final apiKeyAuth = _mergeApiKeyAuth(
     inheritedApiKeyAuth,
     _readApiKeyAuth(method, guardBindings: guardBindings),
@@ -250,12 +261,23 @@ _ResolvedProcedure _buildMethodBinding(
     methodName: methodName,
     rpcMethod: '$namespace.$wireName',
     guardBindings: guardBindings,
-    requiresBearerAuth: requiresBearerAuth,
+    interceptorBindings: interceptorBindings,
+    bearerAuth: bearerAuth,
     apiKeyAuth: apiKeyAuth,
     resumeCursorKey: resumeCursorKey,
     customMetadata: customMetadata,
     path: path,
+    summary: summary,
     description: description,
+    deprecation: deprecation,
+    examples: _readExamples(
+      method,
+      annotationReader,
+      hasInput: method.formalParameters.any(
+        (parameter) => !_isRpcContext(parameter.type),
+      ),
+      hasOutput: outputCodecKind != _OutputCodecKind.voidValue,
+    ),
     tags: tags,
     errors: errors,
     parameters: invocationDetails.parameters,
@@ -335,65 +357,86 @@ String? _readResumeCursorKey(
   return wireName;
 }
 
-List<_ResolvedGuardBinding> _resolveGuardBindings(
+List<_ResolvedProviderReference> _resolveGuardBindings(
   Element element, {
   required Map<String, String> availableProviders,
   required String ownerLabel,
+}) => _resolveProviderReferences(
+  element,
+  _ProviderListAnnotation.useGuards,
+  availableProviders: availableProviders,
+  ownerLabel: ownerLabel,
+);
+
+List<_ResolvedProviderReference> _resolveInterceptorBindings(
+  Element element, {
+  required Map<String, String> availableProviders,
+  required String ownerLabel,
+}) => _resolveProviderReferences(
+  element,
+  _ProviderListAnnotation.useInterceptors,
+  availableProviders: availableProviders,
+  ownerLabel: ownerLabel,
+);
+
+/// The providers [annotation] names on [element], in order.
+List<_ResolvedProviderReference> _resolveProviderReferences(
+  Element element,
+  _ProviderListAnnotation annotation, {
+  required Map<String, String> availableProviders,
+  required String ownerLabel,
 }) {
-  final resolvedGuards = <_ResolvedGuardBinding>[];
+  final references = <_ResolvedProviderReference>[];
   final seenTypeKeys = <String>{};
+  final label = '@${annotation.annotationName}';
+  Never fail(String problem) => throw InvalidGenerationSourceError(
+    '$ownerLabel $problem',
+    element: element,
+  );
 
-  for (final annotation in _useGuardsChecker.annotationsOfExact(element)) {
-    final annotationReader = ConstantReader(annotation);
-    for (final guardObject in annotationReader.read('guards').listValue) {
-      final guardType = guardObject.toTypeValue();
-      if (guardType is! InterfaceType) {
-        throw InvalidGenerationSourceError(
-          '$ownerLabel declares a @UseGuards entry that is not a class type.',
-          element: element,
-        );
-      }
-      if (!_rpcGuardChecker.isAssignableFromType(guardType)) {
-        throw InvalidGenerationSourceError(
-          '$ownerLabel declares "${guardType.element.displayName}" in @UseGuards, but it does not implement RpcGuard.',
-          element: element,
-        );
-      }
-
-      final typeKey = _typeKeyFor(guardType);
-      if (!seenTypeKeys.add(typeKey)) {
-        continue;
-      }
-
-      final variableName = availableProviders[typeKey];
-      if (variableName == null) {
-        throw InvalidGenerationSourceError(
-          '$ownerLabel declares guard "${guardType.element.displayName}" in @UseGuards, but that guard is not available as a module provider or imported exported provider.',
-          element: element,
-        );
-      }
-
-      resolvedGuards.add(
-        _ResolvedGuardBinding(
-          typeKey: typeKey,
-          typeName: guardType.element.displayName,
-          variableName: variableName,
-        ),
+  for (final entry in annotation.entriesOn(element)) {
+    final type = entry.toTypeValue();
+    if (type is! InterfaceType) {
+      fail('declares a $label entry that is not a class type.');
+    }
+    final name = type.element.displayName;
+    if (!annotation.accepts(type)) {
+      fail(
+        'declares "$name" in $label, but it does not '
+        '${annotation.requirement}.',
       );
     }
-  }
+    final typeKey = _typeKeyFor(type);
+    if (!seenTypeKeys.add(typeKey)) continue;
 
-  return resolvedGuards;
+    final variableName = availableProviders[typeKey];
+    if (variableName == null) {
+      fail(
+        'declares ${annotation.noun} "$name" in $label, but that '
+        '${annotation.noun} is not available as a module provider or '
+        'imported exported provider.',
+      );
+    }
+    references.add(
+      _ResolvedProviderReference(
+        typeKey: typeKey,
+        typeName: name,
+        variableName: variableName,
+      ),
+    );
+  }
+  return references;
 }
 
-bool _readBearerAuthGuard(
+_ResolvedBearerAuth? _readBearerAuth(
   Element element, {
-  required List<_ResolvedGuardBinding> guardBindings,
+  required List<_ResolvedProviderReference> guardBindings,
 }) {
   final annotation = _bearerAuthChecker.firstAnnotationOfExact(element);
-  if (annotation == null) return false;
+  if (annotation == null) return null;
 
-  final guardType = ConstantReader(annotation).read('guard').typeValue;
+  final reader = ConstantReader(annotation);
+  final guardType = reader.read('guard').typeValue;
   final guardKey = _typeKeyFor(guardType);
   if (!guardBindings.any((binding) => binding.typeKey == guardKey)) {
     throw InvalidGenerationSourceError(
@@ -401,8 +444,15 @@ bool _readBearerAuthGuard(
       element: element,
     );
   }
-  return true;
+  return _ResolvedBearerAuth(required: reader.read('required').boolValue);
 }
+
+/// The controller's guards run before the method's, so the token is required
+/// when either declaration requires it.
+_ResolvedBearerAuth? _mergeBearerAuth(
+  _ResolvedBearerAuth? inherited,
+  _ResolvedBearerAuth? local,
+) => inherited != null && inherited.required ? inherited : local ?? inherited;
 
 final _httpToken = RegExp(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$");
 final _schemeName = RegExp(r'^[A-Za-z0-9._-]+$');
@@ -410,7 +460,7 @@ final _schemeName = RegExp(r'^[A-Za-z0-9._-]+$');
 /// The `@ApiKeyAuth` of [element], whose guard must be in [guardBindings].
 _ResolvedApiKeyAuth? _readApiKeyAuth(
   Element element, {
-  required List<_ResolvedGuardBinding> guardBindings,
+  required List<_ResolvedProviderReference> guardBindings,
 }) {
   final annotation = _apiKeyAuthChecker.firstAnnotationOfExact(element);
   if (annotation == null) return null;
@@ -435,11 +485,16 @@ _ResolvedApiKeyAuth? _readApiKeyAuth(
       'and "-", and "bearerAuth" is taken by @BearerAuth.',
     );
   }
-  return _ResolvedApiKeyAuth(scheme: scheme, header: header);
+  return _ResolvedApiKeyAuth(
+    scheme: scheme,
+    header: header,
+    required: reader.read('required').boolValue,
+  );
 }
 
 /// The method's `@ApiKeyAuth`, else its controller's. A method may only
-/// repeat the controller's scheme for the same header.
+/// repeat the controller's scheme for the same header, and can't make a key
+/// optional that the controller's guard requires.
 _ResolvedApiKeyAuth? _mergeApiKeyAuth(
   _ResolvedApiKeyAuth? inherited,
   _ResolvedApiKeyAuth? local,
@@ -456,23 +511,24 @@ _ResolvedApiKeyAuth? _mergeApiKeyAuth(
       element: method,
     );
   }
+  if (inherited != null &&
+      inherited.required &&
+      inherited.scheme == local?.scheme) {
+    return inherited;
+  }
   return local ?? inherited;
 }
 
-List<_ResolvedGuardBinding> _mergeGuardBindings(
-  List<_ResolvedGuardBinding> inheritedGuardBindings,
-  List<_ResolvedGuardBinding> localGuardBindings,
+/// The controller's references, then its method's, each type once.
+List<_ResolvedProviderReference> _mergeProviderReferences(
+  List<_ResolvedProviderReference> inherited,
+  List<_ResolvedProviderReference> local,
 ) {
-  final merged = <_ResolvedGuardBinding>[];
+  final merged = <_ResolvedProviderReference>[];
   final seenTypeKeys = <String>{};
 
-  for (final guardBinding in [
-    ...inheritedGuardBindings,
-    ...localGuardBindings,
-  ]) {
-    if (seenTypeKeys.add(guardBinding.typeKey)) {
-      merged.add(guardBinding);
-    }
+  for (final reference in [...inherited, ...local]) {
+    if (seenTypeKeys.add(reference.typeKey)) merged.add(reference);
   }
 
   return merged;
@@ -542,12 +598,12 @@ JsonObject _serializeCustomMetadataAnnotation(
       continue;
     }
     final fieldName = field.displayName;
-    final fieldValue = _resolveCustomMetadataValue(
+    final fieldValue = _readJsonConstant(
       annotationValue.getField(fieldName),
-      ownerLabel: ownerLabel,
-      metadataKey: metadataKey,
-      fieldName: fieldName,
-      sourceElement: sourceElement,
+      fail: (problem) => throw InvalidGenerationSourceError(
+        '$ownerLabel declares @RpcMetadata("$metadataKey") via field "$fieldName" with $problem',
+        element: sourceElement,
+      ),
     );
 
     if (fieldValue != null) {
@@ -558,12 +614,11 @@ JsonObject _serializeCustomMetadataAnnotation(
   return serialized;
 }
 
-Object? _resolveCustomMetadataValue(
+/// The JSON value of the constant [value]; [fail] is given what is wrong with
+/// one that is not JSON.
+Object? _readJsonConstant(
   DartObject? value, {
-  required String ownerLabel,
-  required String metadataKey,
-  required String fieldName,
-  required Element sourceElement,
+  required Never Function(String problem) fail,
 }) {
   if (value == null || value.isNull) {
     return null;
@@ -591,16 +646,7 @@ Object? _resolveCustomMetadataValue(
 
   final listValue = value.toListValue();
   if (listValue != null) {
-    return [
-      for (final item in listValue)
-        _resolveCustomMetadataValue(
-          item,
-          ownerLabel: ownerLabel,
-          metadataKey: metadataKey,
-          fieldName: fieldName,
-          sourceElement: sourceElement,
-        ),
-    ];
+    return [for (final item in listValue) _readJsonConstant(item, fail: fail)];
   }
 
   final mapValue = value.toMapValue();
@@ -609,27 +655,66 @@ Object? _resolveCustomMetadataValue(
     for (final entry in mapValue.entries) {
       final mapKey = entry.key?.toStringValue();
       if (mapKey == null) {
-        throw InvalidGenerationSourceError(
-          '$ownerLabel declares @RpcMetadata("$metadataKey") via field "$fieldName" with a non-string map key.',
-          element: sourceElement,
-        );
+        fail('a non-string map key.');
       }
 
-      serialized[mapKey] = _resolveCustomMetadataValue(
-        entry.value,
-        ownerLabel: ownerLabel,
-        metadataKey: metadataKey,
-        fieldName: fieldName,
-        sourceElement: sourceElement,
-      );
+      serialized[mapKey] = _readJsonConstant(entry.value, fail: fail);
     }
     return serialized;
   }
 
-  throw InvalidGenerationSourceError(
-    '$ownerLabel declares @RpcMetadata("$metadataKey") via field "$fieldName" with a value that is not JSON-like. Supported values are null, bool, num, String, List, and Map<String, ...>.',
-    element: sourceElement,
+  fail(
+    'a value that is not JSON-like. Supported values are null, bool, num, String, List, and Map<String, ...>.',
   );
+}
+
+/// The message of [method]'s `@Deprecated`, or `null` without one.
+String? _readDeprecation(MethodElement method) {
+  for (final annotation in method.metadata.annotations) {
+    if (!annotation.isDeprecated) continue;
+    return annotation
+            .computeConstantValue()
+            ?.getField('message')
+            ?.toStringValue() ??
+        '';
+  }
+  return null;
+}
+
+/// The `RpcMethod.examples` of [method], checked against whether it takes an
+/// input and returns an output.
+List<ProcedureExampleMetadata> _readExamples(
+  MethodElement method,
+  ConstantReader annotationReader, {
+  required bool hasInput,
+  required bool hasOutput,
+}) {
+  final examples = <ProcedureExampleMetadata>[];
+  final names = <String>{};
+  for (final value
+      in annotationReader.peek('examples')?.listValue ?? const <DartObject>[]) {
+    final reader = ConstantReader(value);
+    final name = reader.read('name').stringValue;
+    Never fail(String problem) => throw InvalidGenerationSourceError(
+      'RPC method "${method.displayName}" declares the example "$name" with '
+      '$problem',
+      element: method,
+    );
+    if (!names.add(name)) fail('a name another of its examples has.');
+    final input = _readJsonConstant(value.getField('input'), fail: fail);
+    final output = _readJsonConstant(value.getField('output'), fail: fail);
+    if (input != null && !hasInput) fail('an input, but it takes none.');
+    if (output != null && !hasOutput) fail('an output, but it returns none.');
+    examples.add(
+      ProcedureExampleMetadata(
+        name,
+        summary: reader.peek('summary')?.stringValue,
+        input: input,
+        output: output,
+      ),
+    );
+  }
+  return examples;
 }
 
 _ResolvedPathMapping? _readPathMapping(

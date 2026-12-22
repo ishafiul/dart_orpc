@@ -14,6 +14,7 @@ Most app code imports the facade. This lower-level package supplies shared runti
 | Context | `RpcContext`, `RpcContextKey`, `RpcContextBindings`, bindings builder, `rpcRequestIdKey`, `adoptRpcHeaders`, `lookupRpcHeader` |
 | Cancellation | `RpcCancellationSignal`, `RpcCancellationSource`, listener/registration interfaces |
 | Guards | `RpcGuard`, `RpcGuardContext`, `runRpcGuards` |
+| Interceptors | `ProcedureInterceptor`, `ProcedureInterceptorContext`, `runProcedureInterceptors`, `runProcedureStreamInterceptors` |
 | Procedures | `RpcUnaryProcedure`, `RpcStreamProcedure`, registered/callable interfaces and decoder/encoder/handler callbacks |
 | Registries | `RpcProcedureRegistry`, `ProcedureMetadataRegistry` |
 | Metadata | `ProcedureMetadata`, parameter/custom/security/REST metadata and kind enums |

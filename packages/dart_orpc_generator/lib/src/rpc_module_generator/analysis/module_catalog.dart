@@ -120,27 +120,24 @@ di.ControllerDeclaration _controllerDeclaration(InterfaceElement controller) {
       ).formalParameters)
         _dependencyParameter(parameter),
     ],
-    guards: _guardDependencies(controller),
+    procedureDependencies: _procedureDependencies(controller),
     origin: controller,
   );
 }
 
-/// One dependency per distinct guard type that `@UseGuards` names on
-/// [controller] or its methods. Entries that are not guard classes are left
-/// for procedure analysis to report.
-List<di.DependencyParameter> _guardDependencies(InterfaceElement controller) {
-  final guards = <String, di.DependencyParameter>{};
+/// One dependency per distinct guard or interceptor type that `@UseGuards`
+/// and `@UseInterceptors` name on [controller] or its methods. Entries of
+/// another type are left for procedure analysis to report.
+List<di.DependencyParameter> _procedureDependencies(
+  InterfaceElement controller,
+) {
+  final dependencies = <String, di.DependencyParameter>{};
   for (final element in <Element>[controller, ...controller.methods]) {
-    for (final annotation in _useGuardsChecker.annotationsOfExact(element)) {
-      final entries = ConstantReader(annotation).read('guards');
-      if (!entries.isList) continue;
-      for (final entry in entries.listValue) {
+    for (final annotation in _ProviderListAnnotation.values) {
+      for (final entry in annotation.entriesOn(element)) {
         final type = entry.toTypeValue();
-        if (type is! InterfaceType ||
-            !_rpcGuardChecker.isAssignableFromType(type)) {
-          continue;
-        }
-        guards.putIfAbsent(
+        if (type is! InterfaceType || !annotation.accepts(type)) continue;
+        dependencies.putIfAbsent(
           _dependencyTypeKeyFor(type),
           () => di.DependencyParameter(
             name: type.element.displayName,
@@ -155,7 +152,7 @@ List<di.DependencyParameter> _guardDependencies(InterfaceElement controller) {
       }
     }
   }
-  return guards.values.toList(growable: false);
+  return dependencies.values.toList(growable: false);
 }
 
 di.DependencyParameter _dependencyParameter(FormalParameterElement parameter) {
