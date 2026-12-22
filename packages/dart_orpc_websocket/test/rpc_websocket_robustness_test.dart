@@ -291,6 +291,70 @@ void main() {
       expect(running, 1024);
     });
   });
+
+  group('Given an authorizer that takes a while', () {
+    test('When more clients than the limit connect at once Then the others '
+        'get 503', () async {
+      final authorized = Completer<void>();
+      final server = await _Server.start(
+        options: RpcWebSocketServerOptions(
+          maxConnections: 2,
+          authorize: (_) => authorized.future,
+        ),
+      );
+
+      final statuses = [for (var i = 0; i < 5; i++) server.upgradeStatus()];
+      await Future.any(statuses);
+      authorized.complete();
+
+      expect((await Future.wait(statuses))..sort(), [101, 101, 503, 503, 503]);
+      expect(server.handler.activeConnections, 2);
+      await _until(() => server.statuses.length == 3);
+      expect(server.statuses, everyElement(503));
+    });
+
+    test('When the server starts to shut down meanwhile Then the client gets '
+        '503', () async {
+      final asked = Completer<void>();
+      final authorized = Completer<void>();
+      final server = await _Server.start(
+        options: RpcWebSocketServerOptions(
+          authorize: (_) {
+            asked.complete();
+            return authorized.future;
+          },
+        ),
+      );
+
+      final status = server.upgradeStatus();
+      await asked.future;
+      await server.handler.close(gracePeriod: Duration.zero);
+      authorized.complete();
+
+      expect(await status, HttpStatus.serviceUnavailable);
+      expect(server.handler.activeConnections, 0);
+    });
+  });
+
+  test('Given an authorizer that fails When a client connects Then it gets '
+      '500, the error is reported and its slot is free again', () async {
+    var fails = true;
+    final server = await _Server.start(
+      options: RpcWebSocketServerOptions(
+        maxConnections: 1,
+        authorize: (_) {
+          if (fails) throw StateError('no database');
+        },
+      ),
+    );
+
+    expect(await server.upgradeStatus(), HttpStatus.internalServerError);
+    expect(server.errors, [isA<StateError>()]);
+    expect(server.statuses, [HttpStatus.internalServerError]);
+
+    fails = false;
+    expect(await server.upgradeStatus(), HttpStatus.switchingProtocols);
+  });
 }
 
 Future<void> _until(bool Function() condition) async {
@@ -353,7 +417,7 @@ RpcStreamProcedure<Object?, Object?> _stream(
 );
 
 final class _Server {
-  _Server._(this._server, this.handler, this.errors);
+  _Server._(this._server, this.handler, this.errors, this.statuses);
 
   final RpcHttpServer _server;
   final RpcWebSocketUpgradeHandler handler;
@@ -361,12 +425,16 @@ final class _Server {
   /// What `onError` got.
   final List<Object> errors;
 
+  /// The status of each finished request, from `onComplete`.
+  final List<int> statuses;
+
   static Future<_Server> start({
     List<RegisteredRpcProcedure> procedures = const [],
     RpcWebSocketServerOptions options = const RpcWebSocketServerOptions(),
   }) async {
     final registry = RpcProcedureRegistry(procedures);
     final errors = <Object>[];
+    final statuses = <int>[];
     final handler = RpcWebSocketUpgradeHandler(
       procedures: registry,
       options: options,
@@ -375,11 +443,32 @@ final class _Server {
       procedures: registry,
       serverOptions: RpcHttpServerOptions(
         onError: (event) => errors.add(event.error),
+        onComplete: (completion) => statuses.add(completion.statusCode),
       ),
       upgradeHandlers: [handler],
     ).listen(0, hostname: InternetAddress.loopbackIPv4.address);
     addTearDown(() => server.close(force: true));
-    return _Server._(server, handler, errors);
+    return _Server._(server, handler, errors, statuses);
+  }
+
+  /// The status an upgrade gets. An accepted connection stays open.
+  Future<int> upgradeStatus() async {
+    final socket = await Socket.connect(_server.address, _server.port);
+    addTearDown(socket.destroy);
+    socket.write(
+      'GET /rpc/ws HTTP/1.1\r\n'
+      'host: localhost\r\n'
+      'connection: Upgrade\r\n'
+      'upgrade: websocket\r\n'
+      'sec-websocket-version: 13\r\n'
+      'sec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n'
+      'sec-websocket-protocol: $rpcWebSocketSubprotocol\r\n\r\n',
+    );
+    final head = Completer<String>();
+    socket.listen((bytes) {
+      if (!head.isCompleted) head.complete(latin1.decode(bytes));
+    });
+    return int.parse((await head.future).split(' ')[1]);
   }
 
   Future<WebSocket> connect() async {

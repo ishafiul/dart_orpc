@@ -271,6 +271,7 @@ final class RustHttpResponse implements HttpResponse, AnswerSource {
   /// Marks the response as answered by a WebSocket accept.
   void markUpgraded() {
     _closed = true;
+    statusCode = HttpStatus.switchingProtocols;
     _deadlineTimer?.cancel();
     final done = _done;
     if (done != null && !done.isCompleted) done.complete(this);

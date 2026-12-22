@@ -206,7 +206,7 @@ no finding.
   cancelled is already on its way, `WebSocketRpcTransport` takes it for a
   protocol error, closes the connection and fails every other call. Ignore
   frames for calls that have ended.
-- [ ] **SEC-016 · P2 · Security:** WebSocket upgrades check
+- [x] **SEC-016 · P2 · Security:** WebSocket upgrades check
   `maxConnections` and draining only before `authorize` runs, so concurrent
   upgrades go over the limit and one can connect after shutdown began. An
   `authorize` that throws another error than `RpcException` answers `200`,
