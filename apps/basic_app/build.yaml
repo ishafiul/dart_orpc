@@ -15,3 +15,8 @@ targets:
           package_name: basic_app_contract
           root_module: lib/app.dart
           workspace: true
+      # Writes typescript/client.ts, a dependency-free TypeScript client for
+      # the same procedures.
+      dart_orpc_generator:dart_orpc_typescript:
+        options:
+          root_module: lib/app.dart

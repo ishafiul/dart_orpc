@@ -321,7 +321,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
 - [ ] **HTTP-006 · P2 · Feature:** Finish HTTP/2: stream request bodies to Dart,
   gzip on the helper thread, and WebSockets over HTTP/2 (RFC 8441).
 - [x] **CLIENT-003 · P1 · Feature:** Add RPC batching.
-- [ ] **CLIENTGEN-001 · P1 · Feature:** Add non-Dart client generation.
+- [x] **CLIENTGEN-001 · P1 · Feature:** Add non-Dart client generation.
 - [x] **HTTP-009 · P2 · Fix:** An SSE response (REST or RPC) that has started
   noticed a client that went away only on its next write, so with
   `sseHeartbeatInterval: Duration.zero` a quiet stream whose client left was
