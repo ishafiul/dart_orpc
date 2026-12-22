@@ -240,6 +240,51 @@ void main() {
     });
   });
 
+  group('Given the output option', () {
+    test('When it is set Then the same package is written there', () async {
+      final byDefault = await runContractBuilder(_appSources);
+      final run = await runContractBuilder(
+        _appSources,
+        options: {...contractOptions, 'output': 'clients/dart'},
+      );
+
+      expect(run.errors, isEmpty);
+      expect(run.contractFiles, isEmpty);
+      expect(run.outputs, [
+        for (final path in byDefault.contractFiles)
+          path.replaceFirst('contract/', 'clients/dart/'),
+      ]);
+      for (final path in byDefault.contractFiles) {
+        expect(
+          run.read(path.replaceFirst('contract/', 'clients/dart/')),
+          byDefault.read(path),
+        );
+      }
+    });
+
+    for (final output in [
+      '',
+      '.',
+      '../client',
+      '/client',
+      'client/',
+      r'clients\dart',
+      'lib/client',
+      'build',
+      1,
+    ]) {
+      test('When it is "$output" Then the options are rejected', () {
+        expect(
+          () => runContractBuilder(
+            _appSources,
+            options: {...contractOptions, 'output': output},
+          ),
+          throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'output')),
+        );
+      });
+    }
+  });
+
   group('Given a contract that would not be browser-safe', () {
     test('When a procedure type is declared outside a DTO library '
         'Then generation fails and names the type', () async {

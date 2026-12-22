@@ -70,4 +70,4 @@ requires `@UseGuards`, while Bearer documentation still requires
 
 ## TypeScript client
 
-Set `root_module` for the `dart_orpc_generator:dart_orpc_typescript` builder and the build writes `typescript/client.ts`, a dependency-free client for the same procedures. See [TypeScript clients](https://shafi.dev/dart-orpc/handbook/client#typescript-clients).
+Set `root_module` for the `dart_orpc_generator:dart_orpc_typescript` builder and the build writes `typescript/client.ts` (change it with `output`), a dependency-free client for the same procedures. See [TypeScript clients](https://shafi.dev/dart-orpc/handbook/client#typescript-clients).

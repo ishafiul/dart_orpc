@@ -58,6 +58,10 @@ final class ContractBuilderRun {
 
   List<String> get errors => result.errors.toList();
 
+  /// Paths of every file written, sorted.
+  List<String> get outputs =>
+      [for (final asset in result.outputs) asset.path]..sort();
+
   /// Paths of the files written under `contract/`, sorted.
   List<String> get contractFiles =>
       result.outputs

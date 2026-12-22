@@ -1,10 +1,13 @@
 import 'package:build/build.dart';
 import 'package:glob/glob.dart';
 
+import '../client_output_path.dart';
+
 /// Options of the `dart_orpc_generator:dart_orpc_contract` builder.
 ///
 /// The builder is off until a target sets `package_name`. When it is on, it
-/// writes a client package into [outputDirectory] of the server package:
+/// writes a client package into the server package, at `output`
+/// ([defaultOutput] when it is not set):
 ///
 /// ```yaml
 /// targets:
@@ -14,12 +17,14 @@ import 'package:glob/glob.dart';
 ///         options:
 ///           package_name: my_app_contract
 ///           root_module: lib/app.dart
+///           output: clients/dart
 /// ```
 final class ContractPackageOptions {
   ContractPackageOptions._({
     required this.packageName,
     required this.rootModule,
     required this.dtoFiles,
+    required this.output,
     required this.workspace,
     required this.description,
     required this.dependencyOverrides,
@@ -61,6 +66,18 @@ final class ContractPackageOptions {
       );
     }
 
+    final output = config['output'] ?? defaultOutput;
+    if (output is! String ||
+        !isClientOutputPath(output) ||
+        _reservedDirectories.contains(output.split('/').first)) {
+      throw ArgumentError.value(
+        output,
+        'output',
+        'dart_orpc_contract needs a directory inside the package and outside '
+            'lib/ and build/, such as $defaultOutput',
+      );
+    }
+
     final workspace = config['workspace'] ?? false;
     if (workspace is! bool) {
       throw ArgumentError.value(
@@ -91,6 +108,7 @@ final class ContractPackageOptions {
       packageName: packageName,
       rootModule: rootModule,
       dtoFiles: Glob(dtoFiles),
+      output: output,
       workspace: workspace,
       description: description as String?,
       dependencyOverrides: {
@@ -103,8 +121,11 @@ final class ContractPackageOptions {
   /// Glob of the DTO libraries when `dto_files` is not set.
   static const defaultDtoFiles = 'lib/**_dtos.dart';
 
-  /// Directory of the server package that holds the generated package.
-  static const outputDirectory = 'contract';
+  /// The generated package's directory when `output` is not set.
+  static const defaultOutput = 'contract';
+
+  /// `lib/` holds the server's own libraries, and `build/` is build_runner's.
+  static const _reservedDirectories = {'lib', 'build'};
 
   static final _packageNamePattern = RegExp(r'^[a-z][a-z0-9_]*$');
 
@@ -116,6 +137,9 @@ final class ContractPackageOptions {
 
   /// Libraries copied into the generated package as DTOs.
   final Glob dtoFiles;
+
+  /// Directory of the generated package, relative to the server package.
+  final String output;
 
   /// Whether the generated pubspec uses `resolution: workspace`.
   final bool workspace;
@@ -131,7 +155,7 @@ final class ContractPackageOptions {
 
   /// The generated package's path for the server package's [path] under
   /// `lib/`.
-  String outputPathFor(String path) => '$outputDirectory/$path';
+  String outputPathFor(String path) => '$output/$path';
 
   /// The generated package's `package:` URI for the server's [path].
   String contractUriFor(String path) {

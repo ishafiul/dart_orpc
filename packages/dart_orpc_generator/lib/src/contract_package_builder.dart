@@ -7,9 +7,9 @@ import 'contract_package/dto_library_copy.dart';
 import 'contract_package/package_files.dart';
 import 'rpc_module_generator.dart';
 
-/// Writes a browser-safe contract package into the `contract/` directory of
-/// the server package: the server's DTO libraries, a typed client library per
-/// module, a pubspec, and a library that exports them all.
+/// Writes a browser-safe contract package into a directory of the server
+/// package, `contract/` by default: the server's DTO libraries, a typed client
+/// library per module, a pubspec, and a library that exports them all.
 ///
 /// Procedures stay declared once, on the server's controllers. The client
 /// libraries are generated from the same resolved procedures as the
@@ -27,7 +27,7 @@ final class ContractPackageBuilder implements Builder {
       // Off: declare no outputs, so the builder never runs.
       return const {};
     }
-    const directory = ContractPackageOptions.outputDirectory;
+    final directory = options.output;
     return {
       'lib/{{}}.dart': [
         '$directory/lib/{{}}.dart',
@@ -112,7 +112,7 @@ final class ContractPackageBuilder implements Builder {
     ContractPackageOptions options,
   ) async {
     final package = buildStep.inputId.package;
-    const directory = ContractPackageOptions.outputDirectory;
+    final directory = options.output;
     final dtoLibraries = await findDtoLibraries(buildStep, options);
     final modules = await resolveContractModules(
       buildStep,

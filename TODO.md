@@ -321,6 +321,10 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
 - [x] **HTTP-006 · P2 · Feature:** Finish HTTP/2: stream request bodies to Dart,
   gzip on the helper thread, and WebSockets over HTTP/2 (RFC 8441).
 - [x] **CLIENT-003 · P1 · Feature:** Add RPC batching.
+- [x] **CLIENTGEN-003 · P2 · Feature:** The `dart_orpc_contract` builder takes
+  an `output` directory, like `dart_orpc_typescript` does, so the generated
+  Dart client is no longer fixed to `contract/`. It stays inside the server
+  package, outside `lib/` and `build/`.
 - [x] **CLIENTGEN-001 · P1 · Feature:** Add non-Dart client generation.
 - [x] **HTTP-009 · P2 · Fix:** An SSE response (REST or RPC) that has started
   noticed a client that went away only on its next write, so with
