@@ -1,9 +1,10 @@
+import 'dart:convert';
+
 import 'package:basic_app/database/app_database.dart';
 import 'package:basic_app/environment/app_env.dart';
 import 'package:basic_app/modules/auth/auth_dtos.dart';
 import 'package:basic_app/modules/auth/auth_user.dart';
 import 'package:bcrypt/bcrypt.dart';
-import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'package:dart_orpc/dart_orpc.dart';
 
 const _emailClaim = 'email';
@@ -54,15 +55,19 @@ final class AuthService {
 
   AuthResponseDto _createAuthResponse(User user, AppEnv env) {
     final userId = user.id.toString();
-    final token = JWT(
-      {
-        _emailClaim: user.email,
-        _nameClaim: user.name,
-        permissionsClaim: newAccountPermissions,
-      },
-      subject: userId,
-      issuer: env.jwtIssuer,
-    ).sign(SecretKey(env.jwtSecret), expiresIn: env.jwtLifetime);
+    final token =
+        JwtSigner.hmac(
+          utf8.encode(env.jwtSecret),
+          issuer: env.jwtIssuer,
+          lifetime: env.jwtLifetime,
+        ).sign(
+          subject: userId,
+          claims: {
+            _emailClaim: user.email,
+            _nameClaim: user.name,
+            permissionsClaim: newAccountPermissions,
+          },
+        );
 
     return AuthResponseDto(
       accessToken: token,
