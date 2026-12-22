@@ -53,7 +53,7 @@ Interceptors see HTTP responses **before** RPC envelope parsing. A server `{erro
 
 ## WebSocketRpcTransport
 
-Create with asynchronous static `connect(Uri, {maxFrameBytes: 1048576, headers: const {}, reconnect})`. It implements `RpcDuplexTransport` and `RpcInputStreamTransport` using `dart:io`; it is not the bundled browser transport.
+Create with asynchronous static `connect(Uri, {maxFrameBytes: 1048576, headers: const {}, bearerTokenProvider, reconnect})`. It implements `RpcDuplexTransport` and `RpcInputStreamTransport`, on `dart:io` or the browser `WebSocket`. `headers` go with the upgrade and are refused in a browser. `bearerTokenProvider`'s token goes in the first message of each connection, and `refreshBearerToken()` sends a new one.
 
 `send`, `subscribe`, `pendingCalls`, and async `close` manage multiplexed calls. Cancelling a subscription sends `cancel`. `state` and `stateChanges` report `WebSocketConnectionState.connected`, `reconnecting` and `closed`. Options-aware per-call headers are not implemented.
 
@@ -74,8 +74,9 @@ Without `reconnect`, a connection error fails pending work and closes the transp
 | `pingInterval` | 30 seconds |
 | `inputWindow` | 16; inputs a client may send ahead of a streamed-input procedure |
 | `authorize` | null; app callback before upgrade |
+| `acceptBearerTokens` | false; whether clients may send a bearer token in a message, as browsers must |
 
-`RpcWebSocketUpgradeHandler` adapts a procedure registry to HTTP upgrades. `rpcWebSocketSubprotocol`, frame classes (`Call`, `Cancel`, `Send`, `End`, `Pull`, `Result`, `Next`, `Complete`, `Error`; `Call.resumeAfter` and `Next.cursor` carry resume cursors), and `RpcWebSocketFrameCodec` support custom adapters. See [Protocol](/dart-orpc/architecture) for exact wire examples.
+`RpcWebSocketUpgradeHandler` adapts a procedure registry to HTTP upgrades. `rpcWebSocketSubprotocol`, frame classes (`Auth`, `Call`, `Cancel`, `Send`, `End`, `Pull`, `Result`, `Next`, `Complete`, `Error`; `Call.resumeAfter` and `Next.cursor` carry resume cursors), and `RpcWebSocketFrameCodec` support custom adapters. See [Protocol](/dart-orpc/architecture) for exact wire examples.
 
 ## Failure types and ownership
 

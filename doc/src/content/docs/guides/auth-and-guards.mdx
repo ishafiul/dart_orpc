@@ -165,7 +165,20 @@ For actual JWT verification, validate signature, algorithm, expiry, issuer, audi
 
 ## WebSocket authorization
 
-`RpcWebSocketServerOptions(authorize: ...)` checks connection access before upgrade. It is separate from per-procedure guards. The VM client sends headers at `WebSocketRpcTransport.connect`; those connection credentials remain associated with the socket. Per-call headers and bearer tokens are not supported by the bundled WebSocket transport (`timeout` and `cancellation` are). Reconnect explicitly when credentials must change.
+`RpcWebSocketServerOptions(authorize: ...)` checks connection access before upgrade. It is separate from per-procedure guards. The VM client sends headers at `WebSocketRpcTransport.connect`; those connection credentials remain associated with the socket. Per-call headers and bearer tokens are not supported by the bundled WebSocket transport (`timeout` and `cancellation` are). 
+
+A browser cannot send headers with the upgrade. Let clients send their bearer token in a message instead:
+
+```dart
+webSocket: const RpcWebSocketServerOptions(acceptBearerTokens: true),
+```
+
+The client passes `WebSocketRpcTransport.connect(uri, bearerTokenProvider: ...)`. Its token becomes the `Authorization: Bearer` header of the connection's later calls, so `JwtAuthGuard` and any guard that reads the header work unchanged. `refreshBearerToken()` replaces it without reconnecting. Keep in mind:
+
+- The token is not in the URL, so it is not in access logs, proxies' logs or browser history. Do not put tokens in the URL.
+- `authorize` runs before the token arrives and cannot see it, so an `authorize` that requires a token refuses these clients. Anyone may then open a connection; the guards protect each call. `maxConnections` and the origin check still apply.
+- Calls already running, such as a stream, keep the token they started with. End them, or close the transport, on sign-out.
+- The message replaces the header of the upgrade. Leave the option off if your app trusts that header because a proxy verified it.
 
 ## Permissions
 

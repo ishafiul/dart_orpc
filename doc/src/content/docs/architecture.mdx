@@ -53,6 +53,7 @@ Frames are UTF-8 JSON **text** messages. Each call has a string ID. Calls of eve
 
 | Direction | Frame | Meaning |
 | --- | --- | --- |
+| Client → server | `auth` | The bearer token of later calls in `bearerToken`, or `null` for none; needs `acceptBearerTokens` and has no `id` or reply |
 | Client → server | `call` | Invoke with `kind` `unary`, `stream`, `clientStream` or `bidiStream` |
 | Client → server | `send` | One streamed input in `data`, within the granted count |
 | Client → server | `end` | No more inputs |
@@ -62,6 +63,10 @@ Frames are UTF-8 JSON **text** messages. Each call has a string ID. Calls of eve
 | Server → client | `next` | One stream item in `data` |
 | Server → client | `complete` | Stream ended normally |
 | Server → client | `error` | Terminal error in `error` |
+
+```json
+{"type":"auth","bearerToken":"eyJhbGciOi..."}
+```
 
 ```json
 {"type":"call","id":"1","kind":"stream","method":"todo.watch","input":null}
@@ -95,7 +100,7 @@ A client-stream or bidirectional call sends no `input`. When the procedure start
 
 Sending more inputs than granted fails the call with `RESOURCE_EXHAUSTED`. A `send` after `end`, a second `end`, inputs for a call that takes none, or a `kind` that does not match the procedure fail it with `BAD_REQUEST`. Inputs for a call that already ended are ignored.
 
-Limits bound frame sizes, active calls, connections, outbound queues, and unread inputs. Reconnection and resumable streams are opt-in; see [Reconnect and resume](/dart-orpc/guides/websocket-streaming#reconnect-and-resume). Browser adapters are not provided.
+Limits bound frame sizes, active calls, connections, outbound queues, and unread inputs. Reconnection and resumable streams are opt-in; see [Reconnect and resume](/dart-orpc/guides/websocket-streaming#reconnect-and-resume).
 
 ## SSE protocol
 

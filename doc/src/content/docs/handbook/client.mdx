@@ -125,9 +125,19 @@ final client = const AppModule().createClient(
 
 This config fragment requires a stream-enabled application such as basic_app; the small Todo tutorial only defines unary methods. Use `RpcClientTransports.duplex(socket)` to send unary and server-stream calls on one socket. Missing capabilities throw RpcClientConfigurationException when needed.
 
-Cancel subscriptions and await socket.close when their owning screen/session ends. WebSocket credentials are connection-scoped; the bundled socket transport does not support per-call HTTP headers or automatic reconnect/replay.
+Cancel subscriptions and await socket.close when their owning screen/session ends. WebSocket credentials are connection-scoped; the bundled socket transport does not support per-call HTTP headers.
 
-`WebSocketRpcTransport` runs on the Dart VM and in browsers. Browsers cannot send headers with the WebSocket upgrade, so in a browser `connect` throws an `ArgumentError` when `headers` is not empty instead of dropping them. A browser client must authenticate the socket another way, such as a token in the URL that the server's upgrade authorizer checks.
+`WebSocketRpcTransport` runs on the Dart VM and in browsers. Browsers cannot send headers with the WebSocket upgrade, so in a browser `connect` throws an `ArgumentError` when `headers` is not empty instead of dropping them. Pass `bearerTokenProvider` instead, which works on every platform:
+
+```dart
+final socket = await WebSocketRpcTransport.connect(
+  Uri.parse('wss://api.example.com/rpc/ws'),
+  bearerTokenProvider: () => session.accessToken,
+  reconnect: const WebSocketReconnectPolicy(),
+);
+```
+
+The transport sends the token in its first message, so it appears in no URL or access log, and the server must set `RpcWebSocketServerOptions(acceptBearerTokens: true)`. The provider is asked again on each reconnect. When the token changes, or a call fails with `UNAUTHORIZED` because it expired, `await socket.refreshBearerToken()` and later calls use the new one.
 
 Typed server streams travel over WebSocket. A Stream procedure with a `RestMapping.sse` path is also served as Server-Sent Events for REST consumers, such as a browser `EventSource`; the generated client does not use that endpoint.
 
