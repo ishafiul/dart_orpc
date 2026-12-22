@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-labelledby="t d">
+<title id="t">Requests per second on one CPU core</title>
+<desc id="d">hyper 1.12: 288,141; rust_http: 278,150; Bun 1.4.4: 267,440; dart_orpc: 138,272; dart:io: 56,126; Shelf 1.4.3: 46,645; Dart Frog 1.2.6: 37,288; Serverpod 4.0.4: 33,436. Hello World route, 256 connections, median of 3 rounds.</desc>
+<style>.s{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif}.m{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace;white-space:pre}</style>
+<rect x="1" y="1" width="1198" height="558" rx="20" fill="#0d1520" stroke="#283342"/>
+<text x="40" y="52" class="s" font-size="22" font-weight="650" fill="#f0f5f9" text-anchor="start">Requests per second on one CPU core</text>
+<text x="40" y="80" class="s" font-size="16" font-weight="400" fill="#9aa9b9" text-anchor="start">Hello World route, 256 connections, median of 3 rounds. Higher is better.</text>
+<text x="40" y="127" class="s" font-size="18" font-weight="500" fill="#f0f5f9" text-anchor="start">hyper 1.12</text>
+<text x="40" y="147" class="s" font-size="14.5" font-weight="400" fill="#9aa9b9" text-anchor="start">Rust server</text>
+<path d="M400 118h656.0q4 0 4 4v16q0 4 -4 4h-656.0z" fill="#3a485c"/>
+<text x="1072.0" y="136" class="s" font-size="17" font-weight="500" fill="#f0f5f9" text-anchor="start">288,141</text>
+<text x="40" y="179" class="s" font-size="18" font-weight="700" fill="#f0f5f9" text-anchor="start">rust_http</text>
+<text x="40" y="199" class="s" font-size="14.5" font-weight="400" fill="#9aa9b9" text-anchor="start">the server under dart_orpc</text>
+<path d="M400 170h633.1q4 0 4 4v16q0 4 -4 4h-633.1z" fill="#1f6f86"/>
+<text x="1049.1" y="188" class="s" font-size="17" font-weight="700" fill="#f0f5f9" text-anchor="start">278,150</text>
+<text x="40" y="231" class="s" font-size="18" font-weight="500" fill="#f0f5f9" text-anchor="start">Bun 1.4.4</text>
+<text x="40" y="251" class="s" font-size="14.5" font-weight="400" fill="#9aa9b9" text-anchor="start">Bun.serve</text>
+<path d="M400 222h608.6q4 0 4 4v16q0 4 -4 4h-608.6z" fill="#3a485c"/>
+<text x="1024.6" y="240" class="s" font-size="17" font-weight="500" fill="#f0f5f9" text-anchor="start">267,440</text>
+<rect x="20" y="261" width="1160" height="50" rx="10" fill="#08283b"/>
+<text x="40" y="283" class="s" font-size="18" font-weight="700" fill="#f0f5f9" text-anchor="start">dart_orpc</text>
+<text x="40" y="303" class="s" font-size="14.5" font-weight="400" fill="#9aa9b9" text-anchor="start">full framework, on rust_http</text>
+<path d="M400 274h312.7q4 0 4 4v16q0 4 -4 4h-312.7z" fill="#00b4d8"/>
+<text x="728.7" y="292" class="s" font-size="17" font-weight="700" fill="#f0f5f9" text-anchor="start">138,272</text>
+<text x="40" y="335" class="s" font-size="18" font-weight="500" fill="#f0f5f9" text-anchor="start">dart:io</text>
+<text x="40" y="355" class="s" font-size="14.5" font-weight="400" fill="#9aa9b9" text-anchor="start">bare HttpServer</text>
+<path d="M400 326h124.6q4 0 4 4v16q0 4 -4 4h-124.6z" fill="#3a485c"/>
+<text x="540.6" y="344" class="s" font-size="17" font-weight="500" fill="#f0f5f9" text-anchor="start">56,126</text>
+<text x="40" y="387" class="s" font-size="18" font-weight="500" fill="#f0f5f9" text-anchor="start">Shelf 1.4.3</text>
+<text x="40" y="407" class="s" font-size="14.5" font-weight="400" fill="#9aa9b9" text-anchor="start">Dart framework</text>
+<path d="M400 378h102.8q4 0 4 4v16q0 4 -4 4h-102.8z" fill="#3a485c"/>
+<text x="518.8" y="396" class="s" font-size="17" font-weight="500" fill="#f0f5f9" text-anchor="start">46,645</text>
+<text x="40" y="439" class="s" font-size="18" font-weight="500" fill="#f0f5f9" text-anchor="start">Dart Frog 1.2.6</text>
+<text x="40" y="459" class="s" font-size="14.5" font-weight="400" fill="#9aa9b9" text-anchor="start">Dart framework</text>
+<path d="M400 430h81.4q4 0 4 4v16q0 4 -4 4h-81.4z" fill="#3a485c"/>
+<text x="497.4" y="448" class="s" font-size="17" font-weight="500" fill="#f0f5f9" text-anchor="start">37,288</text>
+<text x="40" y="491" class="s" font-size="18" font-weight="500" fill="#f0f5f9" text-anchor="start">Serverpod 4.0.4</text>
+<text x="40" y="511" class="s" font-size="14.5" font-weight="400" fill="#9aa9b9" text-anchor="start">Dart framework</text>
+<path d="M400 482h72.6q4 0 4 4v16q0 4 -4 4h-72.6z" fill="#3a485c"/>
+<text x="488.6" y="500" class="s" font-size="17" font-weight="500" fill="#f0f5f9" text-anchor="start">33,436</text>
+<path d="M400 112V520" stroke="#283342"/>
+</svg>

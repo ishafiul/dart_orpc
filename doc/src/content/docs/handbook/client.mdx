@@ -158,7 +158,7 @@ final socket = await WebSocketRpcTransport.connect(
 
 The transport sends the token in its first message, so it appears in no URL or access log, and the server must set `RpcWebSocketServerOptions(acceptBearerTokens: true)`. The provider is asked again on each reconnect. When the token changes, or a call fails with `UNAUTHORIZED` because it expired, `await socket.refreshBearerToken()` and later calls use the new one.
 
-Typed server streams travel over WebSocket. A Stream procedure with a `RestMapping.sse` path is also served as Server-Sent Events for REST consumers, such as a browser `EventSource`; the generated client does not use that endpoint.
+Typed server streams travel over WebSocket, or over HTTP with `HttpRpcTransport` (see [Stream over the RPC endpoint](/dart-orpc/guides/rest-and-sse#stream-over-the-rpc-endpoint)). A Stream procedure with a `RestMapping.sse` path is also served as Server-Sent Events for REST consumers, such as a browser `EventSource`; the generated client does not use that endpoint.
 
 ## Handle expected versus transport failures
 

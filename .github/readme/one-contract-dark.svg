@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 590" width="1200" height="590" role="img" aria-labelledby="t d">
+<title id="t">One procedure, every output</title>
+<desc id="d">A single annotated Dart controller method goes through build_runner, which generates an RPC endpoint, a REST route, input validation, OpenAPI with interactive docs, and a typed client.</desc>
+<style>.s{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif}.m{font-family:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace;white-space:pre}</style>
+<rect x="1" y="1" width="1198" height="588" rx="20" fill="#0d1520" stroke="#283342"/>
+<text x="40" y="52" class="s" font-size="22" font-weight="650" fill="#f0f5f9" text-anchor="start">You write one procedure</text>
+<text x="716" y="52" class="s" font-size="22" font-weight="650" fill="#f0f5f9" text-anchor="start">You get all of this</text>
+<rect x="40" y="76" width="476" height="474" rx="14" fill="#131b26" stroke="#283342"/>
+<text x="64" y="110" class="m" font-size="15" font-weight="400" fill="#9aa9b9" text-anchor="start">hello_controller.dart</text>
+<path d="M40 128H516" stroke="#283342"/>
+<text x="64" y="164" class="m" font-size="16.5" xml:space="preserve"><tspan fill="#4fd3f0">@Controller</tspan><tspan fill="#f0f5f9">(</tspan><tspan fill="#a5d67c">&#x27;hello&#x27;</tspan><tspan fill="#f0f5f9">)</tspan></text>
+<text x="64" y="193.5" class="m" font-size="16.5" xml:space="preserve"><tspan fill="#d8a0f0">final class </tspan><tspan fill="#f0f5f9">HelloController {</tspan></text>
+<text x="64" y="223" class="m" font-size="16.5" xml:space="preserve"><tspan fill="#4fd3f0">  @RpcMethod</tspan><tspan fill="#f0f5f9">(</tspan></text>
+<text x="64" y="252.5" class="m" font-size="16.5" xml:space="preserve"><tspan fill="#f0f5f9">    name: </tspan><tspan fill="#a5d67c">&#x27;say&#x27;</tspan><tspan fill="#f0f5f9">,</tspan></text>
+<text x="64" y="282" class="m" font-size="16.5" xml:space="preserve"><tspan fill="#f0f5f9">    path: </tspan><tspan fill="#4fd3f0">RestMapping</tspan><tspan fill="#f0f5f9">.get(</tspan><tspan fill="#a5d67c">&#x27;/hello/:name&#x27;</tspan><tspan fill="#f0f5f9">),</tspan></text>
+<text x="64" y="311.5" class="m" font-size="16.5" xml:space="preserve"><tspan fill="#f0f5f9">  )</tspan></text>
+<text x="64" y="341" class="m" font-size="16.5" xml:space="preserve"><tspan fill="#f0f5f9">  Future&lt;Greeting&gt; say(</tspan></text>
+<text x="64" y="370.5" class="m" font-size="16.5" xml:space="preserve"><tspan fill="#f0f5f9">    RpcContext _,</tspan></text>
+<text x="64" y="400" class="m" font-size="16.5" xml:space="preserve"><tspan fill="#4fd3f0">    @RpcInput</tspan><tspan fill="#f0f5f9">() HelloInput input,</tspan></text>
+<text x="64" y="429.5" class="m" font-size="16.5" xml:space="preserve"><tspan fill="#f0f5f9">  ) </tspan><tspan fill="#d8a0f0">async </tspan><tspan fill="#f0f5f9">=&gt; Greeting(</tspan></text>
+<text x="64" y="459" class="m" font-size="16.5" xml:space="preserve"><tspan fill="#f0f5f9">    message: </tspan><tspan fill="#a5d67c">&#x27;Hello, ${input.name}!&#x27;</tspan><tspan fill="#f0f5f9">,</tspan></text>
+<text x="64" y="488.5" class="m" font-size="16.5" xml:space="preserve"><tspan fill="#f0f5f9">  );</tspan></text>
+<text x="64" y="518" class="m" font-size="16.5" xml:space="preserve"><tspan fill="#f0f5f9">}</tspan></text>
+<path d="M664 313.0C694 313.0 684 118.0 716 118.0" fill="none" stroke="#00b4d8" stroke-width="2"/>
+<rect x="716" y="76.0" width="444" height="84" rx="12" fill="#131b26" stroke="#283342"/>
+<circle cx="716" cy="118.0" r="5" fill="#00b4d8"/>
+<text x="738" y="110.0" class="s" font-size="18" font-weight="650" fill="#f0f5f9" text-anchor="start">RPC endpoint</text>
+<text x="1140" y="110.0" class="s" font-size="15" font-weight="400" fill="#9aa9b9" text-anchor="end">HTTP or WebSocket</text>
+<text x="738" y="139.0" class="m" font-size="15.5" font-weight="400" fill="#4fd3f0" text-anchor="start">POST /rpc/hello.say</text>
+<path d="M664 313.0C694 313.0 684 215.5 716 215.5" fill="none" stroke="#00b4d8" stroke-width="2"/>
+<rect x="716" y="173.5" width="444" height="84" rx="12" fill="#131b26" stroke="#283342"/>
+<circle cx="716" cy="215.5" r="5" fill="#00b4d8"/>
+<text x="738" y="207.5" class="s" font-size="18" font-weight="650" fill="#f0f5f9" text-anchor="start">REST route</text>
+<text x="1140" y="207.5" class="s" font-size="15" font-weight="400" fill="#9aa9b9" text-anchor="end">plus SSE for streams</text>
+<text x="738" y="236.5" class="m" font-size="15.5" font-weight="400" fill="#4fd3f0" text-anchor="start">GET /hello/Dart</text>
+<path d="M664 313.0C694 313.0 684 313.0 716 313.0" fill="none" stroke="#00b4d8" stroke-width="2"/>
+<rect x="716" y="271.0" width="444" height="84" rx="12" fill="#131b26" stroke="#283342"/>
+<circle cx="716" cy="313.0" r="5" fill="#00b4d8"/>
+<text x="738" y="305.0" class="s" font-size="18" font-weight="650" fill="#f0f5f9" text-anchor="start">Validation</text>
+<text x="1140" y="305.0" class="s" font-size="15" font-weight="400" fill="#9aa9b9" text-anchor="end">from the DTO’s rules</text>
+<text x="738" y="334.0" class="m" font-size="15.5" font-weight="400" fill="#4fd3f0" text-anchor="start">400  name must be at least 2 characters</text>
+<path d="M664 313.0C694 313.0 684 410.5 716 410.5" fill="none" stroke="#00b4d8" stroke-width="2"/>
+<rect x="716" y="368.5" width="444" height="84" rx="12" fill="#131b26" stroke="#283342"/>
+<circle cx="716" cy="410.5" r="5" fill="#00b4d8"/>
+<text x="738" y="402.5" class="s" font-size="18" font-weight="650" fill="#f0f5f9" text-anchor="start">OpenAPI + live docs</text>
+<text x="1140" y="402.5" class="s" font-size="15" font-weight="400" fill="#9aa9b9" text-anchor="end">never out of date</text>
+<text x="738" y="431.5" class="m" font-size="15.5" font-weight="400" fill="#4fd3f0" text-anchor="start">/openapi.json   /docs</text>
+<path d="M664 313.0C694 313.0 684 508.0 716 508.0" fill="none" stroke="#00b4d8" stroke-width="2"/>
+<rect x="716" y="466.0" width="444" height="84" rx="12" fill="#131b26" stroke="#283342"/>
+<circle cx="716" cy="508.0" r="5" fill="#00b4d8"/>
+<text x="738" y="500.0" class="s" font-size="18" font-weight="650" fill="#f0f5f9" text-anchor="start">Typed client</text>
+<text x="1140" y="500.0" class="s" font-size="15" font-weight="400" fill="#9aa9b9" text-anchor="end">Dart and Flutter</text>
+<text x="738" y="529.0" class="m" font-size="15.5" font-weight="400" fill="#4fd3f0" text-anchor="start">client.hello.say(HelloInput(name: &#x27;Dart&#x27;))</text>
+<path d="M516 313.0H568" stroke="#00b4d8" stroke-width="2"/><circle cx="516" cy="313.0" r="5" fill="#00b4d8"/>
+<rect x="560" y="277.0" width="112" height="72" rx="16" fill="#00b4d8"/>
+<text x="616" y="309.0" class="s" font-size="18" font-weight="700" fill="#06141c" text-anchor="middle">dart_orpc</text>
+<text x="616" y="332.0" class="s" font-size="15" font-weight="400" fill="#06141c" text-anchor="middle">generates</text>
+</svg>
