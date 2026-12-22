@@ -171,6 +171,45 @@ final transport = HttpRpcTransport(
 
 Retrying failed connections is your decision, because the call may have run. Pass a `retryIf` that allows it only for idempotent methods; `RpcRetryInterceptor.retryRefused` is the default to extend. A call stopped by its own `timeout` or `cancellation` is never retried, and waits between attempts end when it is cancelled. In tests, pass `delay: RecordingDelay()` to skip the waits.
 
+## TypeScript clients
+
+Turn on the [`dart_orpc_typescript` builder](/dart-orpc/guides/code-generation#typescript) and the server's build writes `typescript/client.ts`. It needs only `fetch`, so it runs in browsers, Node, Deno and Bun:
+
+```ts
+import { createClient, RpcError } from './client.ts';
+
+const client = createClient({
+  baseUrl: 'https://api.example.com',
+  bearerToken: () => session.accessToken,
+});
+
+const todo = await client.todo.create({ title: 'Write docs' });
+
+for await (const event of client.todo.watchLive()) {
+  console.log(event.type); // leaving the loop ends the stream
+}
+
+try {
+  await client.todo.getById({ id: 9 });
+} catch (error) {
+  if (error instanceof RpcError && error.code === 'NOT_FOUND') { /* ... */ }
+}
+```
+
+Every method takes `{ headers, bearerToken, signal }` last. An answer that is not an RPC envelope, such as a proxy's error page, throws `RpcResponseError`; a failed connection or an abort rejects as `fetch` does.
+
+| Dart | TypeScript |
+| --- | --- |
+| `int`, `double`, `num` | `number`; integers beyond 2^53 lose precision |
+| `DateTime` | `string`, tagged `@format date-time` |
+| enum | union of its JSON values |
+| freezed union | discriminated union |
+| `RpcFile` | `Blob` or `File`, sent as `multipart/form-data` |
+| field with a default, or that may be absent | optional property |
+| DTO without `@luthor` | `{ [key: string]: unknown }` |
+
+Constraints such as `@HasMin` appear as JSDoc tags; only the server checks them, and responses are not validated. Methods that stream their input need WebSocket and are left out, with a comment in their place. A DTO whose name the file already uses, such as `Response`, gets a trailing underscore.
+
 ## Use the client from another app
 
 Another app, including a browser or Flutter web app, should not import the server package: its `.orpc.dart` libraries pull in controllers, services, and the native HTTP server. Turn on the contract package in the server's `build.yaml` instead. The build then writes a browser-safe package with the DTOs and a typed client per module, and the client app depends only on it:

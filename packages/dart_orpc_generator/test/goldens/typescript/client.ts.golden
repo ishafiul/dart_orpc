@@ -1,0 +1,142 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+// Generated from package:a/app.dart by dart_orpc_generator.
+
+/* eslint-disable */
+
+export interface AppClient {
+  readonly shop: ShopClient;
+  readonly status: StatusClient;
+}
+
+/** Creates a client for every procedure of the server. */
+export function createClient(options: RpcClientOptions): AppClient {
+  const rpc = new RpcTransport(options);
+  return {
+    shop: new ShopClient(rpc),
+    status: new StatusClient(rpc),
+  };
+}
+
+export class ShopClient {
+  readonly #rpc: RpcTransport;
+
+  constructor(rpc: RpcTransport) {
+    this.#rpc = rpc;
+  }
+
+  /** Measures a shape. *\/ Not code. */
+  measure(input: Shape, options?: RpcCallOptions): Promise<Shape> {
+    return this.#rpc.call(
+      "shop.measure",
+      input,
+      options,
+    ) as Promise<Shape>;
+  }
+
+  /**
+   * @throws {RpcError} `NOT_FOUND`.
+   * @throws {RpcError} `OUT_OF_STOCK` with `details` of type `OutOfStock`.
+   */
+  page(input: UploadDto, options?: RpcCallOptions): Promise<CursorPageTagDto> {
+    return this.#rpc.call(
+      "shop.page",
+      input,
+      options,
+    ) as Promise<CursorPageTagDto>;
+  }
+
+  watch(options?: RpcCallOptions): AsyncGenerator<TagDto, void, undefined> {
+    return this.#rpc.stream(
+      "shop.watch",
+      undefined,
+      options,
+    ) as AsyncGenerator<TagDto, void, undefined>;
+  }
+
+  // import: streams its input, which needs WebSocket; this client has no such transport.
+}
+
+export class StatusClient {
+  readonly #rpc: RpcTransport;
+
+  constructor(rpc: RpcTransport) {
+    this.#rpc = rpc;
+  }
+
+  ping(options?: RpcCallOptions): Promise<string> {
+    return this.#rpc.call(
+      "status.ping",
+      undefined,
+      options,
+    ) as Promise<string>;
+  }
+
+  load(options?: RpcCallOptions): Promise<number | null> {
+    return this.#rpc.call(
+      "status.load",
+      undefined,
+      options,
+    ) as Promise<number | null>;
+  }
+
+  ready(options?: RpcCallOptions): Promise<boolean> {
+    return this.#rpc.call(
+      "status.ready",
+      undefined,
+      options,
+    ) as Promise<boolean>;
+  }
+
+  reset(options?: RpcCallOptions): Promise<void> {
+    return this.#rpc.call(
+      "status.reset",
+      undefined,
+      options,
+    ) as Promise<void>;
+  }
+
+  plain(input: PlainDto, options?: RpcCallOptions): Promise<PlainDto> {
+    return this.#rpc.call(
+      "status.plain",
+      input,
+      options,
+    ) as Promise<PlainDto>;
+  }
+}
+
+export interface Circle {
+  kind: "circle";
+  /** @minimum 0 */
+  radius: number;
+}
+
+export interface CursorPageTagDto {
+  items: Array<TagDto>;
+  nextCursor?: string | null;
+}
+
+export interface OutOfStock {
+  sku: string;
+}
+
+/** `PlainDto` has no `@luthor` schema, so its fields are not known. */
+export type PlainDto = { [key: string]: unknown };
+
+export type Shape = Circle | Square;
+
+export interface Square {
+  kind: "square";
+  side: number;
+  tag?: TagDto | null;
+}
+
+export interface TagDto {
+  label: string;
+  weight?: number | null;
+}
+
+export interface UploadDto {
+  tags: Record<string, TagDto>;
+  image: Blob;
+}
+

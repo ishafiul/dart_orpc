@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -21,6 +22,8 @@ import 'contract_package/browser_safety.dart';
 import 'contract_package/contract_package_options.dart';
 import 'contracts/rest_route_pattern.dart';
 import 'di/di.dart' as di;
+import 'typescript/typescript_runtime.dart';
+import 'typescript/typescript_types.dart';
 
 // Analyzer-facing discovery and contract resolution.
 part 'rpc_module_generator/analysis/controller_binding_builder.dart';
@@ -58,11 +61,13 @@ part 'rpc_module_generator/emission/container_and_registry_emitter.dart';
 part 'rpc_module_generator/emission/module_emitter.dart';
 part 'rpc_module_generator/emission/openapi_emitter.dart';
 part 'rpc_module_generator/emission/rest_and_metadata_emitter.dart';
+part 'rpc_module_generator/emission/typescript_client_emitter.dart';
 
 // High-level generation flow.
 part 'rpc_module_generator/pipeline/contract_client_generation.dart';
 part 'rpc_module_generator/pipeline/library_generation.dart';
 part 'rpc_module_generator/pipeline/module_generation.dart';
+part 'rpc_module_generator/pipeline/typescript_client_generation.dart';
 
 // Shared deterministic naming, imports, and source-expression helpers.
 part 'rpc_module_generator/support/build_app_parameters.dart';
