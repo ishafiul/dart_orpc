@@ -25,18 +25,24 @@ enum RestResponseKind { json, sse }
 final class ProcedureSecurityRequirement {
   /// A requirement for the scheme [schemeName], such as `bearerAuth` for
   /// `@BearerAuth`.
-  const ProcedureSecurityRequirement(this.schemeName) : apiKeyHeader = null;
+  const ProcedureSecurityRequirement(this.schemeName, {this.optional = false})
+    : apiKeyHeader = null;
 
   /// An API key in the request header [header], from `@ApiKeyAuth`.
   const ProcedureSecurityRequirement.apiKey(
     this.schemeName, {
     required String header,
+    this.optional = false,
   }) : apiKeyHeader = header;
 
   final String schemeName;
 
   /// The header that carries the API key, for an API key requirement.
   final String? apiKeyHeader;
+
+  /// Whether calls without the credential are accepted as anonymous, from
+  /// `required: false`.
+  final bool optional;
 }
 
 final class ProcedureParameterMetadata {

@@ -154,8 +154,12 @@ void _writeProcedureMetadata(
   buffer
     ..writeln('    const ProcedureMetadata(')
     ..writeln("      rpcMethod: '${_escapeDartString(procedure.rpcMethod)}',")
-    ..writeln("      controllerNamespace: '${_escapeDartString(procedure.controllerNamespace)}',")
-    ..writeln("      methodName: '${_escapeDartString(procedure.methodName)}',");
+    ..writeln(
+      "      controllerNamespace: '${_escapeDartString(procedure.controllerNamespace)}',",
+    )
+    ..writeln(
+      "      methodName: '${_escapeDartString(procedure.methodName)}',",
+    );
   if (procedure.kindName != 'unary') {
     buffer.writeln('      kind: RpcProcedureKind.${procedure.kindName},');
   }
@@ -168,7 +172,9 @@ void _writeProcedureMetadata(
     );
   }
   if (procedure.inputTypeCode != null) {
-    buffer.writeln("      inputTypeCode: '${_escapeDartString(procedure.inputTypeCode!)}',");
+    buffer.writeln(
+      "      inputTypeCode: '${_escapeDartString(procedure.inputTypeCode!)}',",
+    );
   }
   buffer.writeln(
     "      outputTypeCode: '${_escapeDartString(procedure.metadataOutputTypeCode)}',",
@@ -193,11 +199,13 @@ void _writeProcedureMetadata(
     buffer.writeln('      ],');
   }
   final security = [
-    if (procedure.requiresBearerAuth)
-      "ProcedureSecurityRequirement('bearerAuth')",
+    if (procedure.bearerAuth case final bearer?)
+      "ProcedureSecurityRequirement('bearerAuth'"
+          "${bearer.required ? '' : ', optional: true'})",
     if (procedure.apiKeyAuth case final apiKey?)
       "ProcedureSecurityRequirement.apiKey('${apiKey.scheme}', "
-          "header: '${apiKey.header}')",
+          "header: '${apiKey.header}'"
+          "${apiKey.required ? '' : ', optional: true'})",
   ];
   if (security.isNotEmpty) {
     buffer.writeln('      securityRequirements: [${security.join(', ')}],');
@@ -223,12 +231,18 @@ void _writeProcedureMetadata(
     for (final parameter in procedure.parameters) {
       buffer
         ..writeln('        ProcedureParameterMetadata(')
-        ..writeln("          parameterName: '${_escapeDartString(parameter.parameterName)}',")
-        ..writeln("          wireName: '${_escapeDartString(parameter.wireName)}',")
+        ..writeln(
+          "          parameterName: '${_escapeDartString(parameter.parameterName)}',",
+        )
+        ..writeln(
+          "          wireName: '${_escapeDartString(parameter.wireName)}',",
+        )
         ..writeln(
           '          source: ProcedureParameterSourceKind.${parameter.source.name},',
         )
-        ..writeln("          typeCode: '${_escapeDartString(parameter.typeCode)}',");
+        ..writeln(
+          "          typeCode: '${_escapeDartString(parameter.typeCode)}',",
+        );
       if (parameter.restValue case final value?) {
         // A type code describes String, int, double and bool; enums,
         // date-times and lists need the value type.

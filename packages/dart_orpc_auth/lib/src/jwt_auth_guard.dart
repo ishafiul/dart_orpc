@@ -44,6 +44,8 @@ import 'jwt/jwt_verifier.dart';
 /// it and reads no token: a call made in-process with `app.invoke(bindings:
 /// ...)`, or by an endpoint that authenticated the caller another way, runs
 /// as that caller. See [acceptsBoundPrincipal].
+///
+/// To let anonymous calls through as well, see [requiresCredential].
 abstract base class JwtAuthGuard<P extends Object> implements RpcGuard {
   const JwtAuthGuard();
 
@@ -70,6 +72,16 @@ abstract base class JwtAuthGuard<P extends Object> implements RpcGuard {
   /// guards and in-process callers. Return `false` to always require a token.
   bool get acceptsBoundPrincipal => true;
 
+  /// Whether a call without a token is refused; `true` by default.
+  ///
+  /// Return `false` for a procedure that is public but does more for a known
+  /// caller: a call without a token continues with no principal bound, and
+  /// one with a rejected token still fails with `UNAUTHORIZED`. The handler
+  /// reads the caller with `context.binding(principalKey)`, which is `null`
+  /// for an anonymous call. Pair it with
+  /// `@BearerAuth(guard: ..., required: false)`.
+  bool get requiresCredential => true;
+
   @override
   Future<void> canActivate(RpcGuardContext context) async {
     if (acceptsBoundPrincipal &&
@@ -78,6 +90,12 @@ abstract base class JwtAuthGuard<P extends Object> implements RpcGuard {
     }
     final token = tokenSource.read(context.rpcContext);
     if (token == null) {
+      // A bound principal that this guard doesn't accept must not pass as the
+      // caller, so only a call with none is anonymous.
+      if (!requiresCredential &&
+          context.rpcContext.binding(principalKey) == null) {
+        return;
+      }
       throw RpcException.unauthorized('A bearer token is required.');
     }
     final VerifiedJwt jwt;
