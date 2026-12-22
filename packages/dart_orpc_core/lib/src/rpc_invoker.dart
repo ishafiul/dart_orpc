@@ -52,6 +52,7 @@ final class RpcRegistryInvoker implements RpcInvoker {
       return await procedures.dispatchUnary(
         context,
         RpcRequest(method: method, input: input),
+        headers: HeaderBindingMode.fillAbsent,
       );
     } catch (error, stackTrace) {
       Error.throwWithStackTrace(_toRpcException(error, stackTrace), stackTrace);
@@ -64,7 +65,11 @@ final class RpcRegistryInvoker implements RpcInvoker {
     String method, [
     Object? input,
   ]) => procedures
-      .dispatchStream(context, RpcRequest(method: method, input: input))
+      .dispatchStream(
+        context,
+        RpcRequest(method: method, input: input),
+        headers: HeaderBindingMode.fillAbsent,
+      )
       .handleError((Object error, StackTrace stackTrace) {
         Error.throwWithStackTrace(
           _toRpcException(error, stackTrace),

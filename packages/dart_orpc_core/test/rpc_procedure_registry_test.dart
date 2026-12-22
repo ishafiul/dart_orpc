@@ -85,6 +85,70 @@ void main() {
       expect(response, 'tenant-1');
     });
 
+    group('header binding mode', () {
+      RpcProcedureRegistry tenantRegistry() => RpcProcedureRegistry([
+        RpcProcedure<JsonObject, String>(
+          method: 'tenant.read',
+          metadata: const ProcedureMetadata(
+            rpcMethod: 'tenant.read',
+            controllerNamespace: 'tenant',
+            methodName: 'read',
+            outputTypeCode: 'String',
+            parameters: [
+              ProcedureParameterMetadata(
+                parameterName: 'tenantId',
+                wireName: 'x-tenant-id',
+                source: ProcedureParameterSourceKind.header,
+                typeCode: 'String',
+              ),
+            ],
+          ),
+          decodeInput: (rawInput) =>
+              expectJsonObject(rawInput, context: 'tenant input'),
+          encodeOutput: (output) => output,
+          handler: (_, input) => input['tenantId'] as String,
+        ),
+      ]);
+
+      test('overrideInput (the default) lets a header win over a field the '
+          'input already carries', () async {
+        final response = await tenantRegistry().dispatchUnary(
+          RpcContext(headers: const {'X-Tenant-Id': 'from-header'}),
+          const RpcRequest(
+            method: 'tenant.read',
+            input: {'tenantId': 'from-body'},
+          ),
+        );
+
+        expect(response, 'from-header');
+      });
+
+      test('fillAbsent keeps a field the caller set and ignores the '
+          'header', () async {
+        final response = await tenantRegistry().dispatchUnary(
+          RpcContext(headers: const {'X-Tenant-Id': 'from-header'}),
+          const RpcRequest(
+            method: 'tenant.read',
+            input: {'tenantId': 'explicit'},
+          ),
+          headers: HeaderBindingMode.fillAbsent,
+        );
+
+        expect(response, 'explicit');
+      });
+
+      test('fillAbsent still fills a field the caller omitted from the '
+          'header', () async {
+        final response = await tenantRegistry().dispatchUnary(
+          RpcContext(headers: const {'X-Tenant-Id': 'from-header'}),
+          const RpcRequest(method: 'tenant.read', input: {}),
+          headers: HeaderBindingMode.fillAbsent,
+        );
+
+        expect(response, 'from-header');
+      });
+    });
+
     group('decodes a header into the JSON type of its field', () {
       Future<Object?> bound(
         String text, {
