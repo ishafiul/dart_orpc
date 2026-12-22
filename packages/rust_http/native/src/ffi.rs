@@ -54,7 +54,9 @@ pub unsafe extern "C" fn rust_http_init(api_dl_data: *mut c_void) -> i32 {
 ///
 /// `family` (0 all interfaces, 4 IPv4, 6 IPv6), `address_high` and
 /// `address_low` encode the host. Flag bit 0 enables sharing and bit 1
-/// enables streaming request bodies. Returns a handle (> 0), -1 when not
+/// enables streaming request bodies. After `body_timeout_ms`, a body must
+/// average `min_body_rate` bytes per second (0 for no minimum). Returns a
+/// handle (> 0), -1 when not
 /// initialized, -2 without resources, or `-(1000 + errno)` when the bind
 /// fails.
 #[unsafe(no_mangle)]
@@ -65,6 +67,7 @@ pub extern "C" fn rust_http_bind(
     max_body: i64,
     max_multipart: i64,
     body_timeout_ms: i64,
+    min_body_rate: i64,
     family: i32,
     address_high: u64,
     address_low: u64,
@@ -85,6 +88,7 @@ pub extern "C" fn rust_http_bind(
         max_body,
         max_multipart,
         body_timeout_ms,
+        min_body_rate,
         max_connections,
         idle_timeout_ms,
     );
@@ -145,6 +149,7 @@ pub unsafe extern "C" fn rust_http_bind_tls(
     max_body: i64,
     max_multipart: i64,
     body_timeout_ms: i64,
+    min_body_rate: i64,
     family: i32,
     address_high: u64,
     address_low: u64,
@@ -173,6 +178,7 @@ pub unsafe extern "C" fn rust_http_bind_tls(
         max_body,
         max_multipart,
         body_timeout_ms,
+        min_body_rate,
         max_connections,
         idle_timeout_ms,
     );
@@ -217,6 +223,7 @@ pub unsafe extern "C" fn rust_http_bind_unix(
     max_body: i64,
     max_multipart: i64,
     body_timeout_ms: i64,
+    min_body_rate: i64,
     max_connections: i64,
     idle_timeout_ms: i64,
     flags: i32,
@@ -243,6 +250,7 @@ pub unsafe extern "C" fn rust_http_bind_unix(
             max_body,
             max_multipart,
             body_timeout_ms,
+            min_body_rate,
             max_connections,
             idle_timeout_ms,
         );
@@ -258,6 +266,7 @@ pub unsafe extern "C" fn rust_http_bind_unix(
             max_body,
             max_multipart,
             body_timeout_ms,
+            min_body_rate,
             max_connections,
             idle_timeout_ms,
             flags,
@@ -400,7 +409,7 @@ mod tests {
     #[test]
     fn bind_before_init_is_refused() {
         assert_eq!(
-            rust_http_bind(0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+            rust_http_bind(0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
             BIND_NOT_INITIALIZED
         );
     }

@@ -253,7 +253,7 @@ void main() {
     for (String m in <String>['GOT', 'POOL', 'PUX', 'DELETX']) {
       String r = await raw(
         port,
-        '$m /headers HTTP/1.1\r\nConnection: close\r\n\r\n',
+        '$m /headers HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
       );
       expect(r, contains('"method":"$m"'));
     }
@@ -435,9 +435,9 @@ void main() {
     test('204 and 304 have no body, the connection goes on', () async {
       String out = await raw(
         port,
-        'GET /status/204 HTTP/1.1\r\n\r\n'
-        'GET /status/304 HTTP/1.1\r\n\r\n'
-        'GET / HTTP/1.1\r\nConnection: close\r\n\r\n',
+        'GET /status/204 HTTP/1.1\r\nHost: a\r\n\r\n'
+        'GET /status/304 HTTP/1.1\r\nHost: a\r\n\r\n'
+        'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
       );
       expect(out, startsWith('HTTP/1.1 204'));
       expect(out, contains('HTTP/1.1 304'));
@@ -454,7 +454,7 @@ void main() {
           .listen((List<int> data) => out.write(latin1.decode(data)))
           .asFuture<void>();
       for (int b in latin1.encode(
-        'POST /echo HTTP/1.1\r\nContent-Length: 5\r\n'
+        'POST /echo HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\n'
         'Connection: close\r\n\r\nhello',
       )) {
         socket.add(<int>[b]);
@@ -472,7 +472,7 @@ void main() {
       Future<void> done = socket
           .listen((List<int> data) => out.write(latin1.decode(data)))
           .asFuture<void>();
-      socket.write('GET /slow HTTP/1.1\r\n\r\n');
+      socket.write('GET /slow HTTP/1.1\r\nHost: a\r\n\r\n');
       await socket.close(); // closes the sending side only
       await done.timeout(const Duration(seconds: 5));
       expect(out.toString(), startsWith('HTTP/1.1 200'));
@@ -484,8 +484,8 @@ void main() {
       () async {
         String out = await raw(
           port,
-          'GET /echo HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc'
-          'GET / HTTP/1.1\r\nConnection: close\r\n\r\n',
+          'GET /echo HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\n\r\nabc'
+          'GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
         );
         expect(out, contains('\r\n\r\nabcHTTP/1.1 200'));
         expect(out, endsWith('Hello World'));
@@ -495,25 +495,51 @@ void main() {
     test('two different Content-Length values get 400', () async {
       String out = await raw(
         port,
-        'POST /echo HTTP/1.1\r\nContent-Length: 3\r\nContent-Length: 4\r\n'
+        'POST /echo HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\nContent-Length: 4\r\n'
         '\r\nabcd',
       );
       expect(out, startsWith('HTTP/1.1 400'));
     });
 
-    test('a request with no Host', () async {
-      String out = await raw(
-        port,
-        'GET / HTTP/1.1\r\nConnection: close\r\n\r\n',
-      );
-      // accepted, like dart:io and hyper. RFC 9112 asks for 400.
-      expect(out, startsWith('HTTP/1.1 200'));
+    // RFC 9112 section 3.2: an HTTP/1.1 request needs exactly one Host.
+    for (final (name, head) in [
+      ('no Host', ''),
+      ('two Hosts', 'Host: a\r\nHost: b\r\n'),
+    ]) {
+      test('a request with $name gets 400', () async {
+        String out = await raw(
+          port,
+          'GET / HTTP/1.1\r\n${head}Connection: close\r\n\r\n',
+        );
+        expect(out, startsWith('HTTP/1.1 400'));
+      });
+    }
+
+    test('an HTTP/1.0 request with no Host is served', () async {
+      String out = await raw(port, 'GET / HTTP/1.0\r\n\r\n');
+      expect(out, startsWith('HTTP/1.0 200'));
     });
+
+    for (final (line, status) in [
+      ('CONNECT a:443 HTTP/1.1', '501'),
+      ('OPTIONS * HTTP/1.1', '501'),
+      ('get / HTTP/1.1', '501'),
+      ('GET * HTTP/1.1', '400'),
+      ('GET a:443 HTTP/1.1', '400'),
+    ]) {
+      test('"$line" gets $status before reaching Dart', () async {
+        String out = await raw(
+          port,
+          '$line\r\nHost: a\r\nConnection: close\r\n\r\n',
+        );
+        expect(out, startsWith('HTTP/1.1 $status'));
+      });
+    }
 
     test('a very long URL', () async {
       String out = await raw(
         port,
-        'GET /${'a' * 20000} HTTP/1.1\r\nConnection: close\r\n\r\n',
+        'GET /${'a' * 20000} HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
       );
       // the URL counts toward the head limit
       expect(out, startsWith('HTTP/1.1 431'));
@@ -537,6 +563,8 @@ void main() {
       maxBodySize: 10,
       maxMultipartSize: 100,
       bodyTimeout: const Duration(milliseconds: 200),
+      // This test is about the idle timeout alone.
+      minBodyBytesPerSecond: 0,
     );
     small.listen(handle);
     String body = 'a' * 50;
@@ -582,6 +610,42 @@ void main() {
     await small.close();
   });
 
+  test('a body trickled below minBodyBytesPerSecond gets 408', () async {
+    RustHttpServer strict = await RustHttpServer.bind(
+      0,
+      address: '127.0.0.1',
+      bodyTimeout: const Duration(milliseconds: 300),
+      minBodyBytesPerSecond: 1000,
+    );
+    strict.listen(handle);
+    Socket trickle = await Socket.connect('127.0.0.1', strict.port);
+    trickle.write(
+      'POST /echo HTTP/1.1\r\nHost: a\r\nContent-Length: 100\r\n\r\n',
+    );
+    List<int> answer = <int>[];
+    StreamSubscription<List<int>> reading = trickle.listen(
+      answer.addAll,
+      onError: (Object _) {},
+    );
+    Stopwatch watch = Stopwatch()..start();
+    // A byte every 100 ms never idles for 300 ms, but is 10 bytes a second.
+    while (answer.isEmpty && watch.elapsed < const Duration(seconds: 5)) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      try {
+        trickle.write('a');
+        await trickle.flush();
+      } on SocketException {
+        break;
+      }
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await reading.cancel();
+    trickle.destroy();
+    expect(latin1.decode(answer), startsWith('HTTP/1.1 408'));
+    expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    await strict.close();
+  });
+
   test('a large body and response (5 MB)', () async {
     RustHttpServer big = await start(0, maxBodySize: 10 << 20);
     List<int> body = List<int>.generate(5 << 20, (int i) => i % 251);
@@ -624,11 +688,14 @@ void main() {
   test('a streamed body must keep to its content length', () async {
     // the next request on the connection must not get an answer: the
     // client could take it for the rest of the body
-    String next = 'GET / HTTP/1.1\r\n\r\n';
-    String liar = await raw(port, 'GET /liar HTTP/1.1\r\n\r\n$next');
+    String next = 'GET / HTTP/1.1\r\nHost: a\r\n\r\n';
+    String liar = await raw(port, 'GET /liar HTTP/1.1\r\nHost: a\r\n\r\n$next');
     expect(liar, contains('content-length: 100000'));
     expect(liar, isNot(contains('Hello World')));
-    String short = await raw(port, 'GET /short HTTP/1.1\r\n\r\n$next');
+    String short = await raw(
+      port,
+      'GET /short HTTP/1.1\r\nHost: a\r\n\r\n$next',
+    );
     expect(short, contains('content-length: 200000'));
     expect(short, isNot(contains('Hello World')));
     expect(lengthErrors, <Matcher>[contains('exceeds'), contains('below')]);
@@ -670,14 +737,14 @@ void main() {
       ..autoCompress = true;
     String gz = await raw(
       zip.port,
-      'GET /long HTTP/1.1\r\nAccept-Encoding: gzip\r\n'
+      'GET /long HTTP/1.1\r\nHost: a\r\nAccept-Encoding: gzip\r\n'
       'Connection: close\r\n\r\n',
     );
     expect(gz.toLowerCase(), contains('vary: accept-encoding'));
     // also when this client does not take gzip: a cache must still know
     String plain = await raw(
       zip.port,
-      'GET /long HTTP/1.1\r\nConnection: close\r\n\r\n',
+      'GET /long HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
     );
     expect(plain.toLowerCase(), contains('vary: accept-encoding'));
     expect(plain, endsWith('a' * 1000));
@@ -689,7 +756,7 @@ void main() {
       ..autoCompress = true;
     String out = await raw(
       zip.port,
-      'GET /long HTTP/1.1\r\nAccept-Encoding: gzip;q=0, identity\r\n'
+      'GET /long HTTP/1.1\r\nHost: a\r\nAccept-Encoding: gzip;q=0, identity\r\n'
       'Connection: close\r\n\r\n',
     );
     expect(out.toLowerCase(), isNot(contains('content-encoding')));
@@ -702,7 +769,7 @@ void main() {
       ..autoCompress = true;
     String out = await raw(
       zip.port,
-      'GET /jpeg HTTP/1.1\r\nAccept-Encoding: gzip\r\n'
+      'GET /jpeg HTTP/1.1\r\nHost: a\r\nAccept-Encoding: gzip\r\n'
       'Connection: close\r\n\r\n',
     );
     expect(out.toLowerCase(), isNot(contains('content-encoding')));
@@ -723,7 +790,7 @@ void main() {
   test('a raw UTF-8 path is read as UTF-8', () async {
     String res = await raw(
       port,
-      'GET /n/é HTTP/1.1\r\nConnection: close\r\n\r\n',
+      'GET /n/é HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
     );
     // uri.path keeps the %XX: é is C3 A9 in UTF-8 (not C3 83 C2 A9)
     expect(res, endsWith('\r\n\r\n%C3%A9'));
@@ -741,6 +808,10 @@ void main() {
       RustHttpServer.bind(0, idleTimeout: Duration.zero),
       throwsArgumentError,
     );
+    await expectLater(
+      RustHttpServer.bind(0, minBodyBytesPerSecond: -1),
+      throwsArgumentError,
+    );
   });
 
   test('idleTimeout: an idle keep-alive connection closes after it', () async {
@@ -754,7 +825,7 @@ void main() {
     expect(quick.idleTimeout, const Duration(milliseconds: 300));
     Socket s = await Socket.connect('127.0.0.1', quick.port);
     Stopwatch clock = Stopwatch()..start();
-    s.write('GET / HTTP/1.1\r\n\r\n');
+    s.write('GET / HTTP/1.1\r\nHost: a\r\n\r\n');
     // the answer, then the end when the server closes the idle connection
     await s.drain<void>().timeout(const Duration(seconds: 5));
     expect(clock.elapsed, greaterThan(const Duration(milliseconds: 250)));
@@ -770,16 +841,16 @@ void main() {
     );
     one.listen(handle);
     Socket first = await Socket.connect('127.0.0.1', one.port);
-    first.write('GET / HTTP/1.1\r\n\r\n');
+    first.write('GET / HTTP/1.1\r\nHost: a\r\n\r\n');
     await first.first; // its answer: the connection is open
     // the second waits in the listen queue while the first is open
     Future<String> second = raw(
       one.port,
-      'GET /n/two HTTP/1.1\r\nConnection: close\r\n\r\n',
+      'GET /n/two HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
     );
     String early = await raw(
       one.port,
-      'GET /n/three HTTP/1.1\r\nConnection: close\r\n\r\n',
+      'GET /n/three HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n',
       wait: const Duration(milliseconds: 300),
     );
     expect(early, isEmpty);
@@ -877,7 +948,7 @@ void main() {
     );
     int p = await ready.first as int;
     Socket socket = await Socket.connect('127.0.0.1', p);
-    socket.write('GET / HTTP/1.1\r\n\r\n');
+    socket.write('GET / HTTP/1.1\r\nHost: a\r\n\r\n');
     await exit.first;
     socket.destroy();
     errors.close();

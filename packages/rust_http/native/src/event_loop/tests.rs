@@ -42,6 +42,7 @@ fn limits() -> Limits {
         multipart: 20,
         stream_request_bodies: false,
         body_timeout: Duration::from_millis(50),
+        min_body_rate: 0,
         max_connections: 0,
         idle_timeout: IDLE,
     }
@@ -277,7 +278,8 @@ fn answers_and_bad_requests() {
     let body =
         b"POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 11\r\nConnection: close\r\n\r\nhello world";
     assert!(send(port, body).starts_with("HTTP/1.1 413"), "413");
-    let two = b"POST / HTTP/1.1\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\n\r\n";
+    let two =
+        b"POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\n\r\n";
     assert!(send(port, two).starts_with("HTTP/1.1 400"), "smuggling");
     let http10 = send(port, b"GET /x HTTP/1.0\r\n\r\n");
     assert!(
@@ -346,11 +348,78 @@ fn body_limits_and_timeout() {
     );
     // a chunked body over the limit: 413
     let chunked =
-        b"POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\nc\r\n123456789012\r\n0\r\n\r\n";
+        b"POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\nc\r\n123456789012\r\n0\r\n\r\n";
     assert!(
         send(port, chunked).starts_with("HTTP/1.1 413"),
         "chunked 413"
     );
+}
+
+/// Limits where a body may idle 300 ms and must then average 1000 bytes a
+/// second.
+fn rate_limits() -> Limits {
+    Limits {
+        body: 1 << 20,
+        multipart: 1 << 20,
+        body_timeout: Duration::from_millis(300),
+        min_body_rate: 1000,
+        ..limits()
+    }
+}
+
+#[test]
+fn a_body_trickled_below_the_minimum_rate_gets_408() {
+    let (port, _) = serve(rate_limits());
+    let mut client = connect(port);
+    client
+        .write_all(b"POST /slow HTTP/1.1\r\nHost: a\r\nContent-Length: 100\r\n\r\n")
+        .unwrap();
+    let started = Instant::now();
+
+    // A byte every 100 ms never idles for 300 ms, but averages 10 bytes a
+    // second: it would take 10 s to send the body.
+    let mut answer = Vec::new();
+    while started.elapsed() < Duration::from_secs(5) {
+        if client.write_all(b"x").is_err() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        client.set_nonblocking(true).unwrap();
+        let mut buf = [0u8; 256];
+        if let Ok(n) = client.read(&mut buf)
+            && n > 0
+        {
+            answer.extend_from_slice(&buf[..n]);
+            break;
+        }
+        client.set_nonblocking(false).unwrap();
+    }
+
+    assert!(
+        answer.starts_with(b"HTTP/1.1 408"),
+        "{:?}",
+        String::from_utf8_lossy(&answer)
+    );
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+#[test]
+fn a_body_at_the_minimum_rate_or_faster_is_served() {
+    let (port, _) = serve(rate_limits());
+    let body = vec![b'y'; 50_000];
+    let request = [
+        &b"POST /fast HTTP/1.1\r\nHost: a\r\nConnection: close\r\nContent-Length: 50000\r\n\r\n"[..],
+        &body,
+    ]
+    .concat();
+
+    let answer = send(port, &request);
+
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer:?}");
 }
 
 #[test]
@@ -360,7 +429,7 @@ fn chunked_body_and_expect_continue() {
         ..limits()
     };
     let (port, _) = serve(lim);
-    let req = b"POST /c HTTP/1.1\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n3\r\nabc\r\n2;x=y\r\nde\r\n0\r\nTrailer: 1\r\n\r\n";
+    let req = b"POST /c HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n3\r\nabc\r\n2;x=y\r\nde\r\n0\r\nTrailer: 1\r\n\r\n";
     let r = send(port, req);
     assert!(
         r.starts_with("HTTP/1.1 200") && r.ends_with("/cabcde"),
@@ -369,12 +438,12 @@ fn chunked_body_and_expect_continue() {
     // a big body in many reads, then a pipelined request after it
     let body = vec![b'x'; 200_000];
     let mut s = connect(port);
-    s.write_all(b"POST /big HTTP/1.1\r\nContent-Length: 200000\r\n\r\n")
+    s.write_all(b"POST /big HTTP/1.1\r\nHost: a\r\nContent-Length: 200000\r\n\r\n")
         .unwrap();
     for part in body.chunks(30_000) {
         s.write_all(part).unwrap();
     }
-    s.write_all(b"GET /after HTTP/1.1\r\nConnection: close\r\n\r\n")
+    s.write_all(b"GET /after HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n")
         .unwrap();
     let mut out = Vec::new();
     let _ = s.read_to_end(&mut out);
@@ -386,7 +455,7 @@ fn chunked_body_and_expect_continue() {
     assert!(out.ends_with("/after"), "pipelined after the body");
     // Expect: 100-continue: the go first, then the answer
     let mut s = connect(port);
-    s.write_all(b"POST /e HTTP/1.1\r\nExpect: 100-continue\r\nContent-Length: 2\r\nConnection: close\r\n\r\n")
+    s.write_all(b"POST /e HTTP/1.1\r\nHost: a\r\nExpect: 100-continue\r\nContent-Length: 2\r\nConnection: close\r\n\r\n")
         .unwrap();
     let mut buf = [0u8; 25];
     s.read_exact(&mut buf).unwrap();
@@ -417,7 +486,7 @@ fn answers_go_in_order_and_inflight_is_limited() {
     let mut inb = vec![0u8; 1 << 18];
     let mut s = connect(port);
     let all: String = (0..100)
-        .map(|i| format!("GET /{i} HTTP/1.1\r\n\r\n"))
+        .map(|i| format!("GET /{i} HTTP/1.1\r\nHost: a\r\n\r\n"))
         .collect();
     s.write_all(all.as_bytes()).unwrap();
     let first = collect(&mut core, &mut inb, 100);
@@ -461,13 +530,13 @@ fn answers_reach_a_connection_whose_requests_are_not_numbered_in_a_row() {
     let mut a = connect(port);
     let mut b = connect(port);
     accept(&mut core, &mut inb, 2);
-    a.write_all(b"GET /a1 HTTP/1.1\r\n\r\n").unwrap();
+    a.write_all(b"GET /a1 HTTP/1.1\r\nHost: a\r\n\r\n").unwrap();
     let mut got = collect(&mut core, &mut inb, 1);
     // another connection takes the next number
-    b.write_all(b"GET /b1 HTTP/1.1\r\n\r\n").unwrap();
+    b.write_all(b"GET /b1 HTTP/1.1\r\nHost: a\r\n\r\n").unwrap();
     got.extend(collect(&mut core, &mut inb, 1));
     // a's second request waits behind its first
-    a.write_all(b"GET /a2 HTTP/1.1\r\n\r\n").unwrap();
+    a.write_all(b"GET /a2 HTTP/1.1\r\nHost: a\r\n\r\n").unwrap();
     got.extend(collect(&mut core, &mut inb, 1));
     let targets: Vec<&str> = got.iter().map(|r| r.target.as_str()).collect();
     assert_eq!(targets, ["/a1", "/b1", "/a2"]);
@@ -667,7 +736,8 @@ fn websocket_ping_flood_does_not_hold_the_loop() {
             && c.link.socket.peek(&mut peek).is_ok_and(|k| k > 2 * WS_READ);
         let before = c.written;
         if full && !asked {
-            s.write_all(b"GET /other HTTP/1.1\r\n\r\n").unwrap();
+            s.write_all(b"GET /other HTTP/1.1\r\nHost: a\r\n\r\n")
+                .unwrap();
             asked = true;
         }
         if !full {
@@ -799,7 +869,10 @@ fn websocket_send_ends_when_the_client_does_not_read() {
 #[test]
 fn streamed_body_sends_parts_and_counts_them() {
     let (port, log) = serve(limits());
-    let r = send(port, b"GET /stream HTTP/1.1\r\nConnection: close\r\n\r\n");
+    let r = send(
+        port,
+        b"GET /stream HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n",
+    );
     assert!(r.contains("transfer-encoding: chunked\r\n"), "{r:?}");
     assert!(
         r.ends_with("\r\n\r\n2\r\nab\r\n3\r\ncde\r\n0\r\n\r\n"),
@@ -822,7 +895,10 @@ fn streamed_body_sends_parts_and_counts_them() {
         std::thread::sleep(Duration::from_millis(5));
     }
     // HEAD: no body, Dart is told to stop
-    let head = send(port, b"HEAD /stream HTTP/1.1\r\nConnection: close\r\n\r\n");
+    let head = send(
+        port,
+        b"HEAD /stream HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n",
+    );
     assert!(
         head.ends_with("\r\n\r\n") && !head.contains("ab"),
         "{head:?}"
@@ -878,7 +954,7 @@ fn loops_sharing_one_socket_both_serve() {
         .map(|_| {
             let mut client = connect(port);
             client
-                .write_all(b"GET /shared HTTP/1.1\r\nConnection: close\r\n\r\n")
+                .write_all(b"GET /shared HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n")
                 .unwrap();
             client
         })
@@ -936,7 +1012,7 @@ fn gzip_runs_on_the_helper_thread() {
     let (port, _) = serve(limits());
     let r = {
         let mut s = connect(port);
-        s.write_all(b"GET /zip HTTP/1.1\r\nConnection: close\r\n\r\n")
+        s.write_all(b"GET /zip HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n")
             .unwrap();
         let mut out = Vec::new();
         let _ = s.read_to_end(&mut out);
@@ -957,7 +1033,8 @@ fn graceful_shutdown_finishes_open_requests() {
     let (mut core, port) = new_core(limits());
     let mut inb = vec![0u8; 1 << 18];
     let mut s = connect(port);
-    s.write_all(b"GET /open HTTP/1.1\r\n\r\n").unwrap();
+    s.write_all(b"GET /open HTTP/1.1\r\nHost: a\r\n\r\n")
+        .unwrap();
     let req = collect(&mut core, &mut inb, 1).pop().unwrap();
     core.start_drain();
     assert!(
@@ -991,7 +1068,7 @@ fn pipelined_requests_stop_while_answers_wait() {
     let mut inb = vec![0u8; 1 << 18];
     let mut s = connect(port);
     let all: String = (0..300)
-        .map(|i| format!("GET /{i} HTTP/1.1\r\n\r\n"))
+        .map(|i| format!("GET /{i} HTTP/1.1\r\nHost: a\r\n\r\n"))
         .collect();
     s.write_all(all.as_bytes()).unwrap();
     let body = vec![b'x'; 200_000];
@@ -1020,7 +1097,8 @@ fn answer_to_a_client_that_does_not_read_times_out() {
     let (mut core, port) = new_core(limits());
     let mut inb = vec![0u8; 1 << 18];
     let mut s = connect(port);
-    s.write_all(b"GET /big HTTP/1.1\r\n\r\n").unwrap();
+    s.write_all(b"GET /big HTTP/1.1\r\nHost: a\r\n\r\n")
+        .unwrap();
     let req = collect(&mut core, &mut inb, 1).pop().unwrap();
     core.connections[(req.id >> 32) as usize].block_writes = true;
     let mut out = Vec::new();
@@ -1043,7 +1121,8 @@ fn idle_time_counts_from_the_answer() {
     let (mut core, port) = new_core(limits());
     let mut inb = vec![0u8; 1 << 18];
     let mut s = connect(port);
-    s.write_all(b"GET /slow HTTP/1.1\r\n\r\n").unwrap();
+    s.write_all(b"GET /slow HTTP/1.1\r\nHost: a\r\n\r\n")
+        .unwrap();
     let req = collect(&mut core, &mut inb, 1).pop().unwrap();
     // Dart answers 20 seconds later
     core.now = Instant::now() + Duration::from_secs(20);
@@ -1085,8 +1164,9 @@ fn idle_timeout_comes_from_the_limits() {
 fn streamed_body_keeps_to_its_content_length() {
     let (port, log) = serve(limits());
     let two = |path: &str| {
-        let req =
-            format!("GET {path} HTTP/1.1\r\n\r\nGET /next HTTP/1.1\r\nConnection: close\r\n\r\n");
+        let req = format!(
+            "GET {path} HTTP/1.1\r\nHost: a\r\n\r\nGET /next HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n"
+        );
         send(port, req.as_bytes())
     };
     let exact = two("/exact");
@@ -1116,13 +1196,13 @@ fn content_length_is_digits_only() {
         "",
         "99999999999999999999999",
     ] {
-        let req = format!("POST / HTTP/1.1\r\nContent-Length: {cl}\r\n\r\nhello");
+        let req = format!("POST / HTTP/1.1\r\nHost: a\r\nContent-Length: {cl}\r\n\r\nhello");
         let r = send(port, req.as_bytes());
         assert!(r.starts_with("HTTP/1.1 400"), "{cl:?}: {r:?}");
     }
     let r = send(
         port,
-        b"POST /p HTTP/1.1\r\nContent-Length: 5\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello",
+        b"POST /p HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello",
     );
     assert!(r.ends_with("/phello"), "the same length twice: {r:?}");
 }
@@ -1130,7 +1210,7 @@ fn content_length_is_digits_only() {
 /// A huge body timeout from Dart does not overflow the clock.
 #[test]
 fn huge_body_timeout_is_cut() {
-    let lim = Limits::from_dart(1, 1, i64::MAX, 0, i64::MAX);
+    let lim = Limits::from_dart(1, 1, i64::MAX, 0, 0, i64::MAX);
     assert_eq!(lim.body_timeout, MAX_TIMEOUT);
     assert_eq!(lim.idle_timeout, MAX_TIMEOUT);
     let _ = Instant::now() + lim.body_timeout + lim.idle_timeout; // no panic
@@ -1154,7 +1234,7 @@ fn connection_limit_and_no_buffer_for_idle_connections() {
         "an idle connection holds a buffer"
     );
     let mut b = connect(port); // waits in the listen queue
-    b.write_all(b"GET /b HTTP/1.1\r\nConnection: close\r\n\r\n")
+    b.write_all(b"GET /b HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n")
         .unwrap();
     assert!(collect(&mut core, &mut inb, 1).is_empty(), "over the limit");
     assert_eq!(core.connections.len(), 1);
@@ -1171,7 +1251,7 @@ fn keep_alive_connections_share_one_read_buffer() {
     let (mut core, port) = new_core(limits());
     let mut inb = vec![0u8; 1 << 18];
     let mut s = connect(port);
-    s.write_all(b"GET /a HTTP/1.1\r\n\r\n").unwrap();
+    s.write_all(b"GET /a HTTP/1.1\r\nHost: a\r\n\r\n").unwrap();
     let got = collect(&mut core, &mut inb, 1);
     assert_eq!(got.len(), 1);
     let read_buf_capacity = |core: &EventLoop| {
@@ -1216,7 +1296,7 @@ fn keep_alive_connections_share_one_read_buffer() {
         (c.read_len - c.read_pos, c.read_buf.capacity()),
         (part.len(), part.len())
     );
-    s.write_all(b"st: x\r\n\r\nGET /c HTTP/1.1\r\n\r\n")
+    s.write_all(b"st: x\r\n\r\nGET /c HTTP/1.1\r\nHost: a\r\n\r\n")
         .unwrap();
     let got = collect(&mut core, &mut inb, 2);
     let targets: Vec<&str> = got.iter().map(|r| r.target.as_str()).collect();
@@ -1231,7 +1311,7 @@ fn a_request_and_a_close_in_one_go_end_the_connection() {
     let (mut core, port) = new_core(limits());
     let mut inb = vec![0u8; 1 << 18];
     let mut s = connect(port);
-    s.write_all(b"GET /a HTTP/1.1\r\n\r\n").unwrap();
+    s.write_all(b"GET /a HTTP/1.1\r\nHost: a\r\n\r\n").unwrap();
     s.shutdown(std::net::Shutdown::Write).unwrap();
     // The close can also bring the request's RequestGone in the same batch
     // (on Windows it does); the answer still goes out.
@@ -1264,7 +1344,7 @@ fn part_of_a_request_and_a_close_end_the_connection() {
     let mut s = connect(port);
     // First a whole request on the connection, so the bytes below come to
     // a connection the loop already waits on, in one event.
-    s.write_all(b"GET /a HTTP/1.1\r\n\r\n").unwrap();
+    s.write_all(b"GET /a HTTP/1.1\r\nHost: a\r\n\r\n").unwrap();
     let got = collect(&mut core, &mut inb, 1);
     assert_eq!(got.len(), 1);
     let mut out = Vec::new();
@@ -1411,7 +1491,8 @@ fn a_client_that_leaves_while_its_request_waits_is_reported_once() {
     let (mut core, port) = new_core(limits());
     let mut inb = vec![0u8; 1 << 18];
     let s = connect(port);
-    (&s).write_all(b"GET /slow HTTP/1.1\r\n\r\n").unwrap();
+    (&s).write_all(b"GET /slow HTTP/1.1\r\nHost: a\r\n\r\n")
+        .unwrap();
     let request = collect(&mut core, &mut inb, 1)[0].clone();
     assert_eq!(request.kind(), 0);
 
@@ -1432,7 +1513,8 @@ fn an_answered_request_is_not_reported_gone() {
     let (mut core, port) = new_core(limits());
     let mut inb = vec![0u8; 1 << 18];
     let s = connect(port);
-    (&s).write_all(b"GET /a HTTP/1.1\r\n\r\n").unwrap();
+    (&s).write_all(b"GET /a HTTP/1.1\r\nHost: a\r\n\r\n")
+        .unwrap();
     let request = collect(&mut core, &mut inb, 1)[0].clone();
     let mut out = Vec::new();
     respond_with(&mut out, request.id, 200, 0, b"", b"ok");
@@ -1684,6 +1766,25 @@ fn prior_knowledge_h2c_serves_concurrent_requests_on_one_connection() {
     });
 }
 
+#[test]
+fn h2_lowercase_methods_get_501_and_the_connection_goes_on() {
+    let (port, _) = serve(tls_limits());
+    block_on(async move {
+        let socket = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let mut client = h2_client(socket).await;
+
+        let (status, _, body) = h2_send(&mut client, "get", "/lower", b"").await;
+        assert_eq!(status, 501);
+        assert_eq!(body, b"");
+
+        let (status, _, body) = h2_send(&mut client, "GET", "/upper", b"").await;
+        assert_eq!(status, 200);
+        assert_eq!(body, b"/upper");
+    });
+}
+
 /// Awaits three futures together on one task.
 async fn futures_join3<A, B, C>(a: A, b: B, c: C) -> Vec<A::Output>
 where
@@ -1768,6 +1869,125 @@ fn h2_uploads_and_answers_big_bodies_through_flow_control() {
 
         assert_eq!(status, 200);
         assert_eq!(answer, [&b"/echo"[..], &body].concat());
+    });
+}
+
+/// Starts a POST on `client` and sends `body` without ending the stream.
+/// Stops sending if the server resets the stream.
+async fn h2_start_body(
+    client: &::h2::client::SendRequest<bytes::Bytes>,
+    path: &str,
+    body: &[u8],
+) -> (::h2::client::ResponseFuture, ::h2::SendStream<bytes::Bytes>) {
+    let request = http::Request::builder()
+        .method("POST")
+        .uri(format!("http://localhost{path}"))
+        .body(())
+        .unwrap();
+    let mut ready = client.clone().ready().await.unwrap();
+    let (answer, mut send) = ready.send_request(request, false).unwrap();
+    let mut left = bytes::Bytes::copy_from_slice(body);
+    while !left.is_empty() {
+        send.reserve_capacity(left.len());
+        let Some(Ok(room)) = std::future::poll_fn(|cx| send.poll_capacity(cx)).await else {
+            break;
+        };
+        let chunk = left.split_to(room.min(left.len()));
+        if send.send_data(chunk, false).is_err() {
+            break;
+        }
+    }
+    (answer, send)
+}
+
+#[test]
+fn h2_a_stalled_request_body_gets_408_and_the_connection_goes_on() {
+    let (port, _) = serve(tls_limits());
+    block_on(async move {
+        let socket = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let mut client = h2_client(socket).await;
+        let (answer, _send) = h2_start_body(&client, "/stalled", b"half a body").await;
+
+        let answer = tokio::time::timeout(Duration::from_secs(3), answer)
+            .await
+            .expect("the stalled stream was never answered")
+            .unwrap();
+
+        assert_eq!(answer.status().as_u16(), 408);
+        let (status, _, body) = h2_send(&mut client, "GET", "/after", b"").await;
+        assert_eq!(status, 200);
+        assert_eq!(body, b"/after");
+    });
+}
+
+#[test]
+fn h2_a_body_trickled_below_the_minimum_rate_gets_408() {
+    let (port, _) = serve(rate_limits());
+    block_on(async move {
+        let socket = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let client = h2_client(socket).await;
+        let (answer, mut send) = h2_start_body(&client, "/slow", b"x").await;
+        let started = Instant::now();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                if send
+                    .send_data(bytes::Bytes::from_static(b"x"), false)
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+        let answer = tokio::time::timeout(Duration::from_secs(5), answer)
+            .await
+            .expect("no answer");
+
+        assert_eq!(answer.unwrap().status().as_u16(), 408);
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "{:?}",
+            started.elapsed()
+        );
+    });
+}
+
+#[test]
+fn h2_bodies_buffered_across_streams_are_capped_per_connection() {
+    let body_limit = 4 << 20;
+    let (port, _) = serve(Limits {
+        body: body_limit,
+        multipart: body_limit,
+        body_timeout: Duration::from_secs(10),
+        ..limits()
+    });
+    let part = vec![7u8; 3 << 20];
+    block_on(async move {
+        let socket = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let mut client = h2_client(socket).await;
+        let mut open = Vec::new();
+        // Six streams of 3 MiB each pass the 16 MiB buffer of the
+        // connection: the sixth is refused, the first five wait.
+        for _ in 0..6 {
+            open.push(h2_start_body(&client, "/part", &part).await);
+        }
+        let (refused, _send) = open.pop().unwrap();
+
+        let refused = tokio::time::timeout(Duration::from_secs(5), refused)
+            .await
+            .expect("the stream over the buffer was not refused");
+
+        let reason = refused.unwrap_err().reason();
+        assert_eq!(reason, Some(::h2::Reason::REFUSED_STREAM));
+        let (status, _, _) = h2_send(&mut client, "POST", "/small", b"fits").await;
+        assert_eq!(status, 200);
+        drop(open);
     });
 }
 

@@ -658,7 +658,7 @@ impl Connection {
         if let Some(body) = &self.body
             && !body.is_whole()
         {
-            return Some((body.last_progress() + limits.body_timeout, Due::Body));
+            return Some((body.due(limits), Due::Body));
         }
         if let Some(since) = self.stuck_since {
             return Some((since + SEND_WAIT, Due::Send));

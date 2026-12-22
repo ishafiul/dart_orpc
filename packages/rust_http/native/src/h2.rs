@@ -22,7 +22,7 @@ use std::io::{self, ErrorKind};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll, Wake, Waker};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use bytes::Bytes;
 use h2::server::{Connection, Handshake, SendResponse};
@@ -345,27 +345,30 @@ impl Http2 {
         }
     }
 
-    /// Shuts down connections idle for `idle`.
-    pub fn expire(&mut self, now: Instant, idle: Duration) {
-        let due: Vec<usize> = self
-            .connections
-            .iter()
-            .filter(|(_, c)| c.requests.is_empty() && now >= c.idle_since + idle)
-            .map(|(index, _)| index)
-            .collect();
+    /// Shuts down connections idle for the idle timeout, and polls those
+    /// with a body that timed out so they answer it with 408.
+    pub fn expire(&mut self, now: Instant, limits: &Limits) {
+        let mut due = Vec::new();
+        for (index, connection) in &mut self.connections {
+            if connection.due(limits).is_none_or(|at| at > now) {
+                continue;
+            }
+            if connection.requests.is_empty() {
+                connection.shutdown();
+            }
+            due.push(index);
+        }
         for index in due {
-            self.connections[index].shutdown();
             self.mark(index);
         }
     }
 
-    /// When the next idle connection is due.
+    /// When the next connection is due: idle, or a body timed out.
     #[must_use]
-    pub fn next_deadline(&self, idle: Duration) -> Option<Instant> {
+    pub fn next_deadline(&self, limits: &Limits) -> Option<Instant> {
         self.connections
             .iter()
-            .filter(|(_, c)| c.requests.is_empty() && !c.shutting_down)
-            .map(|(_, c)| c.idle_since + idle)
+            .filter_map(|(_, c)| c.due(limits))
             .min()
     }
 
@@ -424,6 +427,10 @@ enum StreamState {
         record: Vec<u8>,
         body: Vec<u8>,
         max: usize,
+        /// When the body began, for the minimum body rate.
+        started: Instant,
+        /// When the last body bytes came, for the body timeout.
+        since: Instant,
         recv: RecvStream,
         respond: SendResponse<Bytes>,
         head: bool,
@@ -444,7 +451,42 @@ enum StreamState {
     },
 }
 
+impl StreamState {
+    /// Request body bytes the stream holds.
+    fn buffered(&self) -> usize {
+        match self {
+            Self::Body { body, .. } => body.len(),
+            Self::Waiting { .. } | Self::Sending { .. } => 0,
+        }
+    }
+
+    /// When the stream's body times out, if it is reading one.
+    fn body_due(&self, limits: &Limits) -> Option<Instant> {
+        match self {
+            Self::Body {
+                started,
+                since,
+                body,
+                ..
+            } => Some(limits.body_due(*started, *since, body.len())),
+            Self::Waiting { .. } | Self::Sending { .. } => None,
+        }
+    }
+}
+
 impl H2Connection {
+    /// When the connection needs a turn: its idle timeout, or the first of
+    /// its streams' body timeouts.
+    fn due(&self, limits: &Limits) -> Option<Instant> {
+        if self.requests.is_empty() {
+            return (!self.shutting_down).then_some(self.idle_since + limits.idle_timeout);
+        }
+        self.requests
+            .values()
+            .filter_map(|state| state.body_due(limits))
+            .min()
+    }
+
     fn shutdown(&mut self) {
         if self.shutting_down {
             return;
@@ -486,22 +528,34 @@ impl H2Connection {
         for _ in 0..2 {
             loop {
                 match connection.poll_accept(cx) {
+                    Poll::Ready(Some(Ok((request, respond))))
+                        if !crate::http::head::is_supported_method(
+                            request.method().as_str().as_bytes(),
+                        ) =>
+                    {
+                        // As over HTTP/1.1: no CONNECT, no lowercase methods.
+                        let _ = send_head(respond, 501, b"", turn.date_line, Some(0), true);
+                    }
                     Poll::Ready(Some(Ok((request, respond)))) => {
                         let id = *sequence;
                         *sequence = sequence.wrapping_add(1);
-                        self.requests
-                            .insert(id, begin(request, respond, &self.peer, turn.limits));
+                        self.requests.insert(
+                            id,
+                            begin(request, respond, &self.peer, turn.limits, turn.now),
+                        );
                     }
                     Poll::Ready(Some(Err(_)) | None) => return false,
                     Poll::Pending => break,
                 }
             }
+            let mut buffered: usize = self.requests.values().map(StreamState::buffered).sum();
             let ids: Vec<u32> = self.requests.keys().copied().collect();
             for id in ids {
                 let Some(state) = self.requests.remove(&id) else {
                     continue;
                 };
-                if let Some(state) = progress(state, request_id(index, id), cx, turn, streams) {
+                let dart_id = request_id(index, id);
+                if let Some(state) = progress(state, dart_id, cx, turn, streams, &mut buffered) {
                     self.requests.insert(id, state);
                 }
             }
@@ -539,6 +593,7 @@ fn begin(
     respond: SendResponse<Bytes>,
     peer: &Peer,
     limits: &Limits,
+    now: Instant,
 ) -> StreamState {
     let (parts, recv) = request.into_parts();
     let head = parts.method == Method::HEAD;
@@ -561,6 +616,8 @@ fn begin(
         record,
         body: Vec::new(),
         max,
+        started: now,
+        since: now,
         recv,
         respond,
         head,
@@ -568,51 +625,41 @@ fn begin(
 }
 
 /// Moves a stream on as far as it can now. None when it is over.
+/// `buffered` is the body bytes the connection's streams hold.
 fn progress(
     state: StreamState,
     id: u64,
     cx: &mut Context<'_>,
     turn: &mut Turn<'_>,
     streams: &mut HashMap<u64, (usize, u32)>,
+    buffered: &mut usize,
 ) -> Option<StreamState> {
     match state {
         StreamState::Body {
             record,
-            mut body,
+            body,
             max,
-            mut recv,
-            mut respond,
+            started,
+            since,
+            recv,
+            respond,
             head,
-        } => loop {
-            match recv.poll_data(cx) {
-                Poll::Ready(Some(Ok(chunk))) => {
-                    let _ = recv.flow_control().release_capacity(chunk.len());
-                    if body.len() + chunk.len() > max {
-                        let _ = send_head(respond, 413, b"", turn.date_line, Some(0), true);
-                        return None;
-                    }
-                    body.extend_from_slice(&chunk);
-                }
-                // The client reset the stream before Dart saw it.
-                Poll::Ready(Some(Err(_))) => return None,
-                Poll::Ready(None) => {
-                    turn.outbox.push_record(&record, id, body);
-                    // Learn of a reset while Dart works.
-                    let _ = respond.poll_reset(cx);
-                    return Some(StreamState::Waiting { respond, head });
-                }
-                Poll::Pending => {
-                    return Some(StreamState::Body {
-                        record,
-                        body,
-                        max,
-                        recv,
-                        respond,
-                        head,
-                    });
-                }
-            }
-        },
+        } => read_body(
+            BodyRead {
+                record,
+                body,
+                max,
+                started,
+                since,
+                recv,
+                respond,
+                head,
+            },
+            id,
+            cx,
+            turn,
+            buffered,
+        ),
         StreamState::Waiting { mut respond, head } => match respond.poll_reset(cx) {
             Poll::Ready(_) => {
                 turn.outbox.push(id, InboundKind::RequestGone, 0, b"");
@@ -626,6 +673,89 @@ fn progress(
             end,
             dart_stream,
         } => send_some(send, queue, end, dart_stream, cx, turn, streams),
+    }
+}
+
+/// The parts of a stream that is reading its request body.
+struct BodyRead {
+    record: Vec<u8>,
+    body: Vec<u8>,
+    max: usize,
+    started: Instant,
+    since: Instant,
+    recv: RecvStream,
+    respond: SendResponse<Bytes>,
+    head: bool,
+}
+
+/// Reads a request body as far as it can now. Over the size limit gets
+/// 413, over the connection's buffer is refused, and a body that sends
+/// nothing for the body timeout, or falls below the minimum body rate, gets
+/// 408. A whole body goes to Dart.
+fn read_body(
+    mut read: BodyRead,
+    id: u64,
+    cx: &mut Context<'_>,
+    turn: &mut Turn<'_>,
+    buffered: &mut usize,
+) -> Option<StreamState> {
+    loop {
+        match read.recv.poll_data(cx) {
+            Poll::Ready(Some(Ok(chunk))) => {
+                let _ = read.recv.flow_control().release_capacity(chunk.len());
+                if read.body.len() + chunk.len() > read.max {
+                    *buffered -= read.body.len();
+                    let _ = send_head(read.respond, 413, b"", turn.date_line, Some(0), true);
+                    return None;
+                }
+                if *buffered + chunk.len() > turn.limits.h2_buffer() {
+                    // Dart has not seen it: the client may send it again.
+                    *buffered -= read.body.len();
+                    read.respond.send_reset(Reason::REFUSED_STREAM);
+                    return None;
+                }
+                *buffered += chunk.len();
+                read.body.extend_from_slice(&chunk);
+                read.since = turn.now;
+            }
+            // The client reset the stream before Dart saw it.
+            Poll::Ready(Some(Err(_))) => {
+                *buffered -= read.body.len();
+                return None;
+            }
+            Poll::Ready(None) => {
+                *buffered -= read.body.len();
+                turn.outbox.push_record(&read.record, id, read.body);
+                // Learn of a reset while Dart works.
+                let _ = read.respond.poll_reset(cx);
+                return Some(StreamState::Waiting {
+                    respond: read.respond,
+                    head: read.head,
+                });
+            }
+            Poll::Pending
+                if turn.now
+                    >= turn
+                        .limits
+                        .body_due(read.started, read.since, read.body.len()) =>
+            {
+                *buffered -= read.body.len();
+                let _ = send_head(read.respond, 408, b"", turn.date_line, Some(0), true);
+                return None;
+            }
+            Poll::Pending => {
+                return Some(StreamState::Body {
+                    record: read.record,
+                    body: read.body,
+                    max: read.max,
+                    started: read.started,
+                    since: read.since,
+                    recv: read.recv,
+                    respond: read.respond,
+                    head: read.head,
+                });
+            }
+        }
     }
 }
 

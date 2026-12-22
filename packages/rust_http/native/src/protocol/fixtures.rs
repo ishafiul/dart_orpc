@@ -100,7 +100,7 @@ fn pin_external_bodies(batch: &mut [u8]) {
 
 #[test]
 fn inbound_records_match_the_fixture() {
-    let limits = Limits::from_dart(1 << 20, 1 << 20, 10_000, 0, 10_000);
+    let limits = Limits::from_dart(1 << 20, 1 << 20, 10_000, 0, 0, 10_000);
     let streaming = Limits {
         stream_request_bodies: true,
         ..limits

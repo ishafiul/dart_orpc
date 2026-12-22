@@ -1,4 +1,4 @@
-abi_version=6
+abi_version=7
 inbound_head_len=44
 outbound_head_len=20
 external_body_len=24

@@ -63,7 +63,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: stable
@@ -162,13 +162,13 @@ jobs:
           python3 -I benchmarks/http_servers/tool/history.py \
             "$results/runs.tsv" "$results/history.tsv" "${GITHUB_SHA::7}" "$(date -u +%F)"
           tail -n +2 "$results/history.tsv" | wc -l | xargs echo "history rows:"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && steps.run.outcome == 'success'
         with:
           name: http-benchmark-history
           path: benchmarks/http_servers/results/history.tsv
           retention-days: 90
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: http-benchmark
