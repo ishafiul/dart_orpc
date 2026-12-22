@@ -2,7 +2,7 @@ name: dart_orpc
 description: >-
   Contract-first backend framework. Write an API once and get RPC, REST,
   WebSocket and SSE streams, OpenAPI docs and typed Dart and TypeScript clients.
-version: 0.1.0-dev.24
+version: 0.1.0-dev.25
 repository: https://github.com/ishafiul/dart_orpc
 issue_tracker: https://github.com/ishafiul/dart_orpc/issues
 resolution: workspace
@@ -12,15 +12,15 @@ environment:
 
 dependencies:
   dart_orpc_annotations: ^0.1.0-dev.9
-  dart_orpc_auth: ^0.1.0-dev.4
-  dart_orpc_client: ^0.1.0-dev.15
-  dart_orpc_contract: ^0.1.0-dev.5
-  dart_orpc_core: ^0.1.0-dev.14
-  dart_orpc_http: ^0.1.0-dev.22
-  dart_orpc_logger: ^0.1.0-dev.12
-  dart_orpc_luthor: ^0.1.0-dev.14
-  dart_orpc_openapi: ^0.1.0-dev.15
-  dart_orpc_websocket: ^0.1.0-dev.23
+  dart_orpc_auth: ^0.1.0-dev.5
+  dart_orpc_client: ^0.1.0-dev.16
+  dart_orpc_contract: ^0.1.0-dev.6
+  dart_orpc_core: ^0.1.0-dev.15
+  dart_orpc_http: ^0.1.0-dev.23
+  dart_orpc_logger: ^0.1.0-dev.13
+  dart_orpc_luthor: ^0.1.0-dev.15
+  dart_orpc_openapi: ^0.1.0-dev.16
+  dart_orpc_websocket: ^0.1.0-dev.24
   dotenv: ^4.2.0
 
 dev_dependencies:

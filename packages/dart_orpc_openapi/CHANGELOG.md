@@ -1,3 +1,7 @@
+## 0.1.0-dev.16
+
+ - Update a dependency to the latest release.
+
 ## 0.1.0-dev.15
 
  - **FIX**(openapi): pin the docs script to a version and an integrity hash.

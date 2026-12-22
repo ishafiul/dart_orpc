@@ -1,3 +1,7 @@
+## 0.1.0-dev.21
+
+ - Update a dependency to the latest release.
+
 ## 0.1.0-dev.20
 
  - **FEAT**(generator): let the Dart client's output directory be configured.

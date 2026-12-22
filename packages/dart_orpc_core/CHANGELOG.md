@@ -1,3 +1,7 @@
+## 0.1.0-dev.15
+
+ - **FIX**(core): stop context.invoke letting the client override explicit header-bound input.
+
 ## 0.1.0-dev.14
 
  - **FIX**(generator): support header fields that are not strings over RPC.
