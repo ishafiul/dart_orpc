@@ -320,7 +320,7 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
   doesn't depend on another package's private layout.
 - [ ] **HTTP-006 · P2 · Feature:** Finish HTTP/2: stream request bodies to Dart,
   gzip on the helper thread, and WebSockets over HTTP/2 (RFC 8441).
-- [ ] **CLIENT-003 · P1 · Feature:** Add RPC batching.
+- [x] **CLIENT-003 · P1 · Feature:** Add RPC batching.
 - [ ] **CLIENTGEN-001 · P1 · Feature:** Add non-Dart client generation.
 - [ ] **HTTP-009 · P2 · Fix:** On the `dart:io` backend, an SSE response (REST
   or RPC) notices a client that went away only on its next write, so with
