@@ -629,12 +629,19 @@ impl Connection {
         self.idle_since = cx.now;
     }
 
-    /// Tells Dart once about each request that still waits for its answer:
-    /// the client closed its side, so the handler can stop. The answer may
-    /// still go out, to a client that only closed its writing side.
+    /// Tells Dart once about each request that still waits for its answer, or
+    /// whose streamed answer has no known end: the client closed its side, so
+    /// the handler can stop, even one with nothing to send now. The answer may
+    /// still go out, to a client that only closed its writing side; one of a
+    /// known length does, so a download for such a client is not cut.
     pub fn tell_requests_gone(&mut self, index: usize, outbox: &mut Outbox) {
         for slot in &mut self.slots {
-            if !slot.answered && !slot.told_gone {
+            let open_ended = !slot.done
+                && matches!(
+                    slot.stream,
+                    Some((_, StreamTail::Chunked | StreamTail::Close))
+                );
+            if (!slot.answered || open_ended) && !slot.told_gone {
                 slot.told_gone = true;
                 outbox.push(
                     request_id(index, slot.sequence),

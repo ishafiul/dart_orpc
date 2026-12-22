@@ -234,16 +234,17 @@ final class RustHttpResponse implements HttpResponse, AnswerSource {
     return done.future;
   }
 
-  /// Set when the client closed its side before the answer.
+  /// Set when the client closed its side before the answer was complete.
   HttpException? _gone;
 
-  /// The client closed its side of the connection before the answer: [done]
-  /// fails, so a handler waiting on it can stop. A later answer still goes
-  /// out, to a client that only closed its writing side.
+  /// The client closed its side of the connection before the answer was
+  /// complete: [done] fails, so a handler waiting on it, or a stream with
+  /// nothing to send, can stop. What is sent later still goes out, to a client
+  /// that only closed its writing side.
   void clientLeft() {
     if (_closed || _gone != null) return;
     _gone = const HttpException(
-      'The client closed the connection before the response was sent.',
+      'The client closed the connection before the response was complete.',
     );
     // Without a listener yet, [done] fails when one asks for it.
     final done = _done;
@@ -282,7 +283,11 @@ final class RustHttpResponse implements HttpResponse, AnswerSource {
     _checkCookies();
     final declared = headers.contentLength;
     final first = _body.take();
-    final stream = StreamedBody(declaredLength: declared, alreadySent: 0);
+    final stream = StreamedBody(
+      declaredLength: declared,
+      alreadySent: 0,
+      clientLeft: clientLeft,
+    );
     stream.count(first.length);
     stream.id = _channel.startStream(this, first, stream);
     _stream = stream;
