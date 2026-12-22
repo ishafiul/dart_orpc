@@ -119,6 +119,8 @@ staticAssets: const RpcHttpStaticOptions(
 
 `defaultDocument` defaults to `index.html`, `path` to `/`, and `cacheControl` to `no-cache`. Static serving checks filesystem containment/symlinks, supports GET/HEAD, ETag/Last-Modified validation, and single byte ranges. `no-cache` permits storage but requires revalidation. Use longer immutable caching only for versioned asset URLs.
 
+Files and directories whose name starts with a dot, such as `.env` or `.git`, are not found unless you set `serveDotfiles: true`. `.well-known` is always served.
+
 `RpcHttpResponse.content` distinguishes `RpcBufferedHttpBody` and `RpcStreamingHttpBody`. Streaming responses expose byte chunks and flush policy. Preserve `headerValues`, cookies, and stream bodies when writing middleware. Static handler results are streaming; do not assume `body` is a byte list.
 
 ## Performance switches
