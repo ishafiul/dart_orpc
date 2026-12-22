@@ -255,6 +255,58 @@ no finding.
   `maxActiveCallsPerConnection` after a cancel. Fail the inputs with
   `CANCELLED`, then count these calls like the others.
 
+A second audit on 2026-12-22 went through the packages again, this time with
+raw HTTP/2, WebSocket and code generation probes. Every item below was
+reproduced. What held up: request smuggling, static file paths, request
+limits, JWT and JWKS checks, cookies, Unix sockets, and REST path, query and
+body binding. Worst first; SEC-023 above is still open and goes with them.
+
+- [ ] **SEC-024 · P1 · Security:** An HTTP/2 client that connects and then
+  stays silent is never disconnected. After the idle timeout the server says
+  goodbye but waits forever for the client, so a few thousand silent clients
+  use up `maxConnections`. Close the connection a few seconds later.
+- [ ] **BUG-013 · P1 · Bug:** Each WebSocket or SSE event sent while no HTTP
+  request is open blocks the isolate for up to 1 ms, waiting for new
+  requests. One slow client held a stream to 900 events per second. Wait only
+  after answering a request.
+- [ ] **BUG-014 · P1 · Bug:** A WebSocket client that reads slower than its
+  stream sends is cut off at 4 MB, with every other call on the connection,
+  instead of slowing the stream down. `RustWebSocket.addStream` returns before
+  anything is written, so the per-call buffer limits never apply.
+- [ ] **SEC-025 · P2 · Security:** An HTTP/2 client that stops reading keeps
+  its answers in memory for as long as it likes, up to 128 per connection.
+  Give up after 30 seconds without progress, as HTTP/1.1 does.
+- [ ] **SEC-026 · P2 · Security:** An HTTP/2 request may carry a `host`
+  header that differs from `:authority`, or several of them, and handlers see
+  both. A proxy and the app can then disagree on the host. Answer `400`.
+- [ ] **GEN-010 · P2 · Bug:** A `void` procedure without input that has
+  `@BearerAuth` or `@ApiKeyAuth`, such as `logout()`, generates a client that
+  is not valid Dart.
+- [ ] **GEN-011 · P2 · Bug:** A `@FromHeader` field that is not a `String`
+  works over REST only. The generated client does not compile, and
+  `POST /rpc` hands the DTO text where it expects a number.
+- [ ] **CLIENT-006 · P2 · Bug:** Generated methods with a `requestOptions`
+  parameter drop the `timeout` and `cancellation` of its `call`.
+- [ ] **CLIENT-007 · P2 · Bug:** Cancelling a stream through
+  `RpcCallOptions.cancellation` while its listener is paused does not cancel
+  the call until the listener resumes, so the server keeps sending.
+- [ ] **HTTP-018 · P2 · Bug:** `RpcHttpResponse.download` with a file name
+  outside ASCII, such as `résumé.pdf`, answers `500`.
+- [ ] **HTTP-019 · P2 · Bug:** CORS with `*` in `allowMethods` or
+  `allowHeaders` answers `403` to every preflight request, as `*` is compared
+  like a name.
+- [ ] **GEN-012 · P3 · Bug:** A quote or `$` in an RPC method name,
+  controller namespace, REST path or parameter name ends up unescaped in the
+  generated code, which then is not valid Dart.
+- [ ] **OBS-004 · P3 · Bug:** One `NaN` or infinite log attribute makes the
+  OTLP exporter drop the whole batch.
+- [ ] **AUTH-008 · P3 · Bug:** A verified token whose `jti` is not a string
+  throws a `TypeError` when `VerifiedJwt.id` is read, and an `exp` at the
+  largest date fails with an `ArgumentError`. Reject the first as an invalid
+  claim and accept the second.
+- [ ] **CLI-001 · P3 · Bug:** Output of a child process that is not valid
+  UTF-8 crashes the CLI.
+
 ## Backlog
 
 - [ ] **GEN-007 · P2 · DX:** Generated `.orpc.dart` libraries import a
