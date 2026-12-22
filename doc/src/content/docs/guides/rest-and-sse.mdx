@@ -14,7 +14,7 @@ Use the `path` argument on `@RpcMethod`:
 )
 ```
 
-`RestMapping` constructors are `get`, `post`, `put`, `patch`, `delete`, and `sse`. Each takes a path, optional `statusCode`, and static `headers` (default empty). Paths gain a leading slash when absent. Controller namespace affects RPC names; REST paths are declared explicitly.
+`RestMapping` constructors are `get`, `post`, `put`, `patch`, `delete`, `sse`, and `ssePost`. Each takes a path, optional `statusCode`, and static `headers` (default empty). Paths gain a leading slash when absent. Controller namespace affects RPC names; REST paths are declared explicitly.
 
 REST success returns the encoded output directly. RPC success remains `{data: ...}`. GET routes also support HEAD unless an explicit HEAD route exists. Duplicate route shapes are rejected by generation, including parameter-name-only differences.
 
@@ -87,7 +87,7 @@ Stream<TodoResponseDto> watch(RpcContext context) async* {
 }
 ```
 
-This fragment assumes the app service/list DTO from the full example. The same `Stream<T>` can be called over an enabled WebSocket transport. `POST /rpc` does not stream. A stream without `RestMapping.sse` has no HTTP SSE route; an ordinary JSON REST mapping is not a substitute.
+This fragment assumes the app service/list DTO from the full example. The same `Stream<T>` can be called over an enabled WebSocket transport. It can also be called over [HTTP RPC](#stream-over-the-rpc-endpoint). A stream without `RestMapping.sse` or `RestMapping.ssePost` has no REST route; an ordinary JSON REST mapping is not a substitute.
 
 ```sh
 curl -N http://127.0.0.1:3000/todos/events
@@ -101,6 +101,47 @@ data: {}
 ```
 
 A late error uses `event: dart-orpc-error` with the standard error envelope in `data`. After headers are sent, HTTP status cannot change.
+
+## Stream from a POST
+
+`RestMapping.sse` is a `GET` route, so its input comes from the path, query and headers. When the input belongs in a body (a chat message, a prompt), or the stream acts rather than reads, use `RestMapping.ssePost`. Its input is the JSON body, like a `POST` route, so proxies and access logs don't keep it in a URL:
+
+```dart
+@RpcMethod(name: 'send', path: RestMapping.ssePost('/chat/messages'))
+Stream<ChatEventDto> send(RpcContext context, @RpcInput() SendMessageDto input) =>
+    chat.send(context, input);
+```
+
+```sh
+curl -N -X POST http://127.0.0.1:3000/chat/messages \
+  -H 'content-type: application/json' -d '{"text":"hi"}'
+```
+
+Browsers' `EventSource` only sends `GET`, so read these routes with `fetch`.
+
+## Stream over the RPC endpoint
+
+A server stream needs no REST mapping to run over HTTP. Call its RPC method with `accept: text/event-stream`, and the server answers with the same events as an SSE route:
+
+```sh
+curl -N -X POST http://127.0.0.1:3000/rpc/todo.watch \
+  -H 'accept: text/event-stream' -H 'content-type: application/json' -d '{}'
+```
+
+`HttpRpcTransport` does this for you, so one transport serves unary calls and server streams with the same headers and bearer token:
+
+```dart
+final http = HttpRpcTransport(
+  baseUrl: 'https://api.example.com',
+  bearerTokenProvider: () => session.accessToken,
+);
+final client = AppClient(transports: RpcClientTransports.duplex(http));
+await for (final todo in client.todo.watch()) {
+  print(todo);
+}
+```
+
+It suits browsers, and proxies that block WebSockets. Cancelling the subscription aborts the request. Client streams and bidirectional calls still need `WebSocketRpcTransport`, and HTTP interceptors see unary calls only.
 
 ## Browser consumption
 

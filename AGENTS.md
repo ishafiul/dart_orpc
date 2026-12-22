@@ -5,15 +5,19 @@
 Build `dart_orpc`, a contract-first Dart framework that lets developers define API contracts once and generate:
 
 - RPC endpoints
-- Optional REST endpoints
+- Optional REST and SSE endpoints
 - OpenAPI output
-- Typed Dart clients
+- Typed Dart clients, and optional TypeScript clients
 
 The framework is RPC-first. REST and OpenAPI are derived views of the same contract, not separate sources of truth.
 
 ## Primary Source Material
 
-Read [`dart_rpc_framework_prd.md`](/Users/shafiulislam/Documents/dev/dart_orpc/dart_rpc_framework_prd.md) before making structural decisions. If implementation details conflict with the PRD, keep the PRD intent and update this file only when the product direction changes.
+- This file: product direction and architecture rules.
+- [`TODO.md`](TODO.md): planned, active and finished work. Update it when work is discovered, started, completed or deferred.
+- [`doc/src/content/docs`](doc/src/content/docs): documented behavior and public APIs. Start with `core-concepts.mdx` and `architecture.mdx`. Update these pages with the code.
+
+If the docs and the code disagree, check the tests and history to find which one is wrong, and fix it. Change this file only when the product direction or the architecture changes.
 
 ## Agent Memory
 
@@ -34,61 +38,62 @@ Use the shared LLM Wiki through the Personal Agent Memory MCP gateway as the sol
 - Keep the developer experience close to NestJS/oRPC concepts, but expressed in idiomatic Dart.
 - Optimize for low boilerplate and predictable generated code.
 
-## MVP Scope
+## Current Scope
 
-Version `0.1` should include only:
+The original MVP is complete, and the framework has grown past it. It now covers:
 
-- modules
-- controllers
-- services/providers
-- DTO validation
-- `POST /rpc`
-- REST route mapping from controller metadata
-- OpenAPI generation
-- generated Dart client
-
-Do not expand the first working version with:
-
-- auth systems
-- guards/interceptors
+- modules, controllers, providers and compile-time DI
+- DTO validation and typed errors
+- RPC over HTTP and WebSocket, REST and SSE, all from one contract
+- server, client and bidirectional streams
+- guards, authentication, middleware and procedure interceptors
 - file uploads
-- streaming RPC
-- WebSocket transport
-- GraphQL
-- non-Dart client generation
+- OpenAPI with Scalar docs
+- generated Dart and TypeScript clients
+- logging, tracing, health and metrics
 
-Those belong after the core vertical slice works end to end.
+Take new work from `TODO.md` or the user's request. Don't add features that neither asks for.
 
-## Recommended Workspace Shape
+## Workspace Shape
 
-Use a Melos-managed multi-package workspace. Prefer `packages/` plus `apps/`.
+This is a Dart pub workspace with Melos scripts, split into `packages/` and `apps/`.
 
 Expose a single consumer-facing runtime package, `packages/dart_orpc`, that re-exports the stable public APIs from the internal runtime packages. Keep build-time generation in `dart_orpc_generator`.
 
-Suggested packages:
+Packages:
 
 - `packages/dart_orpc_annotations`
-  Public annotations such as `@Module`, `@Controller`, `@RpcMethod`, `@RpcInput`, `@PathParam`, `@QueryParam`, and `@Body`.
+  Public annotations such as `@Module`, `@Controller`, `@RpcMethod`, `@RpcInput`, `@PathParam`, `@QueryParam`, and `@Body`. `@PathParam`, `@QueryParam` and `@Body` make a procedure REST-only; use one `@RpcInput` DTO when it must also work over RPC and in the clients.
 - `packages/dart_orpc_core`
   Core contracts and runtime types: metadata models, `RpcContext`, request/response envelopes, framework errors, registry interfaces, and app bootstrap abstractions.
 - `packages/dart_orpc_generator`
-  `source_gen` / `build_runner` generators that scan annotations and emit metadata registries, route bindings, OpenAPI artifacts, and client code.
+  `source_gen` / `build_runner` generators that scan annotations and emit metadata registries, compile-time DI wiring, route bindings, OpenAPI artifacts, contract packages, and client code.
 - `packages/dart_orpc_http`
   HTTP adapter for request handling, `/rpc`, REST endpoint exposure, error mapping, and docs wiring. It serves on `rust_http`.
 - `packages/rust_http`
-  Native HTTP/1.1 server implementing the `dart:io` `HttpServer` API: Rust owns the sockets and parses HTTP, handlers stay in Dart. Keep it free of dart_orpc concepts so it stays a swappable server under the adapter.
+  Native HTTP/1.1 and HTTP/2 server implementing the `dart:io` `HttpServer` API: Rust owns the sockets and parses HTTP, handlers stay in Dart. Keep it free of dart_orpc concepts so it stays a swappable server under the adapter.
 - `packages/dart_orpc_openapi`
-  OpenAPI model generation and Swagger UI integration built from shared metadata, not independent controller parsing.
+  OpenAPI document generation and Scalar docs built from shared metadata, not independent controller parsing.
 - `packages/dart_orpc_client`
   Client-side transport abstractions, generated client support, and the HTTP and WebSocket transports. Must stay browser-safe.
 - `packages/dart_orpc_contract`
   Browser-safe facade (annotations, core, luthor, client) for DTOs and the contract packages `dart_orpc_generator` writes for client apps. `dart_orpc` re-exports it.
-- `packages/dart_orpc_di`
-  Compile-time DI container or DI integration seam for constructor injection.
+- `packages/dart_orpc_websocket`
+  WebSocket server upgrade handler. Re-exports the client transport.
+- `packages/dart_orpc_auth`
+  JWT and API key guards, and permission checks.
+- `packages/dart_orpc_logger`
+  Structured logs and traces, with console and OpenTelemetry export.
 - `packages/dart_orpc_luthor`
   Validation/schema bridge for DTOs and Luthor-generated schemas.
+- `packages/dart_orpc_cli`
+  The `create`, `serve` and `watch` commands.
+- `packages/dart_orpc_lints`
+  Architecture and contract lint rules for dart_orpc apps, built on `strict_dart_lints`.
+- `packages/strict_dart_lints`
+  Strict analyzer presets and rules. Keep it free of dart_orpc concepts.
 
-Add `apps/basic_app` early and keep it working as the acceptance target for the framework.
+`apps/basic_app` is the acceptance target for the framework. Keep it working, and extend it when a capability needs an end-to-end example. `apps/client_app` calls it through its generated contract package.
 
 ## Architecture Rules
 
@@ -99,7 +104,7 @@ Add `apps/basic_app` early and keep it working as the acceptance target for the 
 - Validation must be schema-driven and automatic.
 - REST routes, OpenAPI docs, and clients must be generated from the same metadata model used for RPC routing.
 - Error handling must be centralized so RPC, REST, and OpenAPI stay aligned.
-- The transport abstraction must not depend on Dio directly; Dio is the default implementation, not the core contract.
+- The client transport abstraction must not depend on a specific HTTP library.
 - Keep `annotations` and `core` dependency-light so the rest of the workspace can build on them cleanly.
 - Do not hand-write duplicate registries or route tables when generators can derive them.
 
@@ -107,30 +112,14 @@ Add `apps/basic_app` early and keep it working as the acceptance target for the 
 
 Maintain a clean dependency flow:
 
-- `annotations` should depend on almost nothing.
-- `core` may depend on `annotations` only if strictly necessary; prefer shared contracts over circular coupling.
+- `annotations`, `core`, `rust_http` and `strict_dart_lints` depend on no other workspace package.
 - `generator` can depend on `annotations` and `core`.
-- `http`, `openapi`, `client`, `di`, and `luthor` should depend on `core`.
+- `http`, `openapi`, `client`, `auth` and `luthor` build on `core`. `auth` also uses `annotations`, and `http` also uses `rust_http`.
+- `websocket` and `logger` build on `core` and `http`; `websocket` also uses `client` and `rust_http`.
+- `contract` may depend only on `annotations`, `core`, `luthor` and `client`, so it stays browser-safe.
 - Apps should prefer the `dart_orpc` facade package for runtime APIs and depend on `dart_orpc_generator` only as a build-time tool.
 
 Avoid cycles. If two packages need the same concept, move that concept into a lower-level package instead of crossing boundaries.
-
-## Execution Order
-
-Build the framework in this order unless there is a strong reason not to:
-
-1. Workspace scaffolding and package layout
-2. Annotations package
-3. Core runtime contracts and error model
-4. Generator metadata model and code generation pipeline
-5. DI wiring for modules, providers, and controllers
-6. HTTP adapter with `POST /rpc`
-7. REST mapping from the same generated metadata
-8. OpenAPI and `/docs`
-9. Generated Dart client and transport layer
-10. Example app and integration tests
-
-Do not start with advanced middleware or auxiliary features before the vertical slice above is functioning.
 
 ## Coding Constraints
 
@@ -149,8 +138,9 @@ Every major capability needs automated coverage:
 - unit tests for error mapping and request/response envelopes
 - integration tests for `POST /rpc`
 - integration tests for REST endpoint generation
+- integration tests for streams over WebSocket and SSE
 - snapshot or golden-style verification for generated OpenAPI and client output where practical
-- an example app proving the end-to-end developer experience from the PRD
+- end-to-end coverage in `apps/basic_app` for user-facing capabilities
 
 If RPC, REST, OpenAPI, and client outputs ever diverge, treat that as a framework bug.
 
@@ -162,9 +152,9 @@ When multiple designs are possible:
 - choose shared metadata over duplicated configuration
 - choose clear public APIs over clever abstractions
 - choose adapter isolation over leaking transport or server specifics into core
-- choose MVP completeness over breadth
+- choose finishing and hardening what exists over adding breadth
 
-## Non-Goals For Early Work
+## Non-Goals
 
 Do not turn this into:
 
@@ -175,17 +165,13 @@ Do not turn this into:
 
 The core bet is one contract model powering multiple outputs.
 
-## First Acceptance Slice
+## Acceptance
 
-The first meaningful milestone should support the PRD example:
+A change is ready when the same contract still works through every view it touches. For a unary procedure with a REST mapping, such as `todo.getById` in `apps/basic_app`, that means:
 
-- a `UserModule`
-- a `UserController`
-- a `UserService`
-- a validated `GetUserDto`
-- `POST /rpc` calling `user.getById`
-- generated `GET /users/:id`
-- generated OpenAPI output
-- generated Dart client calling `client.user.getById(...)`
+- `POST /rpc` calls it
+- its REST route calls it, with the same validation and errors
+- the OpenAPI document describes it
+- the generated clients call it with typed inputs and outputs
 
-Do not move past early architecture decisions until this slice is demonstrably working.
+Then run `dart run melos run generate`, `analyze` and `test`, as described in [CONTRIBUTING.md](CONTRIBUTING.md).
