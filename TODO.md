@@ -261,7 +261,7 @@ reproduced. What held up: request smuggling, static file paths, request
 limits, JWT and JWKS checks, cookies, Unix sockets, and REST path, query and
 body binding. Worst first; SEC-023 above is still open and goes with them.
 
-- [ ] **SEC-024 · P1 · Security:** An HTTP/2 client that connects and then
+- [x] **SEC-024 · P1 · Security:** An HTTP/2 client that connects and then
   stays silent is never disconnected. After the idle timeout the server says
   goodbye but waits forever for the client, so a few thousand silent clients
   use up `maxConnections`. Close the connection a few seconds later.

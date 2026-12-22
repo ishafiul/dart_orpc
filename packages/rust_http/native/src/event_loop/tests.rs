@@ -2075,3 +2075,57 @@ fn h2_answers_dart_asked_to_gzip_are_gzipped() {
         assert_eq!(plain, "hello ".repeat(100));
     });
 }
+
+/// The preface and an empty SETTINGS frame: all an h2 client must send.
+const H2_HELLO: &[u8] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\0\0\0\x04\0\0\0\0\0";
+
+/// Runs the loop until it has one HTTP/2 connection past its handshake.
+fn h2_hello(core: &mut EventLoop, inb: &mut [u8], port: u16, hello: &[u8]) -> StdStream {
+    let mut s = connect(port);
+    s.write_all(hello).unwrap();
+    for _ in 0..20 {
+        core.run_us(&[], inb, 5000).unwrap();
+    }
+    assert_eq!(core.http2.len(), 1);
+    s
+}
+
+/// The server says goodbye after the idle timeout, but the client neither
+/// answers nor closes: it is dropped, so it can't hold a slot for ever.
+#[test]
+fn a_silent_h2_client_is_dropped_after_the_idle_timeout() {
+    // One that never finishes its handshake counts as silent too.
+    for hello in [H2_HELLO, crate::h2::PREFACE] {
+        let (mut core, port) = new_core(limits());
+        let mut inb = vec![0u8; 1 << 18];
+        let _client = h2_hello(&mut core, &mut inb, port, hello);
+
+        after(&mut core, &mut inb, IDLE + Duration::from_secs(1));
+        assert_eq!(core.http2.len(), 1, "it gets time to close");
+        after(&mut core, &mut inb, IDLE + SEND_WAIT / 2);
+        assert_eq!(core.http2.len(), 1, "it gets time to close");
+
+        after(
+            &mut core,
+            &mut inb,
+            IDLE + SEND_WAIT + Duration::from_secs(2),
+        );
+        assert_eq!(core.http2.len(), 0);
+        assert_eq!(core.open_connections(), 0);
+    }
+}
+
+/// A graceful shutdown does not wait for ever for a silent client.
+#[test]
+fn a_silent_h2_client_does_not_hold_up_a_drain() {
+    let (mut core, port) = new_core(limits());
+    let mut inb = vec![0u8; 1 << 18];
+    let _client = h2_hello(&mut core, &mut inb, port, H2_HELLO);
+    core.start_drain();
+    after(&mut core, &mut inb, SEND_WAIT / 2);
+    assert!(!core.take_drained());
+
+    after(&mut core, &mut inb, SEND_WAIT + Duration::from_secs(1));
+
+    assert!(core.take_drained());
+}

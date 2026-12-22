@@ -269,7 +269,7 @@ impl EventLoop {
     pub fn start_drain(&mut self) {
         self.draining = true;
         self.close_listener();
-        self.http2.start_drain();
+        self.http2.start_drain(self.now);
         let all: Vec<usize> = self.connections.iter().map(|(index, _)| index).collect();
         for index in all {
             let connection = &mut self.connections[index];

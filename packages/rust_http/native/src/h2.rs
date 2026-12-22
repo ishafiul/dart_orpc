@@ -31,7 +31,7 @@ use http::{HeaderMap, HeaderName, HeaderValue, Method, Request, Response, Status
 use slab::Slab;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
-use crate::limits::{Limits, MAX_HEAD};
+use crate::limits::{Limits, MAX_HEAD, SEND_WAIT};
 use crate::link::Link;
 use crate::protocol::kinds::{InboundKind, OutboundKind};
 use crate::protocol::outbox::Outbox;
@@ -160,7 +160,7 @@ impl Http2 {
             requests: HashMap::new(),
             peer,
             idle_since: now,
-            shutting_down: false,
+            closing_since: None,
         });
         self.mark(index);
         index
@@ -233,6 +233,7 @@ impl Http2 {
             Self::refuse_stream(record, turn.outbox);
             return;
         };
+        connection.idle_since = turn.now;
         let streamed = record.kind == OutboundKind::StreamStart;
         let dart_stream = if streamed { record.body_word(0) } else { None };
         if record.kind == OutboundKind::WebSocketAccept {
@@ -337,33 +338,37 @@ impl Http2 {
 
     /// Starts a graceful shutdown of every connection: no new streams,
     /// the open ones finish.
-    pub fn start_drain(&mut self) {
+    pub fn start_drain(&mut self, now: Instant) {
         let all: Vec<usize> = self.connections.iter().map(|(index, _)| index).collect();
         for index in all {
-            self.connections[index].shutdown();
+            self.connections[index].shutdown(now);
             self.mark(index);
         }
     }
 
-    /// Shuts down connections idle for the idle timeout, and polls those
-    /// with a body that timed out so they answer it with 408.
+    /// Shuts down connections idle for the idle timeout, drops those whose
+    /// client did not close after that, and polls those with a body that
+    /// timed out so they answer it with 408.
     pub fn expire(&mut self, now: Instant, limits: &Limits) {
         let mut due = Vec::new();
         for (index, connection) in &mut self.connections {
             if connection.due(limits).is_none_or(|at| at > now) {
                 continue;
             }
-            if connection.requests.is_empty() {
-                connection.shutdown();
-            }
-            due.push(index);
+            // No open request, so there is nothing to tell Dart.
+            let expired = connection.requests.is_empty() && !connection.shutdown(now);
+            due.push((index, expired));
         }
-        for index in due {
-            self.mark(index);
+        for (index, expired) in due {
+            if expired {
+                self.connections.remove(index);
+            } else {
+                self.mark(index);
+            }
         }
     }
 
-    /// When the next connection is due: idle, or a body timed out.
+    /// When the next connection is due: idle, closing, or a body timed out.
     #[must_use]
     pub fn next_deadline(&self, limits: &Limits) -> Option<Instant> {
         self.connections
@@ -418,7 +423,9 @@ struct H2Connection {
     peer: Peer,
     /// When the last request finished, for the idle timeout.
     idle_since: Instant,
-    shutting_down: bool,
+    /// When the server said goodbye (GOAWAY). The client closes once it read
+    /// everything; one that does not is dropped after [`SEND_WAIT`].
+    closing_since: Option<Instant>,
 }
 
 enum StreamState {
@@ -475,11 +482,14 @@ impl StreamState {
 }
 
 impl H2Connection {
-    /// When the connection needs a turn: its idle timeout, or the first of
-    /// its streams' body timeouts.
+    /// When the connection needs a turn: its idle timeout, the end of its
+    /// close, or the first of its streams' body timeouts.
     fn due(&self, limits: &Limits) -> Option<Instant> {
         if self.requests.is_empty() {
-            return (!self.shutting_down).then_some(self.idle_since + limits.idle_timeout);
+            return Some(match self.closing_since {
+                None => self.idle_since + limits.idle_timeout,
+                Some(since) => since.max(self.idle_since) + SEND_WAIT,
+            });
         }
         self.requests
             .values()
@@ -487,14 +497,16 @@ impl H2Connection {
             .min()
     }
 
-    fn shutdown(&mut self) {
-        if self.shutting_down {
-            return;
+    /// Starts a graceful close. Returns false when it began before.
+    fn shutdown(&mut self, now: Instant) -> bool {
+        if self.closing_since.is_some() {
+            return false;
         }
-        self.shutting_down = true;
+        self.closing_since = Some(now);
         if let Phase::Serving(connection) = &mut self.phase {
             connection.graceful_shutdown();
         }
+        true
     }
 
     /// Polls the connection and its streams. Returns whether it is open.
@@ -509,8 +521,8 @@ impl H2Connection {
         if let Phase::Handshake(handshake) = &mut self.phase {
             match Pin::new(handshake).poll(cx) {
                 Poll::Ready(Ok(mut connection)) => {
-                    if self.shutting_down || turn.draining {
-                        self.shutting_down = true;
+                    if self.closing_since.is_some() || turn.draining {
+                        self.closing_since.get_or_insert(turn.now);
                         connection.graceful_shutdown();
                     }
                     self.phase = Phase::Serving(connection);
@@ -522,6 +534,10 @@ impl H2Connection {
         let Phase::Serving(connection) = &mut self.phase else {
             return true;
         };
+        // The idle time counts from the last turn with an open request.
+        if !self.requests.is_empty() {
+            self.idle_since = turn.now;
+        }
         // Accepting drives the connection: reads frames, writes queued
         // data. Streams then make progress, and their frames go out on the
         // next accept.
@@ -560,7 +576,6 @@ impl H2Connection {
                 }
             }
         }
-        // The idle time counts from the last turn with an open request.
         if !self.requests.is_empty() {
             self.idle_since = turn.now;
         }
