@@ -260,6 +260,10 @@ final class RustHttpServer extends Stream<HttpRequest>
   final Map<int, WebSocketReceiver> _sockets = {};
   final Map<int, RustHttpRequest> _requestBodies = {};
   final Map<int, StreamListener> _streams = {};
+
+  /// The open stream that answers each request, and the request each answers.
+  final Map<int, int> _streamOfRequest = {};
+  final Map<int, int> _requestOfStream = {};
   final List<RustHttpRequest> _batch = [];
   int _nextSocketId = 1;
   int _nextStreamId = 1;
@@ -389,6 +393,8 @@ final class RustHttpServer extends Stream<HttpRequest>
       stream.onClientGone();
     }
     _streams.clear();
+    _streamOfRequest.clear();
+    _requestOfStream.clear();
     for (final request in _requestBodies.values) {
       request.endBody(HttpStatus.badRequest);
     }
@@ -432,8 +438,18 @@ final class RustHttpServer extends Stream<HttpRequest>
   /// request answered within its batch never enters.
   final Map<int, RustHttpRequest> _waiting = {};
 
+  /// Forgets stream [id], which is over, and returns its listener.
+  StreamListener? _removeStream(int id) {
+    _streamOfRequest.remove(_requestOfStream.remove(id));
+    return _streams.remove(id);
+  }
+
   /// The client of request [id] is gone: its response's `done` fails.
   void _clientLeft(int id) {
+    if (_streams[_streamOfRequest[id]] case final stream?) {
+      stream.onClientLeft();
+      return;
+    }
     final waiting = _waiting.remove(id);
     if (waiting != null) {
       waiting.clientLeft();
@@ -473,7 +489,7 @@ final class RustHttpServer extends Stream<HttpRequest>
       case RequestGoneRecord(:final id):
         _clientLeft(id);
       case StreamProgressRecord(:final id, :final sentBytes):
-        final stream = sentBytes == null ? _streams.remove(id) : _streams[id];
+        final stream = sentBytes == null ? _removeStream(id) : _streams[id];
         if (sentBytes == null) {
           stream?.onClientGone();
         } else {
@@ -570,6 +586,8 @@ final class RustHttpServer extends Stream<HttpRequest>
     final id = _nextStreamId++;
     if (!isOpen) return id;
     _streams[id] = listener;
+    _streamOfRequest[source.requestId] = id;
+    _requestOfStream[id] = source.requestId;
     final start = _start(
       source.requestId,
       source.statusCode,
@@ -594,7 +612,7 @@ final class RustHttpServer extends Stream<HttpRequest>
 
   @override
   void endStream(int streamId, {required bool complete}) {
-    _streams.remove(streamId);
+    _removeStream(streamId);
     if (!isOpen) return;
     final status = complete ? 0 : 1;
     _writer.finish(

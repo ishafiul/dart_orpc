@@ -322,11 +322,12 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
   gzip on the helper thread, and WebSockets over HTTP/2 (RFC 8441).
 - [ ] **CLIENT-003 · P1 · Feature:** Add RPC batching.
 - [ ] **CLIENTGEN-001 · P1 · Feature:** Add non-Dart client generation.
-- [ ] **HTTP-009 · P2 · Fix:** On the `dart:io` backend, an SSE response (REST
-  or RPC) notices a client that went away only on its next write, so with
-  `sseHeartbeatInterval: Duration.zero` a quiet stream whose client left is
-  never cancelled. Cancel it when the connection closes, as rust_http does
-  (BUG-008). Found while adding TRANSPORT-007.
+- [x] **HTTP-009 · P2 · Fix:** An SSE response (REST or RPC) that has started
+  noticed a client that went away only on its next write, so with
+  `sseHeartbeatInterval: Duration.zero` a quiet stream whose client left was
+  never cancelled. rust_http now reports the closed connection for a streamed
+  answer too (BUG-008 covered only one that had not started). Reported
+  against the `dart:io` backend, which #115 removed.
 - [ ] **OAPI-003 · P2 · Feature:** Add operation summaries, deprecation, examples,
   and schema mappings for the remaining Luthor annotations to OpenAPI output:
   `@IsUrl`, `@IsIp`, `@IsCuid`, `@IsCuid2`, `@IsEmoji`, `@StartsWith`,
