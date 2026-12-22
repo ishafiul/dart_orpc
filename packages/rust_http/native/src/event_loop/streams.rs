@@ -65,7 +65,7 @@ impl EventLoop {
     pub(super) fn stream_part(&mut self, stream: u64, data: &[u8], end: bool, ok: bool) {
         let Some(&(index, sequence)) = self.streams.get(&stream) else {
             if !self.http2.is_empty() {
-                self.http2.stream_part(stream, data, end, ok);
+                self.http2.stream_part(stream, data, end, ok, self.now);
             }
             return;
         };

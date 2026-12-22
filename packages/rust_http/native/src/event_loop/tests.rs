@@ -2129,3 +2129,69 @@ fn a_silent_h2_client_does_not_hold_up_a_drain() {
 
     assert!(core.take_drained());
 }
+
+/// A `GET` for `/` on stream `id`, with static table entries only.
+fn h2_get(id: u8) -> Vec<u8> {
+    // :method GET, :scheme http, :path /, :authority a
+    let block = [0x82, 0x86, 0x84, 0x41, 1, b'a'];
+    let mut frame = vec![0, 0, block.len() as u8, 1, 5, 0, 0, 0, id];
+    frame.extend_from_slice(&block);
+    frame
+}
+
+/// The preface and a SETTINGS frame with an initial window of 0: the client
+/// takes no answer body.
+fn h2_hello_without_window() -> Vec<u8> {
+    let mut hello = crate::h2::PREFACE.to_vec();
+    hello.extend_from_slice(&[0, 0, 6, 4, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0]);
+    hello
+}
+
+/// An h2 client that takes nothing of its answers for SEND_WAIT gets a
+/// reset, so it can't keep them in memory. Dart's stream ends.
+#[test]
+fn h2_answers_to_a_client_that_does_not_read_time_out() {
+    let (mut core, port) = new_core(limits());
+    let mut inb = vec![0u8; 1 << 18];
+    let mut client = h2_hello(&mut core, &mut inb, port, &h2_hello_without_window());
+    client.write_all(&h2_get(1)).unwrap();
+    client.write_all(&h2_get(3)).unwrap();
+    let requests = collect(&mut core, &mut inb, 2);
+    let mut out = Vec::new();
+    respond_with(&mut out, requests[0].id, 200, 0, b"", b"whole");
+    let mut streamed = 7u64.to_le_bytes().to_vec();
+    streamed.extend_from_slice(b"part");
+    respond_with(&mut out, requests[1].id, 200, 6, b"", &streamed);
+    core.run_us(&out, &mut inb, 0).unwrap();
+
+    let early = after(&mut core, &mut inb, SEND_WAIT / 2);
+    assert!(early.is_empty(), "too early");
+    assert!(core.http2.has_stream(7));
+
+    let got = after(&mut core, &mut inb, SEND_WAIT + Duration::from_secs(1));
+    assert_eq!((got[0].id, got[0].kind()), (7, STREAM_GONE));
+    assert!(!core.http2.has_stream(7));
+}
+
+/// The time to take an answer starts when there is something to take: an
+/// event after a long silence is not late.
+#[test]
+fn an_h2_stream_may_stay_quiet_longer_than_a_send_may_wait() {
+    let (mut core, port) = new_core(limits());
+    let mut inb = vec![0u8; 1 << 18];
+    let mut client = h2_hello(&mut core, &mut inb, port, &h2_hello_without_window());
+    client.write_all(&h2_get(1)).unwrap();
+    let request = collect(&mut core, &mut inb, 1).pop().unwrap();
+    let mut out = Vec::new();
+    respond_with(&mut out, request.id, 200, 6, b"", &7u64.to_le_bytes());
+    core.run_us(&out, &mut inb, 0).unwrap();
+    assert!(after(&mut core, &mut inb, 2 * SEND_WAIT).is_empty());
+
+    let mut part = Vec::new();
+    respond_with(&mut part, 7, 0, 7, b"", b"event");
+    core.respond(&part);
+    let got = after(&mut core, &mut inb, 2 * SEND_WAIT + Duration::from_secs(1));
+
+    assert!(got.is_empty());
+    assert!(core.http2.has_stream(7));
+}
