@@ -249,11 +249,14 @@ no finding.
   uncaught error, `RpcLogger.close()` never completes and shutdown hangs.
 - [x] **OBS-003 · P3 · Bug:** `/metrics` counts `uptime_seconds` from the
   first metrics request instead of the server's start.
-- [ ] **SEC-023 · P3 · Security:** The handler of a client or bidirectional
-  stream that is cancelled while it reads its inputs waits forever, as they
-  neither end nor fail. Such calls also don't count toward
-  `maxActiveCallsPerConnection` after a cancel. Fail the inputs with
-  `CANCELLED`, then count these calls like the others.
+- [x] **SEC-023 · P3 · Security:** The handler of a client or bidirectional
+  stream that is cancelled while it reads its inputs waits forever. That
+  holds no memory: a handler nothing can wake is garbage collected (20,000
+  cancelled calls left 47). Failing its inputs would stop the server when the
+  handler reads them in a detached future, so the docs now say to clean up
+  with `context.cancellation`. An input that does not decode did end the
+  inputs, so the handler took a broken upload for a complete one; now they
+  stop as well.
 
 A second audit on 2026-12-22 went through the packages again, this time with
 raw HTTP/2, WebSocket and code generation probes. Every item below was

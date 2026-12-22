@@ -64,6 +64,17 @@ queries.add(const SearchTodosDto(text: 'milk'));
 
 Each input is decoded and validated like a unary input; the first one that fails ends the call with `BAD_REQUEST`. Guards run once, before the procedure reads any input. The client only reads your stream as fast as the procedure consumes it: the server grants inputs in windows of `RpcWebSocketServerOptions.inputWindow` (16 by default), and a slow procedure pauses your stream instead of filling server memory. Cancelling the call, or the procedure finishing early, cancels your input stream.
 
+A call that is cancelled, disconnected, or given an invalid input stops its procedure's `inputs`: they neither end nor fail, so a broken upload never looks like a complete one. Code after an `await for` over them, including `finally`, does not run then. Release what the procedure holds when the call is cancelled:
+
+```dart
+final discard = context.cancellation.onCancel(() => unawaited(upload.discard()));
+await for (final chunk in inputs) {
+  await upload.add(chunk);
+}
+discard.dispose(); // Every input arrived.
+return upload.commit();
+```
+
 These procedures only travel over WebSocket. Generation rejects a REST mapping, `@ResumableStream`, other parameters, and inputs that are not DTOs or that hold `RpcFile`s. They are left out of OpenAPI, and `POST /rpc` rejects them. If the connection drops mid-call, the call fails with a `connection` error, even with a reconnect policy, because the inputs already sent cannot be replayed. `InMemoryRpcTransport` runs them too, for tests.
 
 ## Configure clients by capability

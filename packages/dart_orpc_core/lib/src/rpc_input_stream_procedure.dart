@@ -119,6 +119,11 @@ final class RpcBidiStreamProcedure<I, O>
 /// does not decode, the handler, an output that does not encode, or the
 /// context's cancellation. Ending it cancels both the handler's outputs and
 /// the raw inputs.
+///
+/// The handler's inputs then just stop. They do not end, as that would look
+/// like a complete upload, and do not fail, as nobody may listen for errors
+/// by then and an uncaught one stops the server. A handler that waits for
+/// them is garbage collected; the context's cancellation tells it to clean up.
 Stream<Object?> _invokeInputStream<I, O>({
   required RegisteredRpcProcedure procedure,
   required RpcContext context,
@@ -174,7 +179,6 @@ Stream<Object?> _invokeInputStream<I, O>({
             try {
               input = decodeInput(raw);
             } on Object catch (error, stackTrace) {
-              unawaited(inputs.close());
               unawaited(
                 end(
                   error is RpcException
@@ -190,10 +194,7 @@ Stream<Object?> _invokeInputStream<I, O>({
             }
             inputs.add(input);
           },
-          onError: (Object error, StackTrace stackTrace) {
-            unawaited(inputs.close());
-            unawaited(end(error, stackTrace));
-          },
+          onError: end,
           onDone: () => unawaited(inputs.close()),
         );
       },
