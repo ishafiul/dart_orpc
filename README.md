@@ -9,7 +9,7 @@ all wired at compile time and served by a Rust-backed HTTP server.
 
 [![pub package](https://img.shields.io/pub/v/dart_orpc?include_prereleases&label=pub.dev&color=007799)](https://pub.dev/packages/dart_orpc)
 [![Documentation](https://img.shields.io/badge/docs-shafi.dev-007799)](https://shafi.dev/dart-orpc)
-[![License: MIT](https://img.shields.io/badge/license-MIT-007799)](packages/dart_orpc/LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-007799)](LICENSE)
 
 [**Documentation**](https://shafi.dev/dart-orpc) ·
 [**pub.dev**](https://pub.dev/packages/dart_orpc) ·
@@ -181,12 +181,25 @@ dart_orpc is in prerelease (`0.1.0-dev`), so APIs can still change between versi
 
 ## Contributing
 
-```sh
-dart pub get
-dart run melos run generate
-dart run melos run analyze
-dart run melos run test        # not `melos test`: packages must run one at a time
-dart run melos run dev:basic-app
-```
+Bug reports, fixes, docs and ideas are all welcome.
 
-[`apps/basic_app`](apps/basic_app) is the example server that exercises the whole framework. Read [AGENTS.md](AGENTS.md) for the architecture rules, and report vulnerabilities privately through [SECURITY.md](SECURITY.md).
+1. [Open an issue](https://github.com/ishafiul/dart_orpc/issues) for a bug, or to discuss a feature before you build it.
+2. Fork the repository, then set it up:
+
+   ```sh
+   dart pub get
+   dart run melos run generate
+   ```
+
+3. Make your change with tests, check it, and open a pull request:
+
+   ```sh
+   dart run melos run analyze
+   dart run melos run test
+   ```
+
+[CONTRIBUTING.md](CONTRIBUTING.md) has the full guide. Report security problems privately, as [SECURITY.md](SECURITY.md) explains.
+
+## License
+
+dart_orpc and all its packages are available under the [MIT License](LICENSE).
