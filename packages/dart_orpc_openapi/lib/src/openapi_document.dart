@@ -78,6 +78,18 @@ JsonObject createOpenApiDocument({
   return document;
 }
 
+/// Scalar's script. It runs on the API's origin, so it is one version, and the
+/// browser refuses it unless it has [_scalarIntegrity].
+///
+/// To update it, change the version and set the hash to the output of
+/// `curl -s <url> | openssl dgst -sha384 -binary | base64`. Use the file from
+/// the npm package: jsDelivr makes a `.min.js` itself, and its bytes can change.
+const _scalarScript =
+    'https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.89.0'
+    '/dist/browser/standalone.js';
+const _scalarIntegrity =
+    'sha384-xe2T/vWpnA8/GyHv6E94/qAF/Ajwj9UzVI2Q5fRon0voFzu5RRIIc+3+XDsFp5zB';
+
 String createScalarHtml({
   required String title,
   String openApiPath = '/openapi.json',
@@ -106,7 +118,11 @@ String createScalarHtml({
       data-layout="modern"
       data-theme="default"
     ></script>
-    <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
+    <script
+      src="$_scalarScript"
+      integrity="$_scalarIntegrity"
+      crossorigin="anonymous"
+    ></script>
   </body>
 </html>
 ''';

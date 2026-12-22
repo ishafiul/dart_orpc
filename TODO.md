@@ -221,7 +221,7 @@ no finding.
 - [ ] **SEC-018 · P2 · Security:** The request target `//evil/metrics` is
   read as host `evil` with path `/metrics`, so it gets past a proxy rule for
   `/metrics`. A target that starts with `/` is a path only.
-- [ ] **SEC-019 · P2 · Security:** The docs page loads Scalar from a CDN
+- [x] **SEC-019 · P2 · Security:** The docs page loads Scalar from a CDN
   without a version or an integrity hash, so a bad release would run on the
   API's origin. Pin both.
 - [ ] **SEC-020 · P2 · Security:** The RPC method name a client sends

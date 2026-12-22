@@ -49,7 +49,7 @@ This fragment assumes an `EnvReader` named `env`. Basic Auth protects both docs 
 
 ## Customize Scalar
 
-`RpcHttpDocsOptions.html` supplies custom HTML. Otherwise the app uses `createScalarHtml(title:, openApiPath:)`. The default HTML loads Scalar's script from a CDN; it is not an offline bundled UI. For controlled/offline assets, supply and maintain your own HTML/assets. Set CSP and proxy/base-path behavior for your deployment.
+`RpcHttpDocsOptions.html` supplies custom HTML. Otherwise the app uses `createScalarHtml(title:, openApiPath:)`. The default HTML loads a fixed version of Scalar's script from a CDN, with an integrity hash that the browser checks; it is not an offline bundled UI. For controlled/offline assets, supply and maintain your own HTML/assets. Set CSP and proxy/base-path behavior for your deployment.
 
 ## Export without listening
 
