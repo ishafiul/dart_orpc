@@ -64,7 +64,7 @@ Behind a proxy, set `serverOptions.idleTimeout` above the proxy's own idle timeo
 - **Body limits.** `RpcHttpApp` limits bodies to 1 MiB by default (`maxRequestBodyBytes`). `multipart/form-data` is accepted only for inputs that contain files.
 - **CSRF.** By default, a cross-site browser request that sends `multipart/form-data` gets `403`, and so does a WebSocket upgrade from an untrusted origin. `RpcHttpServerOptions.csrf` controls the check, and CORS-trusted origins pass. See [CORS](/dart-orpc/handbook/cors).
 - **Errors.** Error envelopes never include stack traces. Exceptions that `mapError` does not handle become `INTERNAL_ERROR`.
-- **Rate limiting and concurrency limits.** Both are available but off by default (`rateLimit`, `maxConcurrentRequests`). See [Rate limiting](/dart-orpc/handbook/rate-limiting).
+- **Rate limiting and concurrency limits.** Both are available but off by default (`rateLimit`, `maxConcurrentRequests`, and `maxConnectionsPerClient` for WebSockets). See [Rate limiting](/dart-orpc/handbook/rate-limiting).
 - **Request IDs.** A client-sent `X-Request-ID` is ignored unless `trustRequestId` is set.
 
 ## Known limitations
@@ -100,6 +100,8 @@ Set these through `RustHttpServer.bind` / `bindSecure`. dart_orpc passes its own
 | HTTP/2 connection flow-control window | 1 MiB | sender waits | No |
 | WebSocket frame or message (`maxMessageSize`) | 16 MiB | close `1009` | Yes |
 | WebSocket messages Dart has not taken yet | 8 MiB | stops reading the socket | No |
+| WebSocket messages waiting for a paused listener, per socket | 256 KiB | stops reading the socket | No |
+| Streamed request body waiting for a paused handler, per request | 256 KiB | stops reading the body | No |
 | WebSocket close handshake | 5 s | socket closes | No |
 
 ### dart_orpc (`RpcHttpApp` / `buildRpcApp`)
@@ -114,12 +116,16 @@ Set these through `RustHttpServer.bind` / `bindSecure`. dart_orpc passes its own
 | `serverOptions.idleTimeout` | 30 s | Passed to rust_http. |
 | `serverOptions.maxConnections` | unlimited | Passed to rust_http. |
 | `serverOptions.maxHeaderBytes` | off | Larger heads get `431` (rust_http's 16 KiB limit applies first). |
-| `maxConcurrentRequests` | unlimited | Excess requests get `503 UNAVAILABLE`. |
+| `maxConcurrentRequests` | unlimited | Excess requests get `503 UNAVAILABLE`. A request counts until its handler ends, even when its client left. Health checks are always let in. |
+| `serverOptions.maxConcurrentStreams` | 10000 with `maxConcurrentRequests`, else unlimited | Excess streamed responses and WebSocket connections get `503 UNAVAILABLE`. |
 | `serverOptions.rateLimit` | off | Per-client sliding window. The default key is the peer address, with IPv6 grouped by /64. |
 | `serverOptions.maxRpcBatchSize` | batches refused | A batch is one request to `rateLimit` and `maxConcurrentRequests`, so a client can make this many times more calls. Limit sensitive procedures such as a login in a guard. |
 | `serverOptions.csrf` | on | Cross-site browser requests that send `multipart/form-data`, and WebSocket upgrades from untrusted origins, get `403`. |
 | `serverOptions.trustRequestId` | `false` | A client-sent `X-Request-ID` is replaced with a new one. |
 | WebSocket `maxFrameBytes` | 1 MiB | Larger messages close the socket with `1009`. |
+| WebSocket `maxBufferedInputBytesPerConnection` | 32 MiB | Unread streamed inputs of one connection. The call that goes over it fails with `RESOURCE_EXHAUSTED`. |
+| WebSocket `maxActiveCallsPerConnection` | 128 | More calls fail with `RESOURCE_EXHAUSTED`. Cancelled streams whose handler still runs have a limit of 1024 of their own. |
+| WebSocket `maxConnectionsPerClient` | off | More connections of one client get `503`. The default key is the peer address, so set `clientKey` behind a proxy. |
 
 ## Settings for a direct deployment
 

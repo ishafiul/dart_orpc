@@ -310,6 +310,33 @@ body binding. Worst first; SEC-023 above is still open and goes with them.
 - [x] **CLI-001 · P3 · Bug:** Output of a child process that is not valid
   UTF-8 crashes the CLI.
 
+Reported as private security advisories and fixed together on 2026-12-31:
+
+- [x] **SEC-027 · P1 · Security:** Guards on REST and SSE routes get `null` as
+  `input`, so one that checks it lets every call through. REST routes now
+  decode the input before the guards run, and a guard that reads an input it
+  cannot have fails the call (GHSA-pj4r-g4vp-9228).
+- [x] **SEC-028 · P1 · Security:** A request whose client left, or whose
+  `handlerTimeout` passed, gives its `maxConcurrentRequests` slot back while
+  its handler still runs. It now keeps the slot until the handler ends
+  (GHSA-7c93-4wmh-mp7c).
+- [x] **SEC-029 · P2 · Security:** Idle SSE streams and WebSockets use up
+  `maxConcurrentRequests` and lock out every other request, health checks
+  included. They now have `maxConcurrentStreams`, health checks are always let
+  in, and `maxConnectionsPerClient` limits one WebSocket client
+  (GHSA-f2h4-2fxm-g7wp).
+- [x] **SEC-030 · P1 · Security:** Cancelled client-stream and bidirectional
+  calls are forgotten while their handlers run, so calling and cancelling in a
+  loop runs any number of them. They now count against the limit for stopping
+  streams (GHSA-qxpx-cm3m-3p59).
+- [x] **SEC-031 · P1 · Security:** One WebSocket connection can make the server
+  hold gigabytes of streamed inputs: only their number per call was limited.
+  `maxBufferedInputBytesPerConnection` limits their bytes
+  (GHSA-84c5-r2vx-6jjm).
+- [x] **SEC-032 · P1 · Security:** `rust_http` keeps reading a streamed body or
+  a WebSocket whose listener is paused, into memory. It now stops reading at
+  256 KiB until the listener catches up (GHSA-55rm-r9wx-x472).
+
 ## Backlog
 
 - [x] **GEN-007 · P2 · DX:** Generated `.orpc.dart` libraries import a
