@@ -152,10 +152,10 @@ RestRouteRegistry _$createSearchModuleRestRouteRegistryFromContainer(
       },
       metadata: metadataRegistry['search.byParameters']!,
     ),
-    RestUnaryRoute(
+    RestUnaryRoute.withInput<SearchFilterDto>(
       method: 'GET',
       path: '/search/filter',
-      handler: (context, request, pathParameters) {
+      decodeInput: (request, pathParameters) {
         final rawInput = <String, Object?>{};
         rawInput['createdBefore'] = decodeRestValue(
           rawValue: lookupRestQueryParameter(
@@ -205,6 +205,9 @@ RestRouteRegistry _$createSearchModuleRestRouteRegistryFromContainer(
           method: 'search.byFilter',
           validate: $SearchFilterDtoValidate,
         ))(rawInput);
+        return input;
+      },
+      handler: (context, request, pathParameters, input) {
         final output = container.searchController.byFilter(input);
         return encodeRpcOutputJsonWithLuthor<SearchEchoDto>(
           output: output,
