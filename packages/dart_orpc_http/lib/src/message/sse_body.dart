@@ -8,6 +8,9 @@ import 'package:dart_orpc_core/dart_orpc_core.dart';
 /// With a [cursorKey], from `ProcedureMetadata.resumeCursorKey`, each event
 /// gets an `id:` line holding its cursor, which an `EventSource` sends back
 /// as `Last-Event-ID` when it reconnects.
+///
+/// [onStopping] gets the future of the cancellation of [events], which ends
+/// once their handler has. The body itself does not wait for that.
 Stream<List<int>> encodeSseResponseBody(
   Stream<Object?> events, {
   String? cursorKey,
@@ -15,6 +18,7 @@ Stream<List<int>> encodeSseResponseBody(
   RpcCancellationSignal cancellation = RpcCancellationSignal.none,
   void Function(Object error, StackTrace stackTrace)? onError,
   RpcErrorMapper? mapError,
+  void Function(Future<void> stopped)? onStopping,
 }) {
   late StreamController<List<int>> controller;
   StreamSubscription<Object?>? subscription;
@@ -35,7 +39,9 @@ Stream<List<int>> encodeSseResponseBody(
     final events = subscription;
     subscription = null;
     try {
-      await events?.cancel();
+      final stopped = events?.cancel();
+      if (stopped != null) onStopping?.call(stopped);
+      await stopped;
     } on Object catch (error, stack) {
       if (error is RpcException && error.code == RpcErrorCode.cancelled) return;
       onError?.call(error, stack);

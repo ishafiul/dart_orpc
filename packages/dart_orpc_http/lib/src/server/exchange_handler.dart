@@ -38,7 +38,7 @@ final class ExchangeHandler {
     required List<RpcHttpUpgradeHandler> upgradeHandlers,
     required RpcContextBindings callBindings,
     required RpcContextFactory? contextFactory,
-    required int? maxConcurrentRequests,
+    required bool Function(HttpRequest request) isHealthProbe,
     required RpcHttpMetricsCollector? metrics,
     required RpcObserver? observer,
   }) : _dispatch = dispatch,
@@ -50,7 +50,7 @@ final class ExchangeHandler {
        _upgradeHandlers = upgradeHandlers,
        _callBindings = callBindings,
        _contextFactory = contextFactory,
-       _maxConcurrentRequests = maxConcurrentRequests,
+       _isHealthProbe = isHealthProbe,
        _metrics = metrics,
        _observer = observer,
        _requestIds = RequestIds(options) {
@@ -77,7 +77,10 @@ final class ExchangeHandler {
   final List<RpcHttpUpgradeHandler> _upgradeHandlers;
   final RpcContextBindings _callBindings;
   final RpcContextFactory? _contextFactory;
-  final int? _maxConcurrentRequests;
+
+  /// Whether a request is a health check, which the concurrent request limit
+  /// must not refuse: an orchestrator would restart a busy app.
+  final bool Function(HttpRequest request) _isHealthProbe;
   final RpcHttpMetricsCollector? _metrics;
   final RpcObserver? _observer;
   final RequestIds _requestIds;
@@ -126,10 +129,10 @@ final class ExchangeHandler {
     String? requestId,
     RpcCallObservation? observation,
   ) async {
-    final admitted = _requests.begin(_maxConcurrentRequests);
+    final admitted = _requests.begin(exempt: () => _isHealthProbe(native));
     final exchange = HttpExchange(
       native,
-      cancellation: admitted ?? RpcCancellationSource(),
+      admitted: admitted,
       options: _options,
       metrics: _metrics,
       observation: observation,
@@ -151,7 +154,7 @@ final class ExchangeHandler {
       await _answerFailure(exchange, error, stack);
     } finally {
       exchange.finish();
-      if (admitted != null) _requests.end(admitted);
+      admitted?.end();
       // Send rejections before cancelling input, which can close the socket.
       if (exchange.bodyChunks case final chunks?) {
         try {
@@ -252,6 +255,16 @@ final class ExchangeHandler {
       return;
     }
     exchange.watchDisconnect();
+    // The connection counts as a stream. It stays a request too until the
+    // handler, which may first look up who connects, accepted it.
+    final admitted = exchange.admitted;
+    admitted?.takeStreamSlot();
+    unawaited(
+      exchange.native.response.done.then(
+        (_) => admitted?.leaveRequestSlot(),
+        onError: (_, _) {},
+      ),
+    );
     final context = await _upgradeContext(request);
     exchange.upgraded = true;
     try {
@@ -339,10 +352,15 @@ final class ExchangeHandler {
               'HTTP handler deadline exceeded.',
             ),
           );
-    return untilCancelled(
-      timed,
-      signal,
-    ).then((response) => _writer.write(exchange, response));
+    // When the client leaves or the deadline passes first, the handler goes
+    // on, and keeps its slot.
+    return untilCancelled(timed, signal).then(
+      (response) => _writer.write(exchange, response),
+      onError: (Object error, StackTrace stack) {
+        exchange.admitted?.track(result);
+        Error.throwWithStackTrace(error, stack);
+      },
+    );
   }
 
   /// Reports [error] and answers it, or drops the connection when a response

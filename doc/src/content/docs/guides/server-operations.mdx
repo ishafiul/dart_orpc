@@ -40,7 +40,8 @@ Numbers above are examples; choose capacity from measured workload, stream count
 
 For the threat model, the native server's fixed limits and what to set before facing the internet, see [Security and Threat Model](/dart-orpc/guides/security).
 
-- `maxConcurrentRequests`: unlimited by default. Counts work from body reading through response completion, including streams and upgrades. Excess admission returns 503 `UNAVAILABLE` before middleware.
+- `maxConcurrentRequests`: unlimited by default. Counts a request from body reading until its handler ends, even when its client left or `handlerTimeout` passed first, so handlers should watch `context.cancellation`. Excess admission returns 503 `UNAVAILABLE` before middleware. `GET` requests to the `health` paths are always let in, and those that come while a check runs share its result.
+- `serverOptions.maxConcurrentStreams`: 10000 when `maxConcurrentRequests` is set, else unlimited. Counts streamed responses (SSE, streamed files) and WebSocket connections, which do not count as requests while they stay open. Excess returns 503 `UNAVAILABLE`. A stream whose client left counts until its handler stops, for at most a minute.
 - `requestBodyIdleTimeout`: disabled by default; bounds time between body chunks.
 - `serverOptions.bodyTimeout`: disabled by default; bounds total body reading.
 - `serverOptions.handlerTimeout`: disabled by default; bounds response creation including context, guards, and middleware. Does not bound returned stream lifetime.

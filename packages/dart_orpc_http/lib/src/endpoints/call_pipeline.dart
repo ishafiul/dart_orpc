@@ -7,6 +7,7 @@ import '../message/json_response.dart';
 import '../message/rpc_http_request.dart';
 import '../message/rpc_http_response.dart';
 import '../message/sse_body.dart';
+import '../server/request_tracker.dart';
 import 'multipart_inputs.dart';
 import 'request_context.dart';
 
@@ -67,6 +68,7 @@ final class CallPipeline {
       cancellation: context.cancellation,
       onError: request.onError,
       mapError: mapError,
+      onStopping: (stopped) => trackHandler(request, stopped),
     ),
     flushEachChunk: sseFlushEachChunk,
   );

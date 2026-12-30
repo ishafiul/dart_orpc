@@ -85,7 +85,7 @@ Behind a reverse proxy, the direct peer may be that proxy. The framework does no
 
 ## Rate limits versus active work
 
-Add `maxConcurrentRequests: 256` at the top level of buildRpcApp to reject overload with 503 UNAVAILABLE. This is not the 429 quota setting. Long-lived SSE responses stay active; WebSocket calls additionally need their WebSocket active-call/buffer limits. An HTTP upgrade request is not a quota check on every subsequent WebSocket call.
+Add `maxConcurrentRequests: 256` at the top level of buildRpcApp to reject overload with 503 UNAVAILABLE. This is not the 429 quota setting. Long-lived SSE responses and WebSocket connections do not use it up: they count against `serverOptions.maxConcurrentStreams`. WebSocket calls additionally need their WebSocket active-call/buffer limits. An HTTP upgrade request is not a quota check on every subsequent WebSocket call.
 
 For an application-specific per-user or per-procedure quota, use a policy at the level where authenticated identity and procedure metadata are available, with storage matching the required scope. The built-in HTTP rateLimit option is a transport-boundary policy.
 
