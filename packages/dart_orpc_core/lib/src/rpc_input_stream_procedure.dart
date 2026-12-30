@@ -68,9 +68,28 @@ final class RpcClientStreamProcedure<I, O>
     rawInputs: rawInputs,
     decodeInput: decodeInput,
     encodeOutput: encodeOutput,
-    run: (guarded, inputs) =>
-        Stream.fromFuture(Future.sync(() => handler(guarded, inputs))),
+    run: (guarded, inputs) => _outputOf(() => handler(guarded, inputs)),
   );
+}
+
+/// The one output of [run]. Cancelling the stream completes once [run] has
+/// ended, as it does for an `async*` handler, so a caller can tell that a
+/// cancelled handler still runs.
+Stream<O> _outputOf<O>(FutureOr<O> Function() run) {
+  final ended = Completer<void>();
+  late final StreamController<O> controller;
+  controller = StreamController<O>(
+    onListen: () => unawaited(
+      Future.sync(run)
+          .then(controller.add, onError: controller.addError)
+          .whenComplete(() {
+            ended.complete();
+            unawaited(controller.close());
+          }),
+    ),
+    onCancel: () => ended.future,
+  );
+  return controller.stream;
 }
 
 /// A procedure that reads a stream of inputs and answers with a stream.
@@ -124,6 +143,9 @@ final class RpcBidiStreamProcedure<I, O>
 /// like a complete upload, and do not fail, as nobody may listen for errors
 /// by then and an uncaught one stops the server. A handler that waits for
 /// them is garbage collected; the context's cancellation tells it to clean up.
+///
+/// Cancelling the outputs completes once the handler has ended, or only waits
+/// for inputs that will not come (see [_HandlerInputs.waits]).
 Stream<Object?> _invokeInputStream<I, O>({
   required RegisteredRpcProcedure procedure,
   required RpcContext context,
@@ -146,10 +168,30 @@ Stream<Object?> _invokeInputStream<I, O>({
     await subscription?.cancel();
   }
 
+  _HandlerInputs<I>? handlerInputs;
+
+  /// Completes once the handler of an ended call only waits for inputs.
+  final waitsForInputs = Completer<void>();
+  void checkWaiting() {
+    if (!ended || waitsForInputs.isCompleted) return;
+    // An input may be on its way to the handler; it has it by the next turn.
+    Timer.run(() {
+      if (!waitsForInputs.isCompleted && (handlerInputs?.waits ?? false)) {
+        waitsForInputs.complete();
+      }
+    });
+  }
+
+  Future<void> stopHandler() async {
+    final cancelled = source?.cancel();
+    if (cancelled == null) return;
+    checkWaiting();
+    await Future.any([cancelled, waitsForInputs.future]);
+  }
+
   /// Cancels the raw inputs and the handler's outputs, once.
   Future<void>? stopped;
-  Future<void> stop() =>
-      stopped ??= Future.wait([stopInputs(), ?source?.cancel()]);
+  Future<void> stop() => stopped ??= Future.wait([stopInputs(), stopHandler()]);
 
   Future<void> end([Object? error, StackTrace? stackTrace]) async {
     if (ended) return;
@@ -173,6 +215,8 @@ Stream<Object?> _invokeInputStream<I, O>({
     late final StreamController<I> inputs;
     inputs = StreamController<I>(
       onListen: () {
+        // Over before the handler began to read: nothing comes any more.
+        if (ended) return checkWaiting();
         rawSubscription = rawInputs.listen(
           (raw) {
             final I input;
@@ -199,10 +243,13 @@ Stream<Object?> _invokeInputStream<I, O>({
         );
       },
       onPause: () => rawSubscription?.pause(),
-      onResume: () => rawSubscription?.resume(),
+      onResume: () {
+        rawSubscription?.resume();
+        checkWaiting();
+      },
       onCancel: stopInputs,
     );
-    return inputs.stream;
+    return handlerInputs = _HandlerInputs(inputs);
   }
 
   Future<void> start() async {
@@ -269,4 +316,37 @@ Stream<Object?> _invokeInputStream<I, O>({
     },
   );
   return outputs.stream;
+}
+
+/// The inputs a handler reads, which know whether it waits for the next one.
+final class _HandlerInputs<I> extends Stream<I> {
+  _HandlerInputs(this._controller);
+
+  final StreamController<I> _controller;
+  bool _oneAtATime = false;
+
+  /// Whether the handler does nothing but wait for the next input.
+  ///
+  /// It does when it reads with `await for` or a method such as `toList`,
+  /// which listen with [listen]'s `cancelOnError`, and is not paused for the
+  /// input it has. One that listens with a callback may do anything
+  /// meanwhile, so it never counts as waiting.
+  bool get waits =>
+      _oneAtATime && _controller.hasListener && !_controller.isPaused;
+
+  @override
+  StreamSubscription<I> listen(
+    void Function(I event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) {
+    _oneAtATime = onError != null && (cancelOnError ?? false);
+    return _controller.stream.listen(
+      onData,
+      onError: onError,
+      onDone: onDone,
+      cancelOnError: cancelOnError,
+    );
+  }
 }

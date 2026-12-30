@@ -68,14 +68,17 @@ Without `reconnect`, a connection error fails pending work and closes the transp
 | --- | --- |
 | `path` | `/rpc/ws` |
 | `maxFrameBytes` | 1 MiB; the server closes a connection that sends a larger message with 1009 before buffering it |
-| `maxActiveCallsPerConnection` | 128 |
+| `maxActiveCallsPerConnection` | 128; cancelled streams whose handler still runs have a limit of 1024 of their own |
 | `maxBufferedFramesPerCall` | 64 |
 | `maxBufferedBytesPerCall` | 1 MiB |
 | `maxBufferedFramesPerConnection` | 512 |
 | `maxBufferedBytesPerConnection` | 8 MiB |
+| `maxBufferedInputBytesPerConnection` | 32 MiB; streamed inputs waiting for their handlers |
 | `maxConnections` | 10,000 |
+| `maxConnectionsPerClient` | null; most connections of one client, more get 503 |
+| `clientKey` | null; what identifies a client, by default its peer address (IPv6 by /64). Set it behind a proxy |
 | `pingInterval` | 30 seconds |
-| `inputWindow` | 16; inputs a client may send ahead of a streamed-input procedure |
+| `inputWindow` | 16; inputs a client may send ahead of a streamed-input procedure, fewer when they are large |
 | `authorize` | null; app callback before upgrade |
 | `acceptBearerTokens` | false; whether clients may send a bearer token in a message, as browsers must |
 

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:dart_orpc_client/dart_orpc_client.dart';
 import 'package:dart_orpc_core/dart_orpc_core.dart';
@@ -21,7 +22,10 @@ final class RpcWebSocketServerOptions {
     this.maxBufferedBytesPerCall = 1024 * 1024,
     this.maxBufferedFramesPerConnection = 512,
     this.maxBufferedBytesPerConnection = 8 * 1024 * 1024,
+    this.maxBufferedInputBytesPerConnection = 32 * 1024 * 1024,
     this.maxConnections = 10000,
+    this.maxConnectionsPerClient,
+    this.clientKey,
     this.pingInterval = const Duration(seconds: 30),
     this.inputWindow = 16,
     this.authorize,
@@ -33,28 +37,53 @@ final class RpcWebSocketServerOptions {
        assert(maxBufferedBytesPerCall > 0),
        assert(maxBufferedFramesPerConnection > 0),
        assert(maxBufferedBytesPerConnection > 0),
-       assert(maxConnections > 0);
+       assert(maxBufferedInputBytesPerConnection > 0),
+       assert(maxConnections > 0),
+       assert(maxConnectionsPerClient == null || maxConnectionsPerClient > 0);
 
   final String path;
   final int maxFrameBytes;
 
   /// How many calls one connection may run. A unary call counts until its
   /// handler ends, even if the client cancels it, so handlers should watch
-  /// `context.cancellation`. Server streams that are slow to stop have a
-  /// limit of their own, 1024.
+  /// `context.cancellation`. Cancelled streams of every kind that are slow to
+  /// stop have a limit of their own, 1024 together. A handler that only waits
+  /// for its next input counts as stopped.
   final int maxActiveCallsPerConnection;
 
   final int maxBufferedFramesPerCall;
   final int maxBufferedBytesPerCall;
   final int maxBufferedFramesPerConnection;
   final int maxBufferedBytesPerConnection;
+
+  /// The most bytes of streamed inputs one connection may have waiting for
+  /// its handlers, all calls together. The server asks for fewer inputs at a
+  /// time as calls share it; a call that goes over it fails with
+  /// `RESOURCE_EXHAUSTED`. A single frame always fits.
+  final int maxBufferedInputBytesPerConnection;
+
   final int maxConnections;
+
+  /// The most connections one client may have open; more get
+  /// `503 UNAVAILABLE`. Null, the default, means no limit.
+  ///
+  /// A client is what [clientKey] says, by default its address. Behind a
+  /// reverse proxy all clients share the proxy's address, so set [clientKey]
+  /// there.
+  final int? maxConnectionsPerClient;
+
+  /// The client an upgrade request counts against for
+  /// [maxConnectionsPerClient], such as a header a trusted proxy sets.
+  /// Defaults to the peer address, IPv6 peers grouped by their /64 prefix.
+  final String Function(HttpRequest request, RpcContext context)? clientKey;
+
   final Duration pingInterval;
 
   /// How many inputs a client may send ahead of the handler on a
   /// client-stream or bidirectional call. The server grants this many with a
   /// `pull` frame, and grants more as the handler reads them, so a slow
-  /// handler slows the client instead of filling server memory.
+  /// handler slows the client instead of filling server memory. It grants
+  /// fewer when they might not fit [maxBufferedInputBytesPerConnection].
   final int inputWindow;
 
   /// Checks the upgrade request. It runs before the client can send a token
@@ -90,6 +119,9 @@ final class RpcWebSocketUpgradeHandler
   /// Upgrades between the limit check and their connection. They hold a slot,
   /// as many could otherwise pass the check at once.
   int _upgrading = 0;
+
+  /// Connections by client, upgrades included, when they are limited.
+  final Map<String, int> _byClient = {};
   bool _accepting = true;
 
   int get activeConnections => _connections.length;
@@ -154,6 +186,39 @@ final class RpcWebSocketUpgradeHandler
       return;
     }
 
+    final perClient = options.maxConnectionsPerClient;
+    if (perClient == null) return _connect(request, context, reportError);
+    final client =
+        options.clientKey?.call(request, context) ??
+        peerAddressKey(request.connectionInfo.remoteAddress.address);
+    final open = _byClient[client] ?? 0;
+    if (open >= perClient) {
+      await _reject(
+        request,
+        HttpStatus.serviceUnavailable,
+        'WebSocket connection limit of this client reached.',
+      );
+      return;
+    }
+    _byClient[client] = open + 1;
+    try {
+      await _connect(request, context, reportError);
+    } finally {
+      final left = _byClient[client]! - 1;
+      if (left == 0) {
+        _byClient.remove(client);
+      } else {
+        _byClient[client] = left;
+      }
+    }
+  }
+
+  /// Upgrades [request] and serves its connection until it closes.
+  Future<void> _connect(
+    RustHttpRequest request,
+    RpcContext context,
+    RpcUpgradeErrorReporter reportError,
+  ) async {
     final WebSocket? socket;
     _upgrading++;
     try {
@@ -299,11 +364,21 @@ final class _RpcWebSocketConnection {
   /// active, or calling and cancelling in a loop would run any number.
   final Set<_ActiveServerCall> _cancelledUnary = {};
 
-  /// Server streams that were cancelled and have not stopped. A stream stops
-  /// at its next event, which a quiet one may not have for long, so they do
-  /// not count as active.
+  /// Streaming calls that ended and whose handler has not stopped. A stream
+  /// stops at its next event, which a quiet one may not have for long, so
+  /// they do not count as active.
   final Set<_ActiveServerCall> _stoppingStreams = {};
   static const _maxStoppingStreams = 1024;
+
+  late final _InputBudget _inputBudget = _InputBudget(
+    // One frame must fit, or a call could never go on.
+    limit: max(
+      options.maxBufferedInputBytesPerConnection,
+      options.maxFrameBytes,
+    ),
+    window: options.inputWindow,
+    maxInputBytes: options.maxFrameBytes,
+  );
 
   final Completer<void> _done = Completer<void>();
   StreamSubscription<Object?>? _incoming;
@@ -342,7 +417,7 @@ final class _RpcWebSocketConnection {
       case RpcWebSocketCancelFrame(:final id):
         _cancel(id);
       case RpcWebSocketSendFrame(:final id, :final data):
-        _receiveInput(id, data);
+        _receiveInput(id, data, _messageBytes(message));
       case RpcWebSocketEndFrame(:final id):
         _endInputs(id);
       default:
@@ -505,8 +580,15 @@ final class _RpcWebSocketConnection {
   _ActiveServerCall? _removeCall(String id, {bool disconnected = false}) {
     final call = _calls.remove(id);
     call?.end(disconnected: disconnected);
-    unawaited(call?.inputs?.controller.close());
+    _dropInputs(call?.inputs);
     return call;
+  }
+
+  /// Forgets the inputs of an ended call that nothing read.
+  void _dropInputs(_CallInputs? inputs) {
+    if (inputs == null) return;
+    _inputBudget.remove(inputs);
+    inputs.drop();
   }
 
   /// Starts a client-stream or bidirectional call: grants inputs as the
@@ -517,29 +599,20 @@ final class _RpcWebSocketConnection {
     RpcContext context,
   ) {
     final id = frame.id;
-    final window = options.inputWindow;
-    // The first window goes out when the handler starts reading, which is
+    void grant() {
+      if (!_isActive(id, call)) return;
+      final count = _inputBudget.grant(call.inputs!);
+      if (count > 0) _send(id, RpcWebSocketPullFrame(id: id, count: count));
+    }
+
+    // The first grant goes out when the handler starts reading, which is
     // after the guards pass, so a rejected call never asks for inputs.
-    final inputs = call.inputs = _CallInputs(
-      window,
-      onListen: () {
-        if (_isActive(id, call)) {
-          _send(id, RpcWebSocketPullFrame(id: id, count: window));
-        }
-      },
-    );
+    final inputs = call.inputs = _CallInputs(onListen: grant);
+    _inputBudget.add(inputs);
     final consumed = inputs.controller.stream.map((input) {
-      // Grant in batches of half a window, so pull frames stay rare.
-      if (++inputs.consumedSinceGrant >= (window / 2).ceil() &&
-          _isActive(id, call)) {
-        inputs.granted += inputs.consumedSinceGrant;
-        _send(
-          id,
-          RpcWebSocketPullFrame(id: id, count: inputs.consumedSinceGrant),
-        );
-        inputs.consumedSinceGrant = 0;
-      }
-      return input;
+      _inputBudget.release(inputs, input.bytes);
+      grant();
+      return input.data;
     });
     final outputs = procedures.dispatchInputStream(
       context,
@@ -568,9 +641,9 @@ final class _RpcWebSocketConnection {
   /// Delivers the client's next input on call [id].
   ///
   /// A frame for a call that already ended is a normal race and is dropped.
-  /// Sending to a call without an input stream, after `end`, or beyond the
-  /// granted inputs fails the call.
-  void _receiveInput(String id, Object? data) {
+  /// Sending to a call without an input stream, after `end`, or more than the
+  /// server asked for or has room for fails the call.
+  void _receiveInput(String id, Object? data, int bytes) {
     final call = _calls[id];
     if (call == null) return;
     final inputs = call.inputs;
@@ -585,7 +658,7 @@ final class _RpcWebSocketConnection {
       );
       return;
     }
-    if (inputs.received >= inputs.granted) {
+    if (inputs.credit == 0) {
       _failInputs(
         id,
         RpcException.resourceExhausted(
@@ -594,8 +667,16 @@ final class _RpcWebSocketConnection {
       );
       return;
     }
-    inputs.received++;
-    inputs.controller.add(data);
+    if (!_inputBudget.reserve(inputs, bytes)) {
+      _failInputs(
+        id,
+        RpcException.resourceExhausted(
+          'The WebSocket connection has too many bytes of unread inputs.',
+        ),
+      );
+      return;
+    }
+    inputs.controller.add((data: data, bytes: bytes));
   }
 
   void _endInputs(String id) {
@@ -888,6 +969,7 @@ final class _RpcWebSocketConnection {
     final calls = Map.of(_calls);
     _calls.clear();
     for (final MapEntry(key: id, value: call) in calls.entries) {
+      _dropInputs(call.inputs);
       call.cancellation.cancel();
       call.end(disconnected: true);
       unawaited(_stop(id, call));
@@ -959,7 +1041,7 @@ final class _RpcWebSocketConnection {
   /// the procedure's, so it is reported.
   Future<void> _stop(String id, _ActiveServerCall call) async {
     final subscription = call.subscription;
-    if (call.kind == RpcWebSocketCallKind.stream) {
+    if (call.kind != RpcWebSocketCallKind.unary) {
       _stoppingStreams.add(call);
     }
     try {
@@ -1231,16 +1313,107 @@ String _normalizePath(String path) {
   return normalized;
 }
 
-/// The streamed inputs of one call and the credit the client holds.
+/// The size of [message] as the client sent it.
+int _messageBytes(Object? message) => switch (message) {
+  final String text => utf8.encode(text).length,
+  final List<int> bytes => bytes.length,
+  _ => 0,
+};
+
+/// An input of a call and the size of its frame.
+typedef _Input = ({Object? data, int bytes});
+
+/// The streamed inputs of one call that its handler has not read.
 final class _CallInputs {
-  _CallInputs(this.granted, {required void Function() onListen})
-    : controller = StreamController<Object?>(onListen: onListen);
+  _CallInputs({required void Function() onListen}) {
+    controller = StreamController<_Input>(
+      onListen: () {
+        _listened = true;
+        // The controller is in the middle of its `listen`.
+        onListen();
+      },
+    );
+  }
 
-  final StreamController<Object?> controller;
+  late final StreamController<_Input> controller;
+  bool _listened = false;
 
-  /// Inputs granted so far, including the first window.
-  int granted;
-  int received = 0;
-  int consumedSinceGrant = 0;
+  /// Inputs the client may still send, as far as it was told.
+  int credit = 0;
+
+  /// Inputs that wait for the handler, and their bytes.
+  int waiting = 0;
+  int waitingBytes = 0;
+
+  /// The largest input so far: what the next ones are expected to take.
+  int largest = 0;
   bool ended = false;
+
+  /// Lets go of what waits. The call is over, so nothing reads it any more.
+  void drop() {
+    if (!_listened) {
+      _listened = true;
+      unawaited(controller.stream.listen(null).cancel());
+    }
+    unawaited(controller.close());
+  }
+}
+
+/// The bytes of unread inputs a connection may hold, shared by its calls.
+///
+/// A client only knows how many inputs it may send, not how large they may
+/// be, so each call is granted as many as fit its share of half the limit at
+/// the size it sends. That leaves room for calls that start later.
+final class _InputBudget {
+  _InputBudget({
+    required this.limit,
+    required this.window,
+    required this.maxInputBytes,
+  });
+
+  final int limit;
+  final int window;
+  final int maxInputBytes;
+  final Set<_CallInputs> _calls = {};
+  int _used = 0;
+
+  void add(_CallInputs inputs) => _calls.add(inputs);
+
+  void remove(_CallInputs inputs) {
+    if (!_calls.remove(inputs)) return;
+    _used -= inputs.waitingBytes;
+  }
+
+  /// Counts an input of [bytes], or returns false when it does not fit.
+  bool reserve(_CallInputs inputs, int bytes) {
+    if (_used + bytes > limit) return false;
+    _used += bytes;
+    inputs
+      ..waiting += 1
+      ..waitingBytes += bytes
+      ..largest = max(inputs.largest, bytes)
+      ..credit -= 1;
+    return true;
+  }
+
+  /// The handler took an input of [bytes].
+  void release(_CallInputs inputs, int bytes) {
+    inputs
+      ..waiting -= 1
+      ..waitingBytes -= bytes;
+    if (_calls.contains(inputs)) _used -= bytes;
+  }
+
+  /// How many more inputs the client may send now, which it is then told.
+  int grant(_CallInputs inputs) {
+    if (inputs.ended) return 0;
+    final share = limit ~/ 2 ~/ _calls.length;
+    final expected = inputs.largest == 0 ? maxInputBytes : inputs.largest;
+    final target = (share ~/ expected).clamp(1, window);
+    final count = target - inputs.waiting - inputs.credit;
+    // In batches of half a window, so pull frames stay rare.
+    if (count < (target / 2).ceil()) return 0;
+    inputs.credit += count;
+    return count;
+  }
 }

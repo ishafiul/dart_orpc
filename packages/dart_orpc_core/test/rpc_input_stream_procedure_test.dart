@@ -24,6 +24,75 @@ final class _DenyGuard implements RpcGuard {
 void main() {
   final context = RpcContext(headers: const {});
 
+  group('Given a cancelled client-stream call', () {
+    late Completer<void> release;
+    late StreamController<Object?> inputs;
+
+    setUp(() {
+      release = Completer();
+      inputs = StreamController();
+    });
+
+    Future<bool> cancelCompletes(
+      Future<int> Function(Stream<int> inputs) handler,
+    ) async {
+      final subscription =
+          RpcProcedureRegistry([
+                RpcClientStreamProcedure<int, int>(
+                  method: 'files.upload',
+                  metadata: _metadata(
+                    'files.upload',
+                    RpcProcedureKind.clientStream,
+                  ),
+                  decodeInput: _decodeInt,
+                  encodeOutput: (count) => count,
+                  handler: (_, inputs) => handler(inputs),
+                ),
+              ])
+              .dispatchInputStream(context, 'files.upload', inputs.stream)
+              .listen(null);
+      inputs.add(1);
+      await pumpEventQueue();
+      var completed = false;
+      final cancelled = subscription.cancel().then((_) => completed = true);
+      await pumpEventQueue();
+      final early = completed;
+      release.complete();
+      if (!early) await cancelled.timeout(const Duration(seconds: 5));
+      return early;
+    }
+
+    test('When its handler still works Then cancelling completes once it '
+        'ends', () async {
+      final early = await cancelCompletes((inputs) async {
+        await release.future;
+        return 1;
+      });
+
+      expect(early, isFalse);
+    });
+
+    test('When its handler works on an input it read Then cancelling waits '
+        'for it', () async {
+      final early = await cancelCompletes((inputs) async {
+        await for (final _ in inputs) {
+          await release.future;
+          break;
+        }
+        return 1;
+      });
+
+      expect(early, isFalse);
+    });
+
+    test('When its handler only waits for the next input Then cancelling '
+        'completes', () async {
+      final early = await cancelCompletes((inputs) => inputs.length);
+
+      expect(early, isTrue);
+    });
+  });
+
   group('Given a client-stream procedure that commits its upload', () {
     for (final (name, breakUpload, code) in [
       (
