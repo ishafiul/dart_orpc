@@ -108,6 +108,13 @@ impl BodyReader {
         self.last_progress = now;
     }
 
+    /// Reading goes on at `now` after a hold that began at `held_since`,
+    /// which is not the client's delay.
+    pub fn resume(&mut self, held_since: Instant, now: Instant) {
+        self.started += now.saturating_duration_since(held_since);
+        self.last_progress = now;
+    }
+
     /// Size of the record once the body is whole.
     #[must_use]
     pub fn record_size(&self) -> usize {

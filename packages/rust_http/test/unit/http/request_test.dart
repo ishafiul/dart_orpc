@@ -167,6 +167,9 @@ final class _NoChannel implements AnswerChannel {
   bool get isOpen => false;
 
   @override
+  void holdRequestBody(int requestId, {required bool held}) {}
+
+  @override
   void sendAnswer(AnswerSource source) {}
 
   @override

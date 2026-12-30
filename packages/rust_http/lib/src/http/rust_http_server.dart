@@ -575,6 +575,17 @@ final class RustHttpServer extends Stream<HttpRequest>
     }
     _writer.finish(start, body);
     _queued();
+    _requestBodies[source.requestId]?.answered();
+  }
+
+  @override
+  void holdRequestBody(int requestId, {required bool held}) {
+    if (!isOpen) return;
+    _writer.finish(
+      _start(requestId, held ? 1 : 0, OutboundKind.requestBodyHold),
+      const <int>[],
+    );
+    _queued();
   }
 
   @override
@@ -612,6 +623,7 @@ final class RustHttpServer extends Stream<HttpRequest>
 
   @override
   void endStream(int streamId, {required bool complete}) {
+    final request = _requestBodies[_requestOfStream[streamId]];
     _removeStream(streamId);
     if (!isOpen) return;
     final status = complete ? 0 : 1;
@@ -620,6 +632,7 @@ final class RustHttpServer extends Stream<HttpRequest>
       const <int>[],
     );
     _queued();
+    request?.answered();
   }
 
   // ---- WebSocketHost ----------------------------------------------------

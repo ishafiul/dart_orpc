@@ -234,6 +234,8 @@ fn outbound_records_from_dart_decode() {
                 &b""[..],
                 &ping[..]
             ),
+            (9, 1, OutboundKind::WebSocketHold, 0, &b""[..], &b""[..]),
+            (7, 0, OutboundKind::RequestBodyHold, 0, &b""[..], &b""[..]),
         ]
     );
     assert!(records[0].gzip() && records[0].says_close());
@@ -294,6 +296,8 @@ fn outbound_name(kind: OutboundKind) -> &'static str {
         OutboundKind::StreamPart => "streamPart",
         OutboundKind::StreamEnd => "streamEnd",
         OutboundKind::WebSocketPingInterval => "webSocketPingInterval",
+        OutboundKind::WebSocketHold => "webSocketHold",
+        OutboundKind::RequestBodyHold => "requestBodyHold",
     }
 }
 

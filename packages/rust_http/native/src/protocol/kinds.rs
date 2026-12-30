@@ -78,6 +78,11 @@ pub enum OutboundKind {
     StreamEnd,
     /// The ping interval in milliseconds as a u64. Zero disables it.
     WebSocketPingInterval,
+    /// Status 1: read no more messages of the WebSocket, its listener is
+    /// behind. Status 0: read on.
+    WebSocketHold,
+    /// The same for the streamed body of a request. The id is its id.
+    RequestBodyHold,
 }
 
 impl OutboundKind {
@@ -95,6 +100,8 @@ impl OutboundKind {
             7 => Self::StreamPart,
             8 => Self::StreamEnd,
             9 => Self::WebSocketPingInterval,
+            10 => Self::WebSocketHold,
+            11 => Self::RequestBodyHold,
             _ => return None,
         })
     }
@@ -124,11 +131,11 @@ mod tests {
 
     #[test]
     fn outbound_kinds_round_trip_through_the_low_byte() {
-        for wire in 0..=9u16 {
+        for wire in 0..=11u16 {
             let kind = OutboundKind::from_wire(wire | answer_flags::GZIP);
             assert!(kind.is_some(), "kind {wire}");
         }
-        assert_eq!(OutboundKind::from_wire(10), None);
+        assert_eq!(OutboundKind::from_wire(12), None);
     }
 
     #[test]

@@ -6,6 +6,7 @@ import '../protocol/inbound_record.dart';
 import '../websocket/websocket_host.dart';
 import 'answer_channel.dart';
 import 'headers/request_headers.dart';
+import 'receive_buffer.dart';
 import 'request_cookie.dart';
 import 'response/rust_http_response.dart';
 
@@ -22,11 +23,12 @@ final class RustHttpRequest extends Stream<Uint8List>
       _target = record.target,
       _rawHeaders = record.rawHeaders,
       _body = record.body,
-      _bodyStream = record.streamingBody ? StreamController<Uint8List>() : null,
       _remoteIp = record.remoteIp,
       _remotePort = record.remotePort,
       _http10 = record.http10,
-      isWebSocketUpgrade = record.isWebSocketUpgrade;
+      isWebSocketUpgrade = record.isWebSocketUpgrade {
+    if (record.streamingBody) _bodyStream = _newBodyStream();
+  }
 
   final AnswerChannel _channel;
 
@@ -42,7 +44,10 @@ final class RustHttpRequest extends Stream<Uint8List>
   final String _target;
   Uint8List _rawHeaders;
   Uint8List _body;
-  final StreamController<Uint8List>? _bodyStream;
+
+  /// The body, when it is streamed.
+  ReceiveBuffer<Uint8List>? _bodyStream;
+  bool _answered = false;
   Uint8List _remoteIp;
   final int _remotePort;
   final bool _http10;
@@ -90,15 +95,47 @@ final class RustHttpRequest extends Stream<Uint8List>
 
   /// Queues a chunk without retaining the batch: a view into it is
   /// copied, and [isExternal] bytes, which own their memory, are not.
-  void addBodyChunk(Uint8List bytes, {bool isExternal = false}) =>
-      _bodyStream?.add(isExternal ? bytes : Uint8List.fromList(bytes));
+  void addBodyChunk(Uint8List bytes, {bool isExternal = false}) {
+    _bodyStream?.add(isExternal ? bytes : Uint8List.fromList(bytes));
+    _dropUnreadBody();
+  }
+
+  /// The answer is complete. A body nobody reads must then not hold up the
+  /// connection.
+  void answered() {
+    _answered = true;
+    _dropUnreadBody();
+  }
+
+  /// Drops the body once the request is answered and more of it came than
+  /// fits. Reading it later fails.
+  void _dropUnreadBody() {
+    final stream = _bodyStream;
+    if (!_answered || stream == null || stream.hasListener || !stream.isFull) {
+      return;
+    }
+    _bodyStream = _newBodyStream()
+      ..addError(
+        const HttpException(
+          'The request body was dropped: the response was sent before it '
+          'was read.',
+        ),
+      )
+      ..close();
+    stream.drop();
+  }
+
+  ReceiveBuffer<Uint8List> _newBodyStream() => ReceiveBuffer(
+    sizeOf: (bytes) => bytes.length,
+    onHold: (held) => _channel.holdRequestBody(id, held: held),
+  );
 
   /// Ends the input, optionally with a native HTTP read error.
   void endBody(int status) {
     final stream = _bodyStream;
     if (stream == null || stream.isClosed) return;
     if (status != 0) stream.addError(RustHttpBodyException(status));
-    unawaited(stream.close());
+    stream.close();
   }
 
   @override

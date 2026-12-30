@@ -82,8 +82,8 @@ impl EventLoop {
     }
 
     /// The turn of a connection that parses no requests now: it is gone,
-    /// lingers, is a WebSocket, closes, or waits for answers. Takes it off
-    /// the queue. Returns false, and does nothing, for every other one.
+    /// lingers, is a WebSocket, closes, or waits for answers or for Dart to
+    /// read a body. Takes it off the queue. Returns false, and does nothing, for every other one.
     fn turn_without_requests(&mut self, index: usize) -> bool {
         let Some(connection) = self.connections.get_mut(index) else {
             self.ready.pop_front();
@@ -91,7 +91,9 @@ impl EventLoop {
         };
         let lingers = connection.linger.is_some();
         let is_websocket = connection.is_live_websocket();
-        let parses = connection.body.is_some() || (!connection.closing && connection.can_parse());
+        let held = connection.body_held.is_some();
+        let parses =
+            !held && (connection.body.is_some() || (!connection.closing && connection.can_parse()));
         if parses && !lingers && !is_websocket {
             return false;
         }
@@ -101,7 +103,7 @@ impl EventLoop {
             self.linger_read(index);
         } else if is_websocket {
             self.websocket_read(index);
-        } else if connection.closing {
+        } else if connection.closing && !held {
             // A closing connection reads no more requests: drop them.
             let borrowed = connection.borrow_scratch(&mut self.scratch);
             let ok = connection.read();
@@ -115,7 +117,7 @@ impl EventLoop {
                 self.kill(index);
             }
         } else {
-            connection.paused = true; // read on once answers go out
+            connection.paused = true; // read on once answers go out, or Dart asks
         }
         true
     }

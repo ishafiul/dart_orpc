@@ -47,6 +47,8 @@ pub struct WebSocketState {
     pub closing_since: Option<Instant>,
     /// Frames are not read: Dart or the client is behind.
     pub paused: bool,
+    /// Dart wants no more messages: its listener is behind.
+    pub held: bool,
     /// Heartbeat interval, when enabled.
     pub ping_interval: Option<Duration>,
     /// Next ping or pong deadline.
@@ -72,6 +74,7 @@ impl WebSocketState {
             told_dart: false,
             closing_since: None,
             paused: false,
+            held: false,
             ping_interval: None,
             ping_due: None,
             awaiting_pong: false,
@@ -135,6 +138,10 @@ impl WebSocketState {
         now: Instant,
     ) -> ReadEnd {
         loop {
+            if self.is_held() {
+                self.paused = true;
+                return ReadEnd::Waiting;
+            }
             if outbox.unacked_websocket_bytes() > WS_UNACKED {
                 // Dart is behind: read on after its ack.
                 self.paused = true;
@@ -146,6 +153,9 @@ impl WebSocketState {
                 return ReadEnd::Waiting;
             }
             let code = match self.context.read(io) {
+                // Closing: read on for the client's close, but Dart has no
+                // room for more messages.
+                Ok(Message::Text(_) | Message::Binary(_)) if self.held => continue,
                 Ok(Message::Text(text)) => {
                     outbox.push(self.id, InboundKind::WebSocketText, 0, text.as_bytes());
                     continue;
@@ -189,6 +199,22 @@ impl WebSocketState {
             let _ = self.context.close(io, close_frame(code));
             return ReadEnd::Closed;
         }
+    }
+
+    /// Whether reading waits for Dart. Not once a close is on its way: its
+    /// answer comes after what the client already sent.
+    #[must_use]
+    pub fn is_held(&self) -> bool {
+        self.held && self.closing_since.is_none()
+    }
+
+    /// Dart's listener is behind, or caught up.
+    pub fn hold(&mut self, held: bool, now: Instant) {
+        if self.held && !held && self.awaiting_pong {
+            // The pong may wait behind what was not read.
+            self.ping_due = self.ping_interval.map(|interval| now + interval);
+        }
+        self.held = held;
     }
 
     /// Queues a message or the close from Dart.
@@ -237,10 +263,12 @@ impl WebSocketState {
     }
 
     /// The ping time came: queues a ping, or the close when the last one
-    /// was not answered. Returns false for the close.
+    /// was not answered. Returns false for the close. While Dart holds the
+    /// socket no answer is read, so only a failed write tells that the
+    /// client is gone.
     pub fn ping(&mut self) -> bool {
         self.ping_due = None;
-        if self.awaiting_pong {
+        if self.awaiting_pong && !self.held {
             self.clear_queue();
             self.queue
                 .push_back(Message::Close(close_frame(CloseCode::Away)));
