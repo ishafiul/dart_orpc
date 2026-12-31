@@ -59,7 +59,7 @@ Every HTTP exchange (RPC, REST, SSE) and every WebSocket call produces:
 
 Expected client errors such as `RpcException.notFound` raise no error record; they show as a WARN access line with `error.type`. Durations above 100 ms are yellow and above 1 s red. The short id at the end of a line is the first 8 characters of the trace id.
 
-Attributes follow OpenTelemetry semantic conventions: `rpc.method`, `http.route`, `http.request.method`, `url.path`, `http.response.status_code`, `http.server.request.duration`, `http.request.id`, `network.transport`, `error.type`.
+Attributes follow OpenTelemetry semantic conventions: `rpc.method`, `http.route`, `http.request.method`, `url.path`, `http.response.status_code`, `http.server.request.duration`, `http.request.id`, `client.address`, `network.transport`, `error.type`. A call over WebSocket has the client address and the request id of the upgrade that opened its connection, so all calls of a connection share one id.
 
 Error records and the span's `exception` event have `exception.type` and `exception.message`. When the error is an `RpcException` with a server-only `diagnostic`, they also have it as `rpc.error.diagnostic`: the output field that failed validation, for example, or the error a DTO's `toJson` threw. Clients never get it.
 

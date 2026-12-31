@@ -326,6 +326,56 @@ void main() {
       await fixture.server.close(force: true);
     });
 
+    test('When calls are observed then each names its client and upgrade '
+        'request', () async {
+      final observer = _RecordingObserver();
+      final procedures = RpcProcedureRegistry(const []);
+      final server = await RpcHttpApp(
+        procedures: procedures,
+        observer: observer,
+        upgradeHandlers: [
+          RpcWebSocketUpgradeHandler(
+            procedures: procedures,
+            observer: observer,
+          ),
+        ],
+      ).listen(0, hostname: InternetAddress.loopbackIPv4.address);
+      addTearDown(() => server.close(force: true));
+      final socket = await WebSocket.connect(
+        'ws://${server.address.address}:${server.port}/rpc/ws',
+        protocols: const [rpcWebSocketSubprotocol],
+      );
+      addTearDown(socket.close);
+      final frames = StreamIterator<Object?>(socket);
+      const codec = RpcWebSocketFrameCodec();
+      for (final id in ['1', '2']) {
+        socket.add(
+          codec.encode(
+            RpcWebSocketCallFrame(
+              id: id,
+              kind: RpcWebSocketCallKind.unary,
+              method: 'missing.method',
+            ),
+          ),
+        );
+        expect(await frames.moveNext(), isTrue);
+      }
+
+      final [upgrade, ...calls] = observer.starts;
+      expect(upgrade.transport, RpcTransportKind.http);
+      expect(upgrade.requestId, isNotEmpty);
+      expect(calls, hasLength(2));
+      for (final call in calls) {
+        expect(call.transport, RpcTransportKind.webSocket);
+        expect(call.requestId, upgrade.requestId);
+        expect(call.remoteAddress, '127.0.0.1');
+      }
+
+      await socket.close();
+      await server.close(force: true);
+      expect(observer.ends.map((end) => end.route), contains('/rpc/ws'));
+    });
+
     test(
       'When an observer is set then it sees each call start and end',
       () async {

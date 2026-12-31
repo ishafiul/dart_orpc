@@ -239,6 +239,7 @@ final class RpcWebSocketUpgradeHandler
       options: options,
       reportError: reportError,
       observer: observer,
+      remoteAddress: request.connectionInfo.remoteAddress.address,
     );
     _connections.add(connection);
     if (!_accepting) {
@@ -339,6 +340,7 @@ final class _RpcWebSocketConnection {
     required this.codec,
     required this.options,
     required this.reportError,
+    required this.remoteAddress,
     this.observer,
   }) : _baseContext = baseContext,
        _writer = _BoundedWebSocketWriter(
@@ -356,6 +358,9 @@ final class _RpcWebSocketConnection {
   final RpcWebSocketFrameCodec codec;
   final RpcWebSocketServerOptions options;
   final RpcUpgradeErrorReporter reportError;
+
+  /// The address of the direct peer.
+  final String remoteAddress;
   final RpcObserver? observer;
   final _BoundedWebSocketWriter _writer;
   final Map<String, _ActiveServerCall> _calls = {};
@@ -580,6 +585,8 @@ final class _RpcWebSocketConnection {
           method: _baseContext.httpMethod,
           path: _baseContext.path,
           header: _baseContext.headerValue,
+          requestId: _baseContext.binding(rpcRequestIdKey),
+          remoteAddress: remoteAddress,
           rpcMethod: frame.method,
           callId: frame.id,
         ),

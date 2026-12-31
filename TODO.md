@@ -377,6 +377,9 @@ Reported as private security advisories and fixed together on 2026-12-31:
 - [x] **SEC-033 · P3 · Bug:** The trailers of a chunked body were not checked:
   any line passed, and a bare LF waited for the timeout. They follow the rules
   of a request head now (#288).
+- [x] **OBS-005 · P2 · Bug:** Logs of WebSocket calls had no client address or
+  request id, and the upgrade had the route `/unmatched`. They have the
+  address, the id of the upgrade and the real route now (#278).
 
 ## Backlog
 

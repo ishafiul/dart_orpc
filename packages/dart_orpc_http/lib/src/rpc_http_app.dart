@@ -112,6 +112,9 @@ final class RpcHttpApp {
           ?health?.readinessPath,
           ?health?.livenessPath,
           ?metrics?.path,
+          for (final handler in this.upgradeHandlers)
+            if (handler case final RpcHttpEndpointDescriptor endpoint)
+              endpoint.endpointPath,
         ],
       ),
       requests: _requests,
