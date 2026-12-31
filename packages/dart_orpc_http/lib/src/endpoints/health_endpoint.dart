@@ -72,7 +72,7 @@ final class HealthEndpoint {
       isHealthy ? HttpStatus.ok : HttpStatus.serviceUnavailable,
       {
         'status': isHealthy ? 'up' : 'down',
-        'timestamp': DateTime.now().toIso8601String(),
+        'timestamp': DateTime.now().toUtc().toIso8601String(),
       },
     );
   }

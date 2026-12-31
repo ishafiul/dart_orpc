@@ -40,7 +40,7 @@ Numbers above are examples; choose capacity from measured workload, stream count
 
 For the threat model, the native server's fixed limits and what to set before facing the internet, see [Security and Threat Model](/dart-orpc/guides/security).
 
-- `maxConcurrentRequests`: unlimited by default. Counts a request from body reading until its handler ends, even when its client left or `handlerTimeout` passed first, so handlers should watch `context.cancellation`. Excess admission returns 503 `UNAVAILABLE` before middleware. `GET` requests to the `health` paths are always let in, and those that come while a check runs share its result.
+- `maxConcurrentRequests`: unlimited by default. Counts a request from body reading until its handler ends, even when its client left or `handlerTimeout` passed first, so handlers should watch `context.cancellation`. Excess admission returns 503 `UNAVAILABLE` before middleware. `GET` and `HEAD` requests to the `health` paths are always let in, and those that come while a check runs share its result.
 - `serverOptions.maxConcurrentStreams`: 10000 when `maxConcurrentRequests` is set, else unlimited. Counts streamed responses (SSE, streamed files) and WebSocket connections, which do not count as requests while they stay open. Excess returns 503 `UNAVAILABLE`. A stream whose client left counts until its handler stops, for at most a minute.
 - `requestBodyIdleTimeout`: disabled by default; bounds time between body chunks.
 - `serverOptions.bodyTimeout`: disabled by default; bounds total body reading.
@@ -89,7 +89,7 @@ The adapter issues `X-Request-ID` and exposes `rpcRequestIdKey`. Incoming IDs ar
 
 ## Health and metrics
 
-`RpcHttpHealthOptions` defaults to `/health`. Optional `livenessPath`, `readinessPath`, `check`, and `readinessCheck` separate process health from dependencies. Checks default to a five-second deadline. Readiness also observes draining.
+`RpcHttpHealthOptions` defaults to `/health`. Optional `livenessPath`, `readinessPath`, `check`, and `readinessCheck` separate process health from dependencies. Checks default to a five-second deadline. Readiness also observes draining. They answer 200 with `{"status":"up","timestamp":…}` or 503 with `down`; the time is ISO 8601 in UTC.
 
 `RpcHttpMetricsOptions(path: '/metrics')` enables JSON process/request metrics, including active work, streams, errors, rejections, bytes, and cumulative durations. It is not a Prometheus exporter. Labels use registered route templates and a bounded unmatched label. Restrict operational endpoints at your deployment boundary as appropriate.
 

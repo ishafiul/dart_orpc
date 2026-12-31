@@ -359,6 +359,8 @@ Reported as private security advisories and fixed together on 2026-12-31:
   headers of `GET` now (#272).
 - [x] **HTTP-021 · P2 · Bug:** The rate limiter counted and refused health
   probes, so an orchestrator could restart a busy app. They pass it now (#273).
+- [x] **HTTP-022 · P3 · Bug:** The health timestamp was local time without an
+  offset. It is UTC now (#274).
 
 ## Backlog
 

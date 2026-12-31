@@ -36,7 +36,10 @@ void main() {
         expect(healthyResponse.statusCode, HttpStatus.ok);
         expect(
           jsonDecode(healthyResponse.body! as String),
-          containsPair('status', 'up'),
+          allOf(
+            containsPair('status', 'up'),
+            containsPair('timestamp', endsWith('Z')),
+          ),
         );
         expect(unhealthyResponse.statusCode, HttpStatus.serviceUnavailable);
         expect(throwingResponse.statusCode, HttpStatus.serviceUnavailable);
