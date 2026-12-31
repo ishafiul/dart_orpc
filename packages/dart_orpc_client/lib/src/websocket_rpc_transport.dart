@@ -70,7 +70,11 @@ final class WebSocketRpcTransport
     required RpcWebSocketChannel socket,
     required RpcWebSocketFrameCodec codec,
     required WebSocketReconnectPolicy? reconnect,
+    required Duration? connectTimeout,
+    required Duration? pingInterval,
   }) : _uri = uri,
+       _connectTimeout = connectTimeout,
+       _pingInterval = pingInterval,
        _headers = headers,
        _bearerTokenProvider = bearerTokenProvider,
        _codec = codec,
@@ -88,16 +92,28 @@ final class WebSocketRpcTransport
   /// on each connection, and again by [refreshBearerToken]; `null` sends no
   /// token. The server must set
   /// `RpcWebSocketServerOptions(acceptBearerTokens: true)`.
+  ///
+  /// A connection that is not open after [connectTimeout] fails with a
+  /// connection error, on each reconnect attempt too; `null` waits as long as
+  /// the platform does.
+  ///
+  /// On the Dart VM the client pings the server every [pingInterval], and
+  /// treats a connection on which no answer comes within another interval as
+  /// lost. That finds one that died silently, for example because the network
+  /// changed; `null` turns it off. Browsers do not let a page send pings, so
+  /// it does nothing there.
   static Future<WebSocketRpcTransport> connect(
     Uri uri, {
     int maxFrameBytes = 1024 * 1024,
     Map<String, Object?> headers = const {},
     RpcBearerTokenProvider? bearerTokenProvider,
     WebSocketReconnectPolicy? reconnect,
+    Duration? connectTimeout = const Duration(seconds: 10),
+    Duration? pingInterval = const Duration(seconds: 30),
   }) async {
     final codec = RpcWebSocketFrameCodec(maxFrameBytes: maxFrameBytes);
     final token = await bearerTokenProvider?.call();
-    final socket = await _open(uri, headers);
+    final socket = await _open(uri, headers, connectTimeout, pingInterval);
     if (token != null) await _authenticate(socket, codec, token);
     return WebSocketRpcTransport._(
       uri: uri,
@@ -106,6 +122,8 @@ final class WebSocketRpcTransport
       socket: socket,
       codec: codec,
       reconnect: reconnect,
+      connectTimeout: connectTimeout,
+      pingInterval: pingInterval,
     );
   }
 
@@ -114,6 +132,8 @@ final class WebSocketRpcTransport
   final RpcBearerTokenProvider? _bearerTokenProvider;
   final RpcWebSocketFrameCodec _codec;
   final WebSocketReconnectPolicy? _reconnect;
+  final Duration? _connectTimeout;
+  final Duration? _pingInterval;
   final Map<String, _PendingClientCall> _pending = {};
   final _states = StreamController<WebSocketConnectionState>.broadcast();
   final _closeSource = RpcCancellationSource();
@@ -450,7 +470,12 @@ final class WebSocketRpcTransport
         var refresh = _tokenRefreshes;
         var token = await _tokenForReconnect();
         if (_closed) return;
-        final socket = await _open(_uri, _headers);
+        final socket = await _open(
+          _uri,
+          _headers,
+          _connectTimeout,
+          _pingInterval,
+        );
         // A refresh meanwhile found no connection to give its token to.
         while (!_closed && refresh != _tokenRefreshes) {
           refresh = _tokenRefreshes;
@@ -657,6 +682,8 @@ final class WebSocketRpcTransport
   static Future<RpcWebSocketChannel> _open(
     Uri uri,
     Map<String, Object?> headers,
+    Duration? timeout,
+    Duration? pingInterval,
   ) async {
     final RpcWebSocketChannel socket;
     try {
@@ -664,9 +691,18 @@ final class WebSocketRpcTransport
         uri,
         protocols: const [rpcWebSocketSubprotocol],
         headers: headers,
+        timeout: timeout,
+        pingInterval: pingInterval,
       );
     } on ArgumentError {
       rethrow;
+    } on TimeoutException catch (error) {
+      throw RpcClientException(
+        'Failed to connect WebSocket RPC transport to $uri: no answer within '
+        '${timeout?.inMilliseconds} ms.',
+        kind: RpcClientErrorKind.connection,
+        cause: error,
+      );
     } on Object catch (error) {
       throw RpcClientException(
         'Failed to connect WebSocket RPC transport to $uri: $error',

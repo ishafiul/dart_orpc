@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'rpc_websocket_channel_stub.dart'
     if (dart.library.io) 'rpc_websocket_channel_io.dart'
     if (dart.library.js_interop) 'rpc_websocket_channel_web.dart'
@@ -51,8 +53,21 @@ abstract interface class RpcWebSocketChannel {
 /// [headers] are sent with the handshake on the VM. Browsers cannot set
 /// handshake headers, so on the web a non-empty [headers] map is rejected with
 /// an [ArgumentError] instead of being dropped silently.
+///
+/// Fails with a [TimeoutException] when the connection is not open after
+/// [timeout]. With a [pingInterval], the VM pings the server and closes a
+/// connection that does not answer within another interval. Browsers have no
+/// way to ping, so there it does nothing.
 Future<RpcWebSocketChannel> connectRpcWebSocketChannel(
   Uri uri, {
   required List<String> protocols,
   Map<String, Object?> headers = const {},
-}) => platform.connect(uri, protocols: protocols, headers: headers);
+  Duration? timeout,
+  Duration? pingInterval,
+}) => platform.connect(
+  uri,
+  protocols: protocols,
+  headers: headers,
+  timeout: timeout,
+  pingInterval: pingInterval,
+);

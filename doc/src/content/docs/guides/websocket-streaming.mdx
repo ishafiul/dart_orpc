@@ -118,6 +118,8 @@ Before attempt `n` it waits `retry.backoff(n)`, exponential with jitter, from a 
 
 The attempts start over once a connection works: the server has answered something on it, or it stayed up for `stableAfter`, 10 seconds by default. A server that accepts connections and closes them at once therefore uses up the attempts. If it closes such a connection with 1008 (policy violation), the transport gives up right away.
 
+An attempt that gets no answer within `connectTimeout`, 10 seconds by default, counts as failed. A connection can also die without a word, when the network changes or a NAT entry expires. On the Dart VM the client pings the server every `pingInterval`, 30 seconds by default, and treats the connection as lost when no answer comes within another interval. Browsers do not let a page send pings; there, a stream that is quiet for long should send events of its own, such as a heartbeat the app watches for.
+
 What happens to calls in flight when the connection drops:
 
 | Call | Outcome |

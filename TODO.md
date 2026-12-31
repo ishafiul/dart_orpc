@@ -383,6 +383,9 @@ Reported as private security advisories and fixed together on 2026-12-31:
 - [x] **DOC-002 · P2 · Docs:** Older pages said that client and bidirectional
   streams, reconnecting and the browser WebSocket client did not exist. They
   match the current features now (#287).
+- [x] **CLIENT-010 · P2 · Feature:** The WebSocket client gives up on a
+  connection that is not open after `connectTimeout`, and on the VM pings the
+  server every `pingInterval`, so it notices one that died silently (#268).
 
 ## Backlog
 
