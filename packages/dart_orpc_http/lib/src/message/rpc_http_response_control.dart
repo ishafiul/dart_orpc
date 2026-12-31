@@ -37,8 +37,9 @@ final class RpcHttpResponseControl {
       return response;
     }
     final status = statusCode ?? response.statusCode;
-    if (status < 200 || status > 599)
+    if (status < 200 || status > 599) {
       throw StateError('Invalid HTTP response status.');
+    }
     final copy = response.copyWith(
       statusCode: status,
       headers: {...response.headers, ...headers},

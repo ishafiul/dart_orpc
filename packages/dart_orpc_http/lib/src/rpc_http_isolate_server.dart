@@ -159,11 +159,12 @@ final class RpcHttpIsolateServer {
           );
         }
         final failure = server._failure;
-        if (failure != null)
+        if (failure != null) {
           Error.throwWithStackTrace(
             failure,
             server._failureStack ?? StackTrace.current,
           );
+        }
       }
       server._started = true;
       return server;
@@ -178,8 +179,9 @@ final class RpcHttpIsolateServer {
     Duration gracePeriod = const Duration(seconds: 30),
     bool force = false,
   }) {
-    if (gracePeriod < Duration.zero)
+    if (gracePeriod < Duration.zero) {
       throw ArgumentError.value(gracePeriod, 'gracePeriod');
+    }
     return _closing ??= _close(gracePeriod: gracePeriod, force: force);
   }
 

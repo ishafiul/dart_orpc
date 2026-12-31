@@ -43,9 +43,9 @@ TopologicalSortResult<T> topologicalSort<T extends Object, K extends Object>(
     return passOrder != 0 ? passOrder : left.index.compareTo(right.index);
   });
   for (final entry in nodeByKey.entries) {
-    final dependencies = dependenciesOf(
-      entry.value,
-    ).where((dependency) => !availableKeys.contains(dependency)).toSet();
+    final dependencies = dependenciesOf(entry.value)
+        .where((dependency) => !availableKeys.contains(dependency))
+        .toSet();
     dependencyCounts[entry.key] = dependencies.length;
     for (final dependency in dependencies) {
       (dependents[dependency] ??= []).add(entry.key);

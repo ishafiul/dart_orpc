@@ -701,11 +701,13 @@ final class _DtoSchemaExtractor {
     if (type is DynamicType || type.isDartCoreObject || type is InvalidType) {
       return const DtoAnyType();
     }
-    if (type.isDartCoreString || _isDateTime(type))
+    if (type.isDartCoreString || _isDateTime(type)) {
       return const DtoStringType();
+    }
     if (type.isDartCoreInt) return const DtoIntegerType();
-    if (type.isDartCoreDouble || type.isDartCoreNum)
+    if (type.isDartCoreDouble || type.isDartCoreNum) {
       return const DtoNumberType();
+    }
     if (type.isDartCoreBool) return const DtoBooleanType();
     if (type is InterfaceType) {
       if (type.isDartCoreList ||
@@ -734,8 +736,9 @@ final class _DtoSchemaExtractor {
       }
       final element = type.element;
       if (isRpcFileType(type)) return _fileType(field);
-      if (element is EnumElement)
+      if (element is EnumElement) {
         return DtoEnumType(_enumValues(element, field));
+      }
       if (isMetadataDtoType(type) ||
           (type.typeArguments.isEmpty && isDto(element))) {
         final reference = element.instantiate(

@@ -11,12 +11,13 @@ final class NativeHeaderMap extends MapBase<String, String> {
   late final Map<String, String> _map = () {
     final map = <String, String>{};
     _headers.forEach((key, values) {
-      if (values.isNotEmpty)
+      if (values.isNotEmpty) {
         // Transports send lowercase names; toLowerCase returns the same
         // string then, and keeps the lowercaseNames promise if one doesn't.
         map[key.toLowerCase()] = values.length == 1
             ? values.single
             : values.join(',');
+      }
     });
     return map;
   }();

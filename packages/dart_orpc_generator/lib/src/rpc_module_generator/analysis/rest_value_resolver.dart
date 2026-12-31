@@ -30,7 +30,8 @@ final class _RestValue {
   /// The value's JSON type, as DTO metadata describes it, for OpenAPI.
   DtoFieldType get dtoType {
     final DtoFieldType scalar = switch (kind) {
-      _RestScalarKind.string || _RestScalarKind.dateTime => const DtoStringType(),
+      _RestScalarKind.string ||
+      _RestScalarKind.dateTime => const DtoStringType(),
       _RestScalarKind.integer => const DtoIntegerType(),
       _RestScalarKind.number => const DtoNumberType(),
       _RestScalarKind.boolean => const DtoBooleanType(),
@@ -58,11 +59,8 @@ final class _RestValue {
     _RestScalarKind.dateTime =>
       asJson ? 'RestValueCodec.dateTimeText' : 'RestValueCodec.dateTime',
     _RestScalarKind.enumeration =>
-      'const RestValueCodec.oneOf({${[
-        for (final (name, jsonValue) in enumConstants)
-          "'${_escapeDartString('$jsonValue')}': "
-              '${asJson ? _jsonLiteral(jsonValue) : '$enumTypeName.$name'}',
-      ].join(', ')}})',
+      'const RestValueCodec.oneOf({${[for (final (name, jsonValue) in enumConstants) "'${_escapeDartString('$jsonValue')}': "
+            '${asJson ? _jsonLiteral(jsonValue) : '$enumTypeName.$name'}'].join(', ')}})',
   };
 
   /// The call that decodes this value from [raw], an expression of type
@@ -115,8 +113,7 @@ _RestValue? _restValueOf(
       optional || type.nullabilitySuffix == NullabilitySuffix.question;
   if (type is InterfaceType && type.isDartCoreList) {
     final element = type.typeArguments.single;
-    if (!allowList ||
-        element.nullabilitySuffix == NullabilitySuffix.question) {
+    if (!allowList || element.nullabilitySuffix == NullabilitySuffix.question) {
       return null;
     }
     final scalar = _restScalarOf(element, fail: fail);

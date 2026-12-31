@@ -582,8 +582,9 @@ FutureOr<RpcHttpApp> Function() _hangsLaterFactory(String marker) => () {
 Future<RpcHttpApp> _stuckFactory() => Completer<RpcHttpApp>().future;
 
 RpcHttpApp _partiallyFailingApp() {
-  if (Isolate.current.debugName == 'dart-orpc-http-1')
+  if (Isolate.current.debugName == 'dart-orpc-http-1') {
     throw StateError('factory failed');
+  }
   return _createApp();
 }
 

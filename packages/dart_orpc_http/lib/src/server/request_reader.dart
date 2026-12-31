@@ -87,11 +87,12 @@ final class RequestReader {
         size += utf8.encode('$name: $value\r\n').length;
       }
     });
-    if (size + 2 > limit)
+    if (size + 2 > limit) {
       throw const RpcException(
         code: RpcErrorCode.headersTooLarge,
         message: 'HTTP request headers exceed the maximum allowed size.',
       );
+    }
   }
 
   /// Whether [request] can have a body. HTTP/1.1: no Content-Length and no

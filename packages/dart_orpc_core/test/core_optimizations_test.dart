@@ -186,53 +186,50 @@ void main() {
   );
 
   group('structural JSON normalization', () {
-    test(
-      'matches round trip for JSON primitives, DTOs, unusual strings and numeric limits',
-      () {
-        final values = <Object?>[
-          {
-            'string': 'বাংলা\n"\\\ud800',
-            'null': null,
-            'bool': true,
-            'numbers': [
-              0,
-              -0.0,
-              1.0,
-              1.5,
-              9223372036854775807,
-              -9223372036854775808,
-            ],
-          },
-          {
-            'nested': [
-              _JsonValue({
-                'id': 1,
-                'list': [
-                  _JsonValue({'ok': true}),
-                ],
-              }),
-            ],
-          },
-          _JsonValue({'value': 'root DTO'}),
-          <Object?, Object?>{
-            'string-key': <Object?>[1, false],
-          },
-          {
-            'equal DTOs': [
-              _EqualJsonValue([
-                _EqualJsonValue({'ok': true}),
-              ]),
-            ],
-          },
-        ];
-        for (final value in values) {
-          expect(
-            normalizeJsonObject(value, context: 'output'),
-            jsonDecode(jsonEncode(value)),
-          );
-        }
-      },
-    );
+    test('matches round trip for JSON primitives, DTOs, unusual strings and numeric limits', () {
+      final values = <Object?>[
+        {
+          'string': 'বাংলা\n"\\\ud800',
+          'null': null,
+          'bool': true,
+          'numbers': [
+            0,
+            -0.0,
+            1.0,
+            1.5,
+            9223372036854775807,
+            -9223372036854775808,
+          ],
+        },
+        {
+          'nested': [
+            _JsonValue({
+              'id': 1,
+              'list': [
+                _JsonValue({'ok': true}),
+              ],
+            }),
+          ],
+        },
+        _JsonValue({'value': 'root DTO'}),
+        <Object?, Object?>{
+          'string-key': <Object?>[1, false],
+        },
+        {
+          'equal DTOs': [
+            _EqualJsonValue([
+              _EqualJsonValue({'ok': true}),
+            ]),
+          ],
+        },
+      ];
+      for (final value in values) {
+        expect(
+          normalizeJsonObject(value, context: 'output'),
+          jsonDecode(jsonEncode(value)),
+        );
+      }
+    });
 
     test(
       'creates independent snapshots and permits repeated noncyclic references',

@@ -106,198 +106,186 @@ void main() {
       );
     });
 
-    test(
-      'When a consumer cancels while the source is idle then the source subscription is released',
-      () async {
-        final sourceCancelled = Completer<void>();
-        late StreamController<String> source;
-        source = StreamController<String>(
-          onListen: () => source.add('first'),
-          onCancel: sourceCancelled.complete,
-        );
-        const metadata = ProcedureMetadata(
-          rpcMethod: 'events.idle',
-          controllerNamespace: 'events',
-          methodName: 'idle',
-          outputTypeCode: 'String',
-          kind: RpcProcedureKind.serverStream,
-        );
-        final idleRegistry = RpcProcedureRegistry([
-          RpcStreamProcedure<Null, String>(
-            method: metadata.rpcMethod,
-            metadata: metadata,
-            decodeInput: (_) => null,
-            encodeOutput: (output) => output,
-            handler: (_, _) => source.stream,
-          ),
-        ]);
-        final firstEvent = Completer<void>();
-        final subscription = idleRegistry
-            .dispatchStream(
-              RpcContext(headers: const {}),
-              const RpcRequest(method: 'events.idle'),
-            )
-            .listen((_) => firstEvent.complete());
-
-        await firstEvent.future;
-        await subscription.cancel();
-
-        await sourceCancelled.future.timeout(const Duration(seconds: 2));
-        expect(source.hasListener, isFalse);
-      },
-    );
-
-    test(
-      'When guards and beforeInvoke are configured then setup runs once in order',
-      () async {
-        final setupTrace = <String>[];
-        const metadata = ProcedureMetadata(
-          rpcMethod: 'events.guarded',
-          controllerNamespace: 'events',
-          methodName: 'guarded',
-          outputTypeCode: 'String',
-          kind: RpcProcedureKind.serverStream,
-        );
-        final guardedRegistry = RpcProcedureRegistry([
-          RpcStreamProcedure<JsonObject, String>(
-            method: metadata.rpcMethod,
-            metadata: metadata,
-            decodeInput: (raw) {
-              setupTrace.add('decode');
-              return expectJsonObject(raw, context: 'guarded input');
-            },
-            encodeOutput: (output) => output,
-            guards: [_TraceGuard(setupTrace)],
-            beforeInvoke: (_, _) => setupTrace.add('before'),
-            handler: (_, _) {
-              setupTrace.add('handler');
-              return Stream.value('event');
-            },
-          ),
-        ]);
-
-        final events = await guardedRegistry
-            .dispatchStream(
-              RpcContext(headers: const {}),
-              const RpcRequest(method: 'events.guarded', input: {'id': 'one'}),
-            )
-            .toList();
-
-        expect(events, ['event']);
-        expect(setupTrace, ['decode', 'guard', 'before', 'handler']);
-      },
-    );
-
-    test(
-      'When event encoding fails then the call terminates and cancels its source',
-      () async {
-        final sourceCancelled = Completer<void>();
-        late StreamController<String> source;
-        source = StreamController<String>(
-          onListen: () {
-            source
-              ..add('valid')
-              ..add('invalid')
-              ..add('ignored');
-          },
-          onCancel: sourceCancelled.complete,
-        );
-        const metadata = ProcedureMetadata(
-          rpcMethod: 'events.invalid',
-          controllerNamespace: 'events',
-          methodName: 'invalid',
-          outputTypeCode: 'String',
-          kind: RpcProcedureKind.serverStream,
-        );
-        final invalidRegistry = RpcProcedureRegistry([
-          RpcStreamProcedure<Null, String>(
-            method: metadata.rpcMethod,
-            metadata: metadata,
-            decodeInput: (_) => null,
-            encodeOutput: (output) {
-              if (output == 'invalid') {
-                throw StateError('cannot encode');
-              }
-              return output;
-            },
-            handler: (_, _) => source.stream,
-          ),
-        ]);
-
-        await expectLater(
-          invalidRegistry.dispatchStream(
+    test('When a consumer cancels while the source is idle then the source subscription is released', () async {
+      final sourceCancelled = Completer<void>();
+      late StreamController<String> source;
+      source = StreamController<String>(
+        onListen: () => source.add('first'),
+        onCancel: sourceCancelled.complete,
+      );
+      const metadata = ProcedureMetadata(
+        rpcMethod: 'events.idle',
+        controllerNamespace: 'events',
+        methodName: 'idle',
+        outputTypeCode: 'String',
+        kind: RpcProcedureKind.serverStream,
+      );
+      final idleRegistry = RpcProcedureRegistry([
+        RpcStreamProcedure<Null, String>(
+          method: metadata.rpcMethod,
+          metadata: metadata,
+          decodeInput: (_) => null,
+          encodeOutput: (output) => output,
+          handler: (_, _) => source.stream,
+        ),
+      ]);
+      final firstEvent = Completer<void>();
+      final subscription = idleRegistry
+          .dispatchStream(
             RpcContext(headers: const {}),
-            const RpcRequest(method: 'events.invalid'),
-          ),
-          emitsInOrder([
-            'valid',
-            emitsError(
-              isA<RpcException>().having(
-                (error) => error.code,
-                'code',
-                RpcErrorCode.internalError,
-              ),
-            ),
-          ]),
-        );
+            const RpcRequest(method: 'events.idle'),
+          )
+          .listen((_) => firstEvent.complete());
 
-        await sourceCancelled.future.timeout(const Duration(seconds: 2));
-      },
-    );
+      await firstEvent.future;
+      await subscription.cancel();
 
-    test(
-      'When the cancellation signal fires during production then the source is released',
-      () async {
-        final sourceStarted = Completer<void>();
-        final sourceCancelled = Completer<void>();
-        late StreamController<String> source;
-        source = StreamController<String>(
-          onListen: () {
-            source.add('first');
-            sourceStarted.complete();
+      await sourceCancelled.future.timeout(const Duration(seconds: 2));
+      expect(source.hasListener, isFalse);
+    });
+
+    test('When guards and beforeInvoke are configured then setup runs once in order', () async {
+      final setupTrace = <String>[];
+      const metadata = ProcedureMetadata(
+        rpcMethod: 'events.guarded',
+        controllerNamespace: 'events',
+        methodName: 'guarded',
+        outputTypeCode: 'String',
+        kind: RpcProcedureKind.serverStream,
+      );
+      final guardedRegistry = RpcProcedureRegistry([
+        RpcStreamProcedure<JsonObject, String>(
+          method: metadata.rpcMethod,
+          metadata: metadata,
+          decodeInput: (raw) {
+            setupTrace.add('decode');
+            return expectJsonObject(raw, context: 'guarded input');
           },
-          onCancel: sourceCancelled.complete,
-        );
-        const metadata = ProcedureMetadata(
-          rpcMethod: 'events.cancel',
-          controllerNamespace: 'events',
-          methodName: 'cancel',
-          outputTypeCode: 'String',
-          kind: RpcProcedureKind.serverStream,
-        );
-        final cancelRegistry = RpcProcedureRegistry([
-          RpcStreamProcedure<Null, String>(
-            method: metadata.rpcMethod,
-            metadata: metadata,
-            decodeInput: (_) => null,
-            encodeOutput: (output) => output,
-            handler: (_, _) => source.stream,
-          ),
-        ]);
-        final expectation = expectLater(
-          cancelRegistry.dispatchStream(
-            RpcContext(headers: const {}, cancellation: cancellation.signal),
-            const RpcRequest(method: 'events.cancel'),
-          ),
-          emitsInOrder([
-            'first',
-            emitsError(
-              isA<RpcException>().having(
-                (error) => error.code,
-                'code',
-                RpcErrorCode.cancelled,
-              ),
+          encodeOutput: (output) => output,
+          guards: [_TraceGuard(setupTrace)],
+          beforeInvoke: (_, _) => setupTrace.add('before'),
+          handler: (_, _) {
+            setupTrace.add('handler');
+            return Stream.value('event');
+          },
+        ),
+      ]);
+
+      final events = await guardedRegistry
+          .dispatchStream(
+            RpcContext(headers: const {}),
+            const RpcRequest(method: 'events.guarded', input: {'id': 'one'}),
+          )
+          .toList();
+
+      expect(events, ['event']);
+      expect(setupTrace, ['decode', 'guard', 'before', 'handler']);
+    });
+
+    test('When event encoding fails then the call terminates and cancels its source', () async {
+      final sourceCancelled = Completer<void>();
+      late StreamController<String> source;
+      source = StreamController<String>(
+        onListen: () {
+          source
+            ..add('valid')
+            ..add('invalid')
+            ..add('ignored');
+        },
+        onCancel: sourceCancelled.complete,
+      );
+      const metadata = ProcedureMetadata(
+        rpcMethod: 'events.invalid',
+        controllerNamespace: 'events',
+        methodName: 'invalid',
+        outputTypeCode: 'String',
+        kind: RpcProcedureKind.serverStream,
+      );
+      final invalidRegistry = RpcProcedureRegistry([
+        RpcStreamProcedure<Null, String>(
+          method: metadata.rpcMethod,
+          metadata: metadata,
+          decodeInput: (_) => null,
+          encodeOutput: (output) {
+            if (output == 'invalid') {
+              throw StateError('cannot encode');
+            }
+            return output;
+          },
+          handler: (_, _) => source.stream,
+        ),
+      ]);
+
+      await expectLater(
+        invalidRegistry.dispatchStream(
+          RpcContext(headers: const {}),
+          const RpcRequest(method: 'events.invalid'),
+        ),
+        emitsInOrder([
+          'valid',
+          emitsError(
+            isA<RpcException>().having(
+              (error) => error.code,
+              'code',
+              RpcErrorCode.internalError,
             ),
-          ]),
-        );
+          ),
+        ]),
+      );
 
-        await sourceStarted.future;
-        cancellation.cancel();
+      await sourceCancelled.future.timeout(const Duration(seconds: 2));
+    });
 
-        await expectation.timeout(const Duration(seconds: 2));
-        await sourceCancelled.future.timeout(const Duration(seconds: 2));
-      },
-    );
+    test('When the cancellation signal fires during production then the source is released', () async {
+      final sourceStarted = Completer<void>();
+      final sourceCancelled = Completer<void>();
+      late StreamController<String> source;
+      source = StreamController<String>(
+        onListen: () {
+          source.add('first');
+          sourceStarted.complete();
+        },
+        onCancel: sourceCancelled.complete,
+      );
+      const metadata = ProcedureMetadata(
+        rpcMethod: 'events.cancel',
+        controllerNamespace: 'events',
+        methodName: 'cancel',
+        outputTypeCode: 'String',
+        kind: RpcProcedureKind.serverStream,
+      );
+      final cancelRegistry = RpcProcedureRegistry([
+        RpcStreamProcedure<Null, String>(
+          method: metadata.rpcMethod,
+          metadata: metadata,
+          decodeInput: (_) => null,
+          encodeOutput: (output) => output,
+          handler: (_, _) => source.stream,
+        ),
+      ]);
+      final expectation = expectLater(
+        cancelRegistry.dispatchStream(
+          RpcContext(headers: const {}, cancellation: cancellation.signal),
+          const RpcRequest(method: 'events.cancel'),
+        ),
+        emitsInOrder([
+          'first',
+          emitsError(
+            isA<RpcException>().having(
+              (error) => error.code,
+              'code',
+              RpcErrorCode.cancelled,
+            ),
+          ),
+        ]),
+      );
+
+      await sourceStarted.future;
+      cancellation.cancel();
+
+      await expectation.timeout(const Duration(seconds: 2));
+      await sourceCancelled.future.timeout(const Duration(seconds: 2));
+    });
 
     test('When a source is empty then the call completes without events', () {
       const metadata = ProcedureMetadata(
@@ -377,92 +365,86 @@ void main() {
       );
     });
 
-    test(
-      'When cancellation happens while the handler is active then its result is discarded',
-      () async {
-        final cancellation = RpcCancellationSource();
-        final handlerStarted = Completer<void>();
-        final releaseHandler = Completer<void>();
-        const metadata = ProcedureMetadata(
-          rpcMethod: 'events.slow',
-          controllerNamespace: 'events',
-          methodName: 'slow',
-          outputTypeCode: 'String',
-        );
-        final registry = RpcProcedureRegistry([
-          RpcUnaryProcedure<Null, String>(
-            method: metadata.rpcMethod,
-            metadata: metadata,
-            decodeInput: (_) => null,
-            encodeOutput: (output) => output,
-            handler: (_, _) async {
-              handlerStarted.complete();
-              await releaseHandler.future;
-              return 'too late';
-            },
-          ),
-        ]);
-        final result = registry.dispatchUnary(
-          RpcContext(headers: const {}, cancellation: cancellation.signal),
-          const RpcRequest(method: 'events.slow'),
-        );
+    test('When cancellation happens while the handler is active then its result is discarded', () async {
+      final cancellation = RpcCancellationSource();
+      final handlerStarted = Completer<void>();
+      final releaseHandler = Completer<void>();
+      const metadata = ProcedureMetadata(
+        rpcMethod: 'events.slow',
+        controllerNamespace: 'events',
+        methodName: 'slow',
+        outputTypeCode: 'String',
+      );
+      final registry = RpcProcedureRegistry([
+        RpcUnaryProcedure<Null, String>(
+          method: metadata.rpcMethod,
+          metadata: metadata,
+          decodeInput: (_) => null,
+          encodeOutput: (output) => output,
+          handler: (_, _) async {
+            handlerStarted.complete();
+            await releaseHandler.future;
+            return 'too late';
+          },
+        ),
+      ]);
+      final result = registry.dispatchUnary(
+        RpcContext(headers: const {}, cancellation: cancellation.signal),
+        const RpcRequest(method: 'events.slow'),
+      );
 
-        await handlerStarted.future;
-        cancellation.cancel();
-        releaseHandler.complete();
+      await handlerStarted.future;
+      cancellation.cancel();
+      releaseHandler.complete();
 
-        await expectLater(
-          result,
-          throwsA(
-            isA<RpcException>().having(
-              (error) => error.code,
-              'code',
-              RpcErrorCode.cancelled,
-            ),
+      await expectLater(
+        result,
+        throwsA(
+          isA<RpcException>().having(
+            (error) => error.code,
+            'code',
+            RpcErrorCode.cancelled,
           ),
-        );
-      },
-    );
+        ),
+      );
+    });
   });
 
-  test(
-    'Given unary and stream procedures When names collide then registration fails',
-    () {
-      const unaryMetadata = ProcedureMetadata(
-        rpcMethod: 'events.same',
-        controllerNamespace: 'events',
-        methodName: 'sameUnary',
-        outputTypeCode: 'String',
-      );
-      const streamMetadata = ProcedureMetadata(
-        rpcMethod: 'events.same',
-        controllerNamespace: 'events',
-        methodName: 'sameStream',
-        outputTypeCode: 'String',
-        kind: RpcProcedureKind.serverStream,
-      );
+  test('Given unary and stream procedures When names collide then registration fails', () {
+    const unaryMetadata = ProcedureMetadata(
+      rpcMethod: 'events.same',
+      controllerNamespace: 'events',
+      methodName: 'sameUnary',
+      outputTypeCode: 'String',
+    );
+    const streamMetadata = ProcedureMetadata(
+      rpcMethod: 'events.same',
+      controllerNamespace: 'events',
+      methodName: 'sameStream',
+      outputTypeCode: 'String',
+      kind: RpcProcedureKind.serverStream,
+    );
 
-      expect(
-        () => RpcProcedureRegistry([
-          RpcUnaryProcedure<Null, String>(
-            method: unaryMetadata.rpcMethod,
-            metadata: unaryMetadata,
-            decodeInput: (_) => null,
-            encodeOutput: (output) => output,
-            handler: (_, _) => 'one',
-          ),
-          RpcStreamProcedure<Null, String>(
-            method: streamMetadata.rpcMethod,
-            metadata: streamMetadata,
-            decodeInput: (_) => null,
-            encodeOutput: (output) => output,
-            handler: (_, _) => Stream.value('one'),
-          ),
-        ]),
-        throwsStateError,
-      );
-    },
-  );
+    expect(
+      () => RpcProcedureRegistry([
+        RpcUnaryProcedure<Null, String>(
+          method: unaryMetadata.rpcMethod,
+          metadata: unaryMetadata,
+          decodeInput: (_) => null,
+          encodeOutput: (output) => output,
+          handler: (_, _) => 'one',
+        ),
+        RpcStreamProcedure<Null, String>(
+          method: streamMetadata.rpcMethod,
+          metadata: streamMetadata,
+          decodeInput: (_) => null,
+          encodeOutput: (output) => output,
+          handler: (_, _) => Stream.value('one'),
+        ),
+      ]),
+      throwsStateError,
+    );
+  });
 }
 
 final class _TraceGuard implements RpcGuard {

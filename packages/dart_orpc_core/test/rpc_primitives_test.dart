@@ -32,118 +32,97 @@ void main() {
       },
     );
 
-    test(
-      'When normalizeJsonObject receives nested toJson values then it canonicalizes them',
-      () {
-        final normalized = normalizeJsonObject({
-          'items': [const _NestedJsonValue(id: '1')],
-        }, context: 'test payload');
+    test('When normalizeJsonObject receives nested toJson values then it canonicalizes them', () {
+      final normalized = normalizeJsonObject({
+        'items': [const _NestedJsonValue(id: '1')],
+      }, context: 'test payload');
 
-        expect(normalized, {
-          'items': [
-            {'id': '1'},
-          ],
-        });
-      },
-    );
+      expect(normalized, {
+        'items': [
+          {'id': '1'},
+        ],
+      });
+    });
 
-    test(
-      'When expectNoRpcInput receives null or an empty object then it accepts the payload',
-      () {
-        expect(expectNoRpcInput(null, context: 'health.check'), isNull);
-        expect(expectNoRpcInput(const {}, context: 'health.check'), isNull);
-      },
-    );
+    test('When expectNoRpcInput receives null or an empty object then it accepts the payload', () {
+      expect(expectNoRpcInput(null, context: 'health.check'), isNull);
+      expect(expectNoRpcInput(const {}, context: 'health.check'), isNull);
+    });
 
-    test(
-      'When expectNoRpcInput receives a non-empty payload then it throws bad request',
-      () {
-        expect(
-          () => expectNoRpcInput({
-            'unexpected': true,
-          }, context: 'RPC method "health.check"'),
-          throwsA(
-            isA<RpcException>()
-                .having((error) => error.code, 'code', RpcErrorCode.badRequest)
-                .having(
-                  (error) => error.message,
-                  'message',
-                  'RPC method "health.check" does not accept input.',
-                ),
+    test('When expectNoRpcInput receives a non-empty payload then it throws bad request', () {
+      expect(
+        () => expectNoRpcInput({
+          'unexpected': true,
+        }, context: 'RPC method "health.check"'),
+        throwsA(
+          isA<RpcException>()
+              .having((error) => error.code, 'code', RpcErrorCode.badRequest)
+              .having(
+                (error) => error.message,
+                'message',
+                'RPC method "health.check" does not accept input.',
+              ),
+        ),
+      );
+    });
+
+    test('When expectStringField requires a non-empty value then it rejects blanks', () {
+      expect(
+        () => expectStringField({'id': '   '}, 'id', nonEmpty: true),
+        throwsA(
+          isA<RpcException>().having(
+            (error) => error.message,
+            'message',
+            'Field "id" must not be empty.',
           ),
-        );
-      },
-    );
-
-    test(
-      'When expectStringField requires a non-empty value then it rejects blanks',
-      () {
-        expect(
-          () => expectStringField({'id': '   '}, 'id', nonEmpty: true),
-          throwsA(
-            isA<RpcException>().having(
-              (error) => error.message,
-              'message',
-              'Field "id" must not be empty.',
-            ),
-          ),
-        );
-      },
-    );
+        ),
+      );
+    });
   });
 
   group('Given RpcRequest parsing', () {
-    test(
-      'When RpcRequest.fromJson receives a valid payload then it preserves method and input',
-      () {
-        final request = RpcRequest.fromJson({
-          'method': 'user.getById',
-          'input': {'id': '1'},
-        });
+    test('When RpcRequest.fromJson receives a valid payload then it preserves method and input', () {
+      final request = RpcRequest.fromJson({
+        'method': 'user.getById',
+        'input': {'id': '1'},
+      });
 
-        expect(request.method, 'user.getById');
-        expect(request.input, {'id': '1'});
-        expect(request.toJson(), {
-          'method': 'user.getById',
-          'input': {'id': '1'},
-        });
-      },
-    );
+      expect(request.method, 'user.getById');
+      expect(request.input, {'id': '1'});
+      expect(request.toJson(), {
+        'method': 'user.getById',
+        'input': {'id': '1'},
+      });
+    });
 
-    test(
-      'When RpcRequest.fromJson receives a blank method then it throws bad request',
-      () {
-        expect(
-          () => RpcRequest.fromJson({'method': '   '}),
-          throwsA(
-            isA<RpcException>().having(
-              (error) => error.message,
-              'message',
-              'RPC request "method" must be a non-empty string.',
-            ),
+    test('When RpcRequest.fromJson receives a blank method then it throws bad request', () {
+      expect(
+        () => RpcRequest.fromJson({'method': '   '}),
+        throwsA(
+          isA<RpcException>().having(
+            (error) => error.message,
+            'message',
+            'RPC request "method" must be a non-empty string.',
           ),
-        );
-      },
-    );
+        ),
+      );
+    });
   });
 
   group('Given RPC response primitives', () {
-    test(
-      'When serializing success and error envelopes then they match the wire format',
-      () {
-        const success = RpcSuccessResponse(data: {'id': '1'});
-        const error = RpcErrorResponse(
-          error: RpcErrorBody(code: 'NOT_FOUND', message: 'missing'),
-        );
+    test('When serializing success and error envelopes then they match the wire format', () {
+      const success = RpcSuccessResponse(data: {'id': '1'});
+      const error = RpcErrorResponse(
+        error: RpcErrorBody(code: 'NOT_FOUND', message: 'missing'),
+      );
 
-        expect(success.toJson(), {
-          'data': {'id': '1'},
-        });
-        expect(error.toJson(), {
-          'error': {'code': 'NOT_FOUND', 'message': 'missing'},
-        });
-      },
-    );
+      expect(success.toJson(), {
+        'data': {'id': '1'},
+      });
+      expect(error.toJson(), {
+        'error': {'code': 'NOT_FOUND', 'message': 'missing'},
+      });
+    });
   });
 
   group('Given RPC error metadata', () {
@@ -152,40 +131,34 @@ void main() {
       expect(RpcErrorCode.tryParseWireName('UNKNOWN'), isNull);
     });
 
-    test(
-      'When using RpcException factories then status, response, and string output stay aligned',
-      () {
-        final error = RpcException.notFound('User missing.');
+    test('When using RpcException factories then status, response, and string output stay aligned', () {
+      final error = RpcException.notFound('User missing.');
 
-        expect(error.statusCode, 404);
-        expect(error.toResponse().toJson(), {
-          'error': {'code': 'NOT_FOUND', 'message': 'User missing.'},
-        });
-        expect(error.toString(), 'RpcException(NOT_FOUND): User missing.');
-      },
-    );
+      expect(error.statusCode, 404);
+      expect(error.toResponse().toJson(), {
+        'error': {'code': 'NOT_FOUND', 'message': 'User missing.'},
+      });
+      expect(error.toString(), 'RpcException(NOT_FOUND): User missing.');
+    });
   });
 
   group('Given error details', () {
-    test(
-      'When a const exception carries details then the error object includes them',
-      () {
-        const error = RpcException(
-          code: RpcErrorCode.conflict,
-          message: 'Todo exists.',
-          details: {'todoId': 7},
-        );
+    test('When a const exception carries details then the error object includes them', () {
+      const error = RpcException(
+        code: RpcErrorCode.conflict,
+        message: 'Todo exists.',
+        details: {'todoId': 7},
+      );
 
-        expect(error.details, {'todoId': 7});
-        expect(error.toResponse().toJson(), {
-          'error': {
-            'code': 'CONFLICT',
-            'message': 'Todo exists.',
-            'details': {'todoId': 7},
-          },
-        });
-      },
-    );
+      expect(error.details, {'todoId': 7});
+      expect(error.toResponse().toJson(), {
+        'error': {
+          'code': 'CONFLICT',
+          'message': 'Todo exists.',
+          'details': {'todoId': 7},
+        },
+      });
+    });
 
     test(
       'When details are absent or empty then the error object omits them',
@@ -283,62 +256,56 @@ void main() {
       expect(merged.require(traceKey), 'trace-1');
     });
 
-    test(
-      'When constructing RpcContext with only headers then it defaults to POST /rpc',
-      () {
-        final headers = {'accept': 'application/json'};
-        final attributes = <String, Object?>{'tenant': 'acme'};
-        final context = RpcContext(headers: headers, attributes: attributes);
+    test('When constructing RpcContext with only headers then it defaults to POST /rpc', () {
+      final headers = {'accept': 'application/json'};
+      final attributes = <String, Object?>{'tenant': 'acme'};
+      final context = RpcContext(headers: headers, attributes: attributes);
 
-        headers['accept'] = 'text/plain';
-        attributes['tenant'] = 'changed';
+      headers['accept'] = 'text/plain';
+      attributes['tenant'] = 'changed';
 
-        expect(context.httpMethod, 'POST');
-        expect(context.path, '/rpc');
-        expect(context.headers, {'accept': 'application/json'});
-        expect(context.attributes, {'tenant': 'acme'});
-        expect(
-          () => context.attributes['tenant'] = 'changed',
-          throwsUnsupportedError,
-        );
+      expect(context.httpMethod, 'POST');
+      expect(context.path, '/rpc');
+      expect(context.headers, {'accept': 'application/json'});
+      expect(context.attributes, {'tenant': 'acme'});
+      expect(
+        () => context.attributes['tenant'] = 'changed',
+        throwsUnsupportedError,
+      );
 
-        final copied = context.copyWith(
-          headers: const {'authorization': 'Bearer token'},
-          httpMethod: 'GET',
-          path: '/events',
-          attributes: const {'tenant': 'beta'},
-        );
-        expect(copied.headers, {'authorization': 'Bearer token'});
-        expect(copied.httpMethod, 'GET');
-        expect(copied.path, '/events');
-        expect(copied.attributes, {'tenant': 'beta'});
-      },
-    );
+      final copied = context.copyWith(
+        headers: const {'authorization': 'Bearer token'},
+        httpMethod: 'GET',
+        path: '/events',
+        attributes: const {'tenant': 'beta'},
+      );
+      expect(copied.headers, {'authorization': 'Bearer token'});
+      expect(copied.httpMethod, 'GET');
+      expect(copied.path, '/events');
+      expect(copied.attributes, {'tenant': 'beta'});
+    });
 
-    test(
-      'When copyWith omits values then it preserves every field and cancellation signal',
-      () {
-        final cancellation = RpcCancellationSource();
-        final context = RpcContext(
-          headers: const {'x-request-id': 'one'},
-          httpMethod: 'PATCH',
-          path: '/items/one',
-          attributes: const {'tenant': 'acme'},
-          cancellation: cancellation.signal,
-        );
+    test('When copyWith omits values then it preserves every field and cancellation signal', () {
+      final cancellation = RpcCancellationSource();
+      final context = RpcContext(
+        headers: const {'x-request-id': 'one'},
+        httpMethod: 'PATCH',
+        path: '/items/one',
+        attributes: const {'tenant': 'acme'},
+        cancellation: cancellation.signal,
+      );
 
-        final copied = context.copyWith();
+      final copied = context.copyWith();
 
-        expect(copied.headers, context.headers);
-        expect(copied.headers, same(context.headers));
-        expect(copied.httpMethod, context.httpMethod);
-        expect(copied.path, context.path);
-        expect(copied.attributes, context.attributes);
-        expect(copied.attributes, same(context.attributes));
-        expect(copied.bindings, context.bindings);
-        expect(copied.cancellation, same(cancellation.signal));
-      },
-    );
+      expect(copied.headers, context.headers);
+      expect(copied.headers, same(context.headers));
+      expect(copied.httpMethod, context.httpMethod);
+      expect(copied.path, context.path);
+      expect(copied.attributes, context.attributes);
+      expect(copied.attributes, same(context.attributes));
+      expect(copied.bindings, context.bindings);
+      expect(copied.cancellation, same(cancellation.signal));
+    });
 
     test(
       'When replacing context maps then copyWith snapshots caller ownership',
@@ -367,43 +334,40 @@ void main() {
   });
 
   group('Given procedure custom metadata', () {
-    test(
-      'When custom metadata is stored then keyed lookups return the matching value maps',
-      () {
-        const procedure = ProcedureMetadata(
-          rpcMethod: 'todo.list',
-          controllerNamespace: 'todo',
-          methodName: 'list',
-          outputTypeCode: 'TodoListResponseDto',
-          customMetadata: [
-            ProcedureCustomMetadata(
-              key: 'permissions',
-              value: {
-                'allOf': ['tenant.active'],
-              },
-            ),
-            ProcedureCustomMetadata(
-              key: 'permissions',
-              value: {
-                'anyOf': ['todo.read', 'todo.admin'],
-              },
-            ),
-            ProcedureCustomMetadata(key: 'rateLimit', value: {'limit': 10}),
-          ],
-        );
+    test('When custom metadata is stored then keyed lookups return the matching value maps', () {
+      const procedure = ProcedureMetadata(
+        rpcMethod: 'todo.list',
+        controllerNamespace: 'todo',
+        methodName: 'list',
+        outputTypeCode: 'TodoListResponseDto',
+        customMetadata: [
+          ProcedureCustomMetadata(
+            key: 'permissions',
+            value: {
+              'allOf': ['tenant.active'],
+            },
+          ),
+          ProcedureCustomMetadata(
+            key: 'permissions',
+            value: {
+              'anyOf': ['todo.read', 'todo.admin'],
+            },
+          ),
+          ProcedureCustomMetadata(key: 'rateLimit', value: {'limit': 10}),
+        ],
+      );
 
-        expect(procedure.firstMetadataValue('rateLimit'), {'limit': 10});
-        expect(procedure.firstMetadataValue('missing'), isNull);
-        expect(procedure.metadataValues('permissions'), [
-          {
-            'allOf': ['tenant.active'],
-          },
-          {
-            'anyOf': ['todo.read', 'todo.admin'],
-          },
-        ]);
-      },
-    );
+      expect(procedure.firstMetadataValue('rateLimit'), {'limit': 10});
+      expect(procedure.firstMetadataValue('missing'), isNull);
+      expect(procedure.metadataValues('permissions'), [
+        {
+          'allOf': ['tenant.active'],
+        },
+        {
+          'anyOf': ['todo.read', 'todo.admin'],
+        },
+      ]);
+    });
 
     test('When using every public factory then codes remain aligned', () {
       expect(RpcException.unauthorized('auth').code, RpcErrorCode.unauthorized);
@@ -436,129 +400,110 @@ void main() {
       ],
     );
 
-    test(
-      'When invoke succeeds then it decodes input, calls the handler, and encodes output',
-      () async {
-        final procedure = RpcProcedure<JsonObject, String>(
-          method: 'user.echo',
-          metadata: procedureMetadata,
-          decodeInput: (rawInput) =>
-              expectJsonObject(rawInput, context: 'user.echo input'),
-          encodeOutput: (output) => {'value': output},
-          handler: (receivedContext, input) async {
-            expect(receivedContext.headers['x-trace-id'], 'trace-1');
-            return input['id'] as String;
-          },
-        );
+    test('When invoke succeeds then it decodes input, calls the handler, and encodes output', () async {
+      final procedure = RpcProcedure<JsonObject, String>(
+        method: 'user.echo',
+        metadata: procedureMetadata,
+        decodeInput: (rawInput) =>
+            expectJsonObject(rawInput, context: 'user.echo input'),
+        encodeOutput: (output) => {'value': output},
+        handler: (receivedContext, input) async {
+          expect(receivedContext.headers['x-trace-id'], 'trace-1');
+          return input['id'] as String;
+        },
+      );
 
-        final result = await procedure.invoke(context, {'id': '1'});
+      final result = await procedure.invoke(context, {'id': '1'});
 
-        expect(result, {'value': '1'});
-      },
-    );
+      expect(result, {'value': '1'});
+    });
 
-    test(
-      'When beforeInvoke is configured then it runs before the controller handler',
-      () async {
-        final callOrder = <String>[];
-        final procedure = RpcProcedure<JsonObject, JsonObject>(
-          method: 'user.guarded',
-          metadata: procedureMetadata,
-          decodeInput: (rawInput) =>
-              expectJsonObject(rawInput, context: 'user.guarded input'),
-          encodeOutput: (output) => output,
-          beforeInvoke: (receivedContext, input) async {
-            expect(receivedContext.headers['x-trace-id'], 'trace-1');
-            expect(input['id'], '1');
-            callOrder.add('beforeInvoke');
-          },
-          handler: (_, input) async {
-            callOrder.add('handler');
-            return input;
-          },
-        );
+    test('When beforeInvoke is configured then it runs before the controller handler', () async {
+      final callOrder = <String>[];
+      final procedure = RpcProcedure<JsonObject, JsonObject>(
+        method: 'user.guarded',
+        metadata: procedureMetadata,
+        decodeInput: (rawInput) =>
+            expectJsonObject(rawInput, context: 'user.guarded input'),
+        encodeOutput: (output) => output,
+        beforeInvoke: (receivedContext, input) async {
+          expect(receivedContext.headers['x-trace-id'], 'trace-1');
+          expect(input['id'], '1');
+          callOrder.add('beforeInvoke');
+        },
+        handler: (_, input) async {
+          callOrder.add('handler');
+          return input;
+        },
+      );
 
-        final result = await procedure.invoke(context, {'id': '1'});
+      final result = await procedure.invoke(context, {'id': '1'});
 
-        expect(result, {'id': '1'});
-        expect(callOrder, ['beforeInvoke', 'handler']);
-      },
-    );
+      expect(result, {'id': '1'});
+      expect(callOrder, ['beforeInvoke', 'handler']);
+    });
 
-    test(
-      'When runRpcGuards is called then it executes guards in order with the resolved procedure metadata',
-      () async {
-        final calls = <String>[];
+    test('When runRpcGuards is called then it executes guards in order with the resolved procedure metadata', () async {
+      final calls = <String>[];
 
-        await runRpcGuards(
-          [_RecordingGuard(calls, 'first'), _RecordingGuard(calls, 'second')],
-          rpcContext: context,
-          procedure: procedureMetadata,
-          input: const {'id': '1'},
-        );
+      await runRpcGuards(
+        [_RecordingGuard(calls, 'first'), _RecordingGuard(calls, 'second')],
+        rpcContext: context,
+        procedure: procedureMetadata,
+        input: const {'id': '1'},
+      );
 
-        expect(calls, [
-          'first:user.echo:trace-1:AuthGuard:tenant.active',
-          'second:user.echo:trace-1:AuthGuard:tenant.active',
-        ]);
-      },
-    );
+      expect(calls, [
+        'first:user.echo:trace-1:AuthGuard:tenant.active',
+        'second:user.echo:trace-1:AuthGuard:tenant.active',
+      ]);
+    });
 
-    test(
-      'When decodeInput throws a non-RpcException then invoke wraps it as bad request',
-      () async {
-        final procedure = RpcProcedure<Object?, Object?>(
-          method: 'user.decode',
-          metadata: procedureMetadata,
-          decodeInput: (_) => throw StateError('bad input'),
-          encodeOutput: (output) => output,
-          handler: (_, input) async => input,
-        );
+    test('When decodeInput throws a non-RpcException then invoke wraps it as bad request', () async {
+      final procedure = RpcProcedure<Object?, Object?>(
+        method: 'user.decode',
+        metadata: procedureMetadata,
+        decodeInput: (_) => throw StateError('bad input'),
+        encodeOutput: (output) => output,
+        handler: (_, input) async => input,
+      );
 
-        await expectLater(
-          () => procedure.invoke(context, {'id': '1'}),
-          throwsA(
-            isA<RpcException>()
-                .having((error) => error.code, 'code', RpcErrorCode.badRequest)
-                .having(
-                  (error) => error.message,
-                  'message',
-                  'Failed to decode RPC input for "user.decode".',
-                ),
-          ),
-        );
-      },
-    );
+      await expectLater(
+        () => procedure.invoke(context, {'id': '1'}),
+        throwsA(
+          isA<RpcException>()
+              .having((error) => error.code, 'code', RpcErrorCode.badRequest)
+              .having(
+                (error) => error.message,
+                'message',
+                'Failed to decode RPC input for "user.decode".',
+              ),
+        ),
+      );
+    });
 
-    test(
-      'When encodeOutput throws a non-RpcException then invoke wraps it as internal error',
-      () async {
-        final procedure = RpcProcedure<Object?, Object?>(
-          method: 'user.encode',
-          metadata: procedureMetadata,
-          decodeInput: (rawInput) => rawInput,
-          encodeOutput: (_) => throw StateError('bad output'),
-          handler: (_, input) async => input,
-        );
+    test('When encodeOutput throws a non-RpcException then invoke wraps it as internal error', () async {
+      final procedure = RpcProcedure<Object?, Object?>(
+        method: 'user.encode',
+        metadata: procedureMetadata,
+        decodeInput: (rawInput) => rawInput,
+        encodeOutput: (_) => throw StateError('bad output'),
+        handler: (_, input) async => input,
+      );
 
-        await expectLater(
-          () => procedure.invoke(context, {'id': '1'}),
-          throwsA(
-            isA<RpcException>()
-                .having(
-                  (error) => error.code,
-                  'code',
-                  RpcErrorCode.internalError,
-                )
-                .having(
-                  (error) => error.message,
-                  'message',
-                  'Failed to encode RPC response for "user.encode".',
-                ),
-          ),
-        );
-      },
-    );
+      await expectLater(
+        () => procedure.invoke(context, {'id': '1'}),
+        throwsA(
+          isA<RpcException>()
+              .having((error) => error.code, 'code', RpcErrorCode.internalError)
+              .having(
+                (error) => error.message,
+                'message',
+                'Failed to encode RPC response for "user.encode".',
+              ),
+        ),
+      );
+    });
   });
 }
 

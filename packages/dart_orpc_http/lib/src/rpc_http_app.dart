@@ -377,10 +377,11 @@ final class RpcHttpApp {
     bool shared,
     RpcHttpTls? tls,
   ) async {
-    if (!_requests.isAccepting)
+    if (!_requests.isAccepting) {
       throw StateError(
         'This app has been shut down. Create another app to listen again.',
       );
+    }
     if (_server != null || _listenPending) {
       throw StateError('This app is already listening.');
     }

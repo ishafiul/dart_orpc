@@ -101,8 +101,9 @@ void main() {
       );
       expect(response.statusCode, expected);
       expect(response.headers['vary'], contains('Origin'));
-      if (origin.contains('evil'))
+      if (origin.contains('evil')) {
         expect(response.headers['access-control-allow-origin'], isNull);
+      }
     }
     expect(calls, 0);
     final response = await handler(
@@ -328,13 +329,14 @@ void main() {
       );
       expect(response.statusCode, status, reason: range);
       expect(response.headers['content-range'], contentRange);
-      if (response.isStreaming)
+      if (response.isStreaming) {
         expect(
           await utf8.decodeStream(
             (response.content as RpcStreamingHttpBody).chunks,
           ),
           text,
         );
+      }
     }
     final stale = await handler(
       const RpcHttpRequest(

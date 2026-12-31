@@ -21,9 +21,8 @@ dependencies:
   http: ^1.0.0
 ''');
       await Directory.fromUri(sandbox.uri.resolve('bin/')).create();
-      await File.fromUri(
-        sandbox.uri.resolve('bin/server.dart'),
-      ).writeAsString('void main() {}');
+      await File.fromUri(sandbox.uri.resolve('bin/server.dart'))
+          .writeAsString('void main() {}');
 
       final project = await DartOrpcProject.discover(
         currentDirectory: sandbox.parent,
@@ -52,9 +51,8 @@ dependencies:
   dart_orpc: ^0.1.0
 ''');
       await Directory.fromUri(sandbox.uri.resolve('bin/')).create();
-      await File.fromUri(
-        sandbox.uri.resolve('bin/server.dart'),
-      ).writeAsString('void main() {}');
+      await File.fromUri(sandbox.uri.resolve('bin/server.dart'))
+          .writeAsString('void main() {}');
 
       final project = await DartOrpcProject.discover(
         currentDirectory: sandbox.parent,
@@ -83,9 +81,8 @@ dependencies:
   dart_orpc: ^0.1.0
 ''');
       await Directory.fromUri(sandbox.uri.resolve('bin/')).create();
-      await File.fromUri(
-        sandbox.uri.resolve('bin/server.dart'),
-      ).writeAsString('void main() {}');
+      await File.fromUri(sandbox.uri.resolve('bin/server.dart'))
+          .writeAsString('void main() {}');
 
       final project = await DartOrpcProject.discover(
         currentDirectory: sandbox.parent,

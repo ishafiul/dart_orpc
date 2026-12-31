@@ -668,8 +668,9 @@ final class RustHttpServer extends Stream<HttpRequest>
   }) {
     if (!isOpen) return;
     final start = _start(id, status, kind);
-    if (protocol != null)
+    if (protocol != null) {
       _writer.headerLine('sec-websocket-protocol', protocol);
+    }
     _writer.finish(start, body);
     _queued();
   }
