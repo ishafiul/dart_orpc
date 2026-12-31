@@ -1,3 +1,11 @@
+## 0.1.0-dev.24
+
+> Note: This release has breaking changes.
+
+ - **FIX**(http): count requests until their handler ends, and streams apart.
+ - **FIX**(websocket): bound what one connection can make the server run and hold.
+ - **BREAKING** **FIX**(http): give guards the input of REST and SSE calls.
+
 ## 0.1.0-dev.23
 
  - Update a dependency to the latest release.

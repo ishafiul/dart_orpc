@@ -3,6 +3,69 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-31
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - [`dart_orpc_core` - `v0.1.0-dev.16`](#dart_orpc_core---v010-dev16)
+ - [`dart_orpc_generator` - `v0.1.0-dev.22`](#dart_orpc_generator---v010-dev22)
+ - [`dart_orpc_http` - `v0.1.0-dev.24`](#dart_orpc_http---v010-dev24)
+
+Packages with other changes:
+
+ - [`dart_orpc_websocket` - `v0.1.0-dev.25`](#dart_orpc_websocket---v010-dev25)
+ - [`rust_http` - `v0.1.0-dev.14`](#rust_http---v010-dev14)
+ - [`dart_orpc` - `v0.1.0-dev.26`](#dart_orpc---v010-dev26)
+ - [`dart_orpc_auth` - `v0.1.0-dev.6`](#dart_orpc_auth---v010-dev6)
+ - [`dart_orpc_client` - `v0.1.0-dev.17`](#dart_orpc_client---v010-dev17)
+ - [`dart_orpc_contract` - `v0.1.0-dev.7`](#dart_orpc_contract---v010-dev7)
+ - [`dart_orpc_luthor` - `v0.1.0-dev.16`](#dart_orpc_luthor---v010-dev16)
+ - [`dart_orpc_openapi` - `v0.1.0-dev.17`](#dart_orpc_openapi---v010-dev17)
+ - [`dart_orpc_logger` - `v0.1.0-dev.14`](#dart_orpc_logger---v010-dev14)
+
+Packages with dependency updates only:
+
+> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
+
+ - `dart_orpc` - `v0.1.0-dev.26`
+ - `dart_orpc_auth` - `v0.1.0-dev.6`
+ - `dart_orpc_client` - `v0.1.0-dev.17`
+ - `dart_orpc_contract` - `v0.1.0-dev.7`
+ - `dart_orpc_luthor` - `v0.1.0-dev.16`
+ - `dart_orpc_openapi` - `v0.1.0-dev.17`
+ - `dart_orpc_logger` - `v0.1.0-dev.14`
+
+---
+
+#### `dart_orpc_core` - `v0.1.0-dev.16`
+
+ - **FIX**(websocket): bound what one connection can make the server run and hold.
+ - **BREAKING** **FIX**(http): give guards the input of REST and SSE calls.
+
+#### `dart_orpc_generator` - `v0.1.0-dev.22`
+
+ - **BREAKING** **FIX**(http): give guards the input of REST and SSE calls.
+
+#### `dart_orpc_http` - `v0.1.0-dev.24`
+
+ - **FIX**(http): count requests until their handler ends, and streams apart.
+ - **FIX**(websocket): bound what one connection can make the server run and hold.
+ - **BREAKING** **FIX**(http): give guards the input of REST and SSE calls.
+
+#### `dart_orpc_websocket` - `v0.1.0-dev.25`
+
+ - **FIX**(websocket): bound what one connection can make the server run and hold.
+
+#### `rust_http` - `v0.1.0-dev.14`
+
+ - **FIX**(rust_http): stop reading while a body or WebSocket listener is behind.
+ - **FEAT**(rust_http): Use the prebuilt native libraries from rust_http-native-32a09623cca43663.
+
+
 ## 2026-12-23
 
 ### Changes

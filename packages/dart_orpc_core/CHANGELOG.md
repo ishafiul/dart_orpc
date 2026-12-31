@@ -1,3 +1,10 @@
+## 0.1.0-dev.16
+
+> Note: This release has breaking changes.
+
+ - **FIX**(websocket): bound what one connection can make the server run and hold.
+ - **BREAKING** **FIX**(http): give guards the input of REST and SSE calls.
+
 ## 0.1.0-dev.15
 
  - **FIX**(core): stop context.invoke letting the client override explicit header-bound input.

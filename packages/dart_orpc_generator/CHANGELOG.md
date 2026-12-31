@@ -1,3 +1,9 @@
+## 0.1.0-dev.22
+
+> Note: This release has breaking changes.
+
+ - **BREAKING** **FIX**(http): give guards the input of REST and SSE calls.
+
 ## 0.1.0-dev.21
 
  - Update a dependency to the latest release.
