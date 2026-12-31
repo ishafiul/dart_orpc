@@ -51,6 +51,27 @@ final class SearchEchoDto {
   Map<String, Object?> toJson() => _$SearchEchoDtoToJson(this);
 }
 
+@luthor
+@JsonSerializable()
+final class TenantSearchDto {
+  const TenantSearchDto({
+    required this.tenant,
+    required this.status,
+    required this.text,
+  });
+
+  factory TenantSearchDto.fromJson(Map<String, Object?> json) =>
+      _$TenantSearchDtoFromJson(json);
+
+  @FromHeader('x-tenant')
+  final int tenant;
+  @FromHeader('x-status')
+  final SearchStatus status;
+  final String text;
+
+  Map<String, Object?> toJson() => _$TenantSearchDtoToJson(this);
+}
+
 @Controller('search')
 final class SearchController {
   @RpcMethod(name: 'byParameters', path: RestMapping.get('/search'))
@@ -73,6 +94,22 @@ final class SearchController {
     status: input.status,
     since: input.createdBefore,
     limit: input.limit,
+  );
+
+  @RpcMethod(name: 'byTenant', path: RestMapping.post('/search/tenant'))
+  SearchEchoDto byTenant(@RpcInput() TenantSearchDto input) => _echo(input);
+
+  @RpcMethod(
+    name: 'watchTenant',
+    path: RestMapping.ssePost('/search/tenant/events'),
+  )
+  Stream<SearchEchoDto> watchTenant(@RpcInput() TenantSearchDto input) =>
+      Stream.value(_echo(input));
+
+  static SearchEchoDto _echo(TenantSearchDto input) => SearchEchoDto(
+    ids: [input.tenant],
+    tags: [input.text],
+    status: input.status,
   );
 
   @RpcMethod(name: 'byScore', path: RestMapping.get('/search/score/:score'))

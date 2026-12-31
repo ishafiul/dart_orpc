@@ -21,6 +21,12 @@ abstract final class SearchEchoDtoFields {
   static const tags = RpcInputField<SearchEchoDto>('tags');
 }
 
+abstract final class TenantSearchDtoFields {
+  static const status = RpcInputField<TenantSearchDto>('status');
+  static const tenant = RpcInputField<TenantSearchDto>('tenant');
+  static const text = RpcInputField<TenantSearchDto>('text');
+}
+
 // **************************************************************************
 // JsonSerializableGenerator
 // **************************************************************************
@@ -63,6 +69,20 @@ Map<String, dynamic> _$SearchEchoDtoToJson(SearchEchoDto instance) =>
       'status': _$SearchStatusEnumMap[instance.status],
       'since': instance.since?.toIso8601String(),
       'limit': ?instance.limit,
+    };
+
+TenantSearchDto _$TenantSearchDtoFromJson(Map<String, dynamic> json) =>
+    TenantSearchDto(
+      tenant: (json['tenant'] as num).toInt(),
+      status: $enumDecode(_$SearchStatusEnumMap, json['status']),
+      text: json['text'] as String,
+    );
+
+Map<String, dynamic> _$TenantSearchDtoToJson(TenantSearchDto instance) =>
+    <String, dynamic>{
+      'tenant': instance.tenant,
+      'status': _$SearchStatusEnumMap[instance.status]!,
+      'text': instance.text,
     };
 
 // **************************************************************************
@@ -139,6 +159,39 @@ const SearchEchoDtoErrorKeys = (
   status: "status",
   since: "since",
   limit: "limit",
+);
+
+// ignore: constant_identifier_names
+const TenantSearchDtoSchemaKeys = (
+  tenant: "tenant",
+  status: "status",
+  text: "text",
+);
+
+final SchemaValidator $TenantSearchDtoSchema = l
+    .schema({
+      TenantSearchDtoSchemaKeys.tenant: l.int().required(),
+      TenantSearchDtoSchemaKeys.status: l.oneOf(["open", "on_hold"]).required(),
+      TenantSearchDtoSchemaKeys.text: l.string().required(),
+    })
+    .withName("TenantSearchDto");
+
+ValidationResult<TenantSearchDto> $TenantSearchDtoValidate(Object? json) =>
+    $TenantSearchDtoSchema.validateSchema(
+      json,
+      fromJson: TenantSearchDto.fromJson,
+    );
+
+extension TenantSearchDtoValidationExtension on TenantSearchDto {
+  ValidationResult<TenantSearchDto> validateSelf() =>
+      $TenantSearchDtoValidate(_$luthorJsonMap(toJson()));
+}
+
+// ignore: constant_identifier_names
+const TenantSearchDtoErrorKeys = (
+  tenant: "tenant",
+  status: "status",
+  text: "text",
 );
 
 Map<String, Object?> _$luthorJsonMap(Map<Object?, Object?> map) => {

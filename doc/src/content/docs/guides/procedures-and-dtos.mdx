@@ -219,7 +219,7 @@ const factory UpdateTodoDto({
 }) = _UpdateTodoDto;
 ```
 
-On a PATCH route, `title` comes from the body; `id`, `tenantId`, and `dryRun` come from their declared sources. For RPC, the DTO remains the input contract, with header-bound fields supplied through transport headers by generated client options. A header value is request data, not proof of tenant authorization.
+On a PATCH route, `title` comes from the body; `id`, `tenantId`, and `dryRun` come from their declared sources. For RPC, the DTO remains the input contract, with header-bound fields supplied through transport headers by generated client options. Over WebSocket, which has no per-call headers, the generated client sends them as ordinary input fields. For the same reason an RPC call without the header takes the field from its input, while the REST route answers `400` when a required header is missing. When both are there, the header wins. A header value is request data, not proof of tenant authorization.
 
 ## Per-procedure overrides
 

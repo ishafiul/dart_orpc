@@ -746,29 +746,26 @@ final class SharedModule {
       );
       expect(
         run.generatedOutput,
-        contains("'x-tenant-id': requestOptions.tenantId"),
-      );
-      expect(
-        run.generatedOutput,
         contains("..removeWhere((key, _) => ['tenantId'].contains(key))"),
       );
       expect(
         run.compactOutput,
         contains(
-          'bearerToken: requestOptions.call?.bearerToken, '
-          'timeout: requestOptions.call?.timeout, '
-          'cancellation: requestOptions.call?.cancellation)',
+          "options: requestOptions.call, headerFields: [RpcHeaderField("
+          "'x-tenant-id', text: requestOptions.tenantId, field: 'tenantId', "
+          'json: requestOptions.tenantId)]',
         ),
       );
     });
 
-    for (final (type, expected) in [
-      ('int', 'requestOptions.tenantId.toString()'),
-      ('double', 'requestOptions.tenantId.toString()'),
-      ('bool', 'requestOptions.tenantId.toString()'),
-      ('DateTime', 'requestOptions.tenantId.toUtc().toIso8601String()'),
+    for (final (type, text, json) in [
+      ('int', 'requestOptions.tenantId.toString()', 'requestOptions.tenantId'),
+      ('double', 'requestOptions.tenantId.toString()', 'requestOptions.tenantId'),
+      ('bool', 'requestOptions.tenantId.toString()', 'requestOptions.tenantId'),
+      ('DateTime', 'requestOptions.tenantId.toUtc().toIso8601String()', 'requestOptions.tenantId.toUtc().toIso8601String()'),
       (
         'Tier',
+        r"switch (requestOptions.tenantId) { Tier.free => 'free', Tier.paid => '\$paid'}",
         r"switch (requestOptions.tenantId) { Tier.free => 'free', Tier.paid => '\$paid'}",
       ),
     ]) {
@@ -792,7 +789,13 @@ final class SharedModule {
         );
 
         expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
-        expect(run.compactOutput, contains("'x-tenant-id': $expected"));
+        expect(
+          run.compactOutput,
+          contains(
+            "RpcHeaderField('x-tenant-id', text: $text, field: 'tenantId', "
+            'json: $json)',
+          ),
+        );
       });
     }
 

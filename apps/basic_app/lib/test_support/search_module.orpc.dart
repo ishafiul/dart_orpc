@@ -51,6 +51,41 @@ RpcProcedureRegistry _$createSearchModuleProcedureRegistryFromContainer(
 
       handler: (context, input) => container.searchController.byFilter(input),
     ),
+    RpcUnaryProcedure<TenantSearchDto, SearchEchoDto>(
+      method: 'search.byTenant',
+      decodeInput: (rawInput) => decodeRpcInputWithLuthor<TenantSearchDto>(
+        rawInput: rawInput,
+        method: 'search.byTenant',
+        validate: $TenantSearchDtoValidate,
+      ),
+      encodeOutput: (output) => encodeRpcOutputJsonWithLuthor<SearchEchoDto>(
+        output: output,
+        method: 'search.byTenant',
+        toJson: (output) => output.toJson(),
+        validateJson: $SearchEchoDtoSchema.validate,
+      ),
+      metadata: metadataRegistry['search.byTenant']!,
+
+      handler: (context, input) => container.searchController.byTenant(input),
+    ),
+    RpcStreamProcedure<TenantSearchDto, SearchEchoDto>(
+      method: 'search.watchTenant',
+      decodeInput: (rawInput) => decodeRpcInputWithLuthor<TenantSearchDto>(
+        rawInput: rawInput,
+        method: 'search.watchTenant',
+        validate: $TenantSearchDtoValidate,
+      ),
+      encodeOutput: (output) => encodeRpcOutputJsonWithLuthor<SearchEchoDto>(
+        output: output,
+        method: 'search.watchTenant',
+        toJson: (output) => output.toJson(),
+        validateJson: $SearchEchoDtoSchema.validate,
+      ),
+      metadata: metadataRegistry['search.watchTenant']!,
+
+      handler: (context, input) =>
+          container.searchController.watchTenant(input),
+    ),
   ]);
 }
 
@@ -218,6 +253,100 @@ RestRouteRegistry _$createSearchModuleRestRouteRegistryFromContainer(
       },
       metadata: metadataRegistry['search.byFilter']!,
     ),
+    RestUnaryRoute.withInput<TenantSearchDto>(
+      method: 'POST',
+      path: '/search/tenant',
+      decodeInput: (request, pathParameters) {
+        final rawInput = decodeRestRpcInputBody(
+          request,
+          route: 'POST /search/tenant',
+          parameterName: 'input',
+        );
+        rawInput['tenant'] = decodeRestValue(
+          rawValue: lookupRestHeader(request.headers, 'x-tenant'),
+          codec: RestValueCodec.integer,
+          source: 'header',
+          name: 'x-tenant',
+          inputKey: 'tenant',
+          route: 'POST /search/tenant',
+        );
+        rawInput['status'] = decodeRestValue(
+          rawValue: lookupRestHeader(request.headers, 'x-status'),
+          codec: const RestValueCodec.oneOf({
+            'open': 'open',
+            'on_hold': 'on_hold',
+          }),
+          source: 'header',
+          name: 'x-status',
+          inputKey: 'status',
+          route: 'POST /search/tenant',
+        );
+        final input = ((rawInput) => decodeRpcInputWithLuthor<TenantSearchDto>(
+          rawInput: rawInput,
+          method: 'search.byTenant',
+          validate: $TenantSearchDtoValidate,
+        ))(rawInput);
+        return input;
+      },
+      handler: (context, request, pathParameters, input) {
+        final output = container.searchController.byTenant(input);
+        return encodeRpcOutputJsonWithLuthor<SearchEchoDto>(
+          output: output,
+          method: 'search.byTenant',
+          toJson: (output) => output.toJson(),
+          validateJson: $SearchEchoDtoSchema.validate,
+        );
+      },
+      metadata: metadataRegistry['search.byTenant']!,
+    ),
+    RestStreamRoute.withInput<TenantSearchDto>(
+      method: 'POST',
+      path: '/search/tenant/events',
+      decodeInput: (request, pathParameters) {
+        final rawInput = decodeRestRpcInputBody(
+          request,
+          route: 'POST /search/tenant/events',
+          parameterName: 'input',
+        );
+        rawInput['tenant'] = decodeRestValue(
+          rawValue: lookupRestHeader(request.headers, 'x-tenant'),
+          codec: RestValueCodec.integer,
+          source: 'header',
+          name: 'x-tenant',
+          inputKey: 'tenant',
+          route: 'POST /search/tenant/events',
+        );
+        rawInput['status'] = decodeRestValue(
+          rawValue: lookupRestHeader(request.headers, 'x-status'),
+          codec: const RestValueCodec.oneOf({
+            'open': 'open',
+            'on_hold': 'on_hold',
+          }),
+          source: 'header',
+          name: 'x-status',
+          inputKey: 'status',
+          route: 'POST /search/tenant/events',
+        );
+        final input = ((rawInput) => decodeRpcInputWithLuthor<TenantSearchDto>(
+          rawInput: rawInput,
+          method: 'search.watchTenant',
+          validate: $TenantSearchDtoValidate,
+        ))(rawInput);
+        return input;
+      },
+      handler: (context, request, pathParameters, input) {
+        final output = container.searchController.watchTenant(input);
+        return output.map(
+          (output) => encodeRpcOutputJsonWithLuthor<SearchEchoDto>(
+            output: output,
+            method: 'search.watchTenant',
+            toJson: (output) => output.toJson(),
+            validateJson: $SearchEchoDtoSchema.validate,
+          ),
+        );
+      },
+      metadata: metadataRegistry['search.watchTenant']!,
+    ),
     RestUnaryRoute(
       method: 'GET',
       path: '/search/score/:score',
@@ -325,6 +454,69 @@ final ProcedureMetadataRegistry _$searchModuleProcedureMetadata =
             required: false,
             constraints: DtoFieldConstraints(min: 1, max: 50),
             defaultValue: 10,
+          ),
+        ],
+      ),
+      const ProcedureMetadata(
+        rpcMethod: 'search.byTenant',
+        controllerNamespace: 'search',
+        methodName: 'byTenant',
+        path: RestProcedureMetadata(method: 'POST', path: '/search/tenant'),
+        inputTypeCode: 'TenantSearchDto',
+        outputTypeCode: 'SearchEchoDto',
+        parameters: [
+          ProcedureParameterMetadata(
+            parameterName: 'tenant',
+            wireName: 'x-tenant',
+            source: ProcedureParameterSourceKind.header,
+            typeCode: 'int',
+          ),
+          ProcedureParameterMetadata(
+            parameterName: 'status',
+            wireName: 'x-status',
+            source: ProcedureParameterSourceKind.header,
+            typeCode: 'SearchStatus',
+            valueType: DtoEnumType(['open', 'on_hold']),
+          ),
+          ProcedureParameterMetadata(
+            parameterName: 'input',
+            wireName: 'input',
+            source: ProcedureParameterSourceKind.body,
+            typeCode: 'TenantSearchDto',
+          ),
+        ],
+      ),
+      const ProcedureMetadata(
+        rpcMethod: 'search.watchTenant',
+        controllerNamespace: 'search',
+        methodName: 'watchTenant',
+        kind: RpcProcedureKind.serverStream,
+        path: RestProcedureMetadata(
+          method: 'POST',
+          path: '/search/tenant/events',
+          responseKind: RestResponseKind.sse,
+        ),
+        inputTypeCode: 'TenantSearchDto',
+        outputTypeCode: 'SearchEchoDto',
+        parameters: [
+          ProcedureParameterMetadata(
+            parameterName: 'tenant',
+            wireName: 'x-tenant',
+            source: ProcedureParameterSourceKind.header,
+            typeCode: 'int',
+          ),
+          ProcedureParameterMetadata(
+            parameterName: 'status',
+            wireName: 'x-status',
+            source: ProcedureParameterSourceKind.header,
+            typeCode: 'SearchStatus',
+            valueType: DtoEnumType(['open', 'on_hold']),
+          ),
+          ProcedureParameterMetadata(
+            parameterName: 'input',
+            wireName: 'input',
+            source: ProcedureParameterSourceKind.body,
+            typeCode: 'TenantSearchDto',
           ),
         ],
       ),
@@ -539,6 +731,17 @@ DtoSchemaRegistry _$createSearchModuleLocalDtoSchemaRegistry() {
         ),
       ],
     ),
+    DtoSchemaMetadata(
+      name: 'TenantSearchDto',
+      fields: [
+        DtoFieldMetadata(wireName: 'tenant', type: DtoIntegerType()),
+        DtoFieldMetadata(
+          wireName: 'status',
+          type: DtoEnumType(['open', 'on_hold']),
+        ),
+        DtoFieldMetadata(wireName: 'text', type: DtoStringType()),
+      ],
+    ),
   ]);
 }
 
@@ -563,6 +766,30 @@ class SearchClientRoot {
   late final search = SearchClient(_transports);
 }
 
+/// Typed transport options for `search.byTenant`.
+final class SearchByTenantRequestOptions {
+  const SearchByTenantRequestOptions({
+    required this.tenant,
+    required this.status,
+    this.call,
+  });
+  final int tenant;
+  final SearchStatus status;
+  final RpcCallOptions? call;
+}
+
+/// Typed transport options for `search.watchTenant`.
+final class SearchWatchTenantRequestOptions {
+  const SearchWatchTenantRequestOptions({
+    required this.tenant,
+    required this.status,
+    this.call,
+  });
+  final int tenant;
+  final SearchStatus status;
+  final RpcCallOptions? call;
+}
+
 class SearchClient {
   SearchClient(this._transports);
 
@@ -581,6 +808,86 @@ class SearchClient {
         ),
       ),
     );
+  }
+
+  Future<SearchEchoDto> byTenant(
+    TenantSearchDto input, {
+    required SearchByTenantRequestOptions requestOptions,
+  }) {
+    return RpcCaller(
+      _transports.requireUnary('search.byTenant'),
+    ).call<SearchEchoDto>(
+      method: 'search.byTenant',
+      input: <String, Object?>{...input.toJson()}
+        ..removeWhere((key, _) => ['tenant', 'status'].contains(key)),
+      options: requestOptions.call,
+      headerFields: [
+        RpcHeaderField(
+          'x-tenant',
+          text: requestOptions.tenant.toString(),
+          field: 'tenant',
+          json: requestOptions.tenant,
+        ),
+        RpcHeaderField(
+          'x-status',
+          text: switch (requestOptions.status) {
+            SearchStatus.open => 'open',
+            SearchStatus.onHold => 'on_hold',
+          },
+          field: 'status',
+          json: switch (requestOptions.status) {
+            SearchStatus.open => 'open',
+            SearchStatus.onHold => 'on_hold',
+          },
+        ),
+      ],
+      decode: (json) => SearchEchoDto.fromJson(
+        Map<String, dynamic>.from(
+          expectJsonObject(json, context: 'RPC response for "search.byTenant"'),
+        ),
+      ),
+    );
+  }
+
+  Stream<SearchEchoDto> watchTenant(
+    TenantSearchDto input, {
+    required SearchWatchTenantRequestOptions requestOptions,
+  }) {
+    return RpcStreamCaller(_transports.requireStreaming('search.watchTenant'))
+        .call<SearchEchoDto>(
+          method: 'search.watchTenant',
+          input: <String, Object?>{...input.toJson()}
+            ..removeWhere((key, _) => ['tenant', 'status'].contains(key)),
+          options: requestOptions.call,
+          headerFields: [
+            RpcHeaderField(
+              'x-tenant',
+              text: requestOptions.tenant.toString(),
+              field: 'tenant',
+              json: requestOptions.tenant,
+            ),
+            RpcHeaderField(
+              'x-status',
+              text: switch (requestOptions.status) {
+                SearchStatus.open => 'open',
+                SearchStatus.onHold => 'on_hold',
+              },
+              field: 'status',
+              json: switch (requestOptions.status) {
+                SearchStatus.open => 'open',
+                SearchStatus.onHold => 'on_hold',
+              },
+            ),
+          ],
+          decode: (json) => SearchEchoDto.fromJson(
+            Map<String, dynamic>.from(
+              expectJsonObject(
+                json,
+                context: 'RPC response for "search.watchTenant"',
+              ),
+            ),
+          ),
+        );
   }
 }
 

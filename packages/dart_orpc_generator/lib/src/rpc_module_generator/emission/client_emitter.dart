@@ -116,6 +116,7 @@ void _writeClientProcedure(StringBuffer buffer, _ResolvedProcedure procedure) {
     _writeInputStreamClientProcedure(buffer, procedure);
     return;
   }
+  final headerFieldsLine = _clientHeaderFieldsLine(procedure);
   final decodeLine = '      decode: ${_clientDecodeExpression(procedure)},';
   final returnType = procedure.isStream ? 'Stream' : 'Future';
   final callerType = procedure.isStream ? 'RpcStreamCaller' : 'RpcCaller';
@@ -132,7 +133,7 @@ void _writeClientProcedure(StringBuffer buffer, _ResolvedProcedure procedure) {
       ? '{RpcCallOptions? options}'
       : '';
   final optionsExpression = headerParameters.isNotEmpty
-      ? _clientCallOptionsExpression('requestOptions', headerParameters)
+      ? 'requestOptions.call'
       : hasCallOptions
       ? 'options'
       : 'null';
@@ -161,6 +162,7 @@ void _writeClientProcedure(StringBuffer buffer, _ResolvedProcedure procedure) {
       ..writeln("      method: '${_escapeDartString(procedure.rpcMethod)}',")
       ..writeln('      input: $inputExpression,')
       ..writeln('      options: $optionsExpression,')
+      ..write(headerFieldsLine)
       ..writeln(decodeLine)
       ..writeln('    );')
       ..writeln('  }');
@@ -176,6 +178,7 @@ void _writeClientProcedure(StringBuffer buffer, _ResolvedProcedure procedure) {
     )
     ..writeln("      method: '${_escapeDartString(procedure.rpcMethod)}',")
     ..writeln('      options: $optionsExpression,')
+    ..write(headerFieldsLine)
     ..writeln(decodeLine)
     ..writeln('    );')
     ..writeln('  }');
@@ -244,6 +247,7 @@ void _writeVoidClientProcedure(
   _ResolvedProcedure procedure, {
   required String transportExpression,
 }) {
+  final headerFieldsLine = _clientHeaderFieldsLine(procedure);
   final headerParameters = _clientHeaderParameters(procedure);
   final optionsDeclaration = headerParameters.isNotEmpty
       ? '{required ${_clientRequestOptionsTypeName(procedure)} requestOptions}'
@@ -261,7 +265,7 @@ void _writeVoidClientProcedure(
     if (optionsDeclaration.isNotEmpty) optionsDeclaration,
   ].join(', ');
   final optionsExpression = headerParameters.isNotEmpty
-      ? _clientCallOptionsExpression('requestOptions', headerParameters)
+      ? 'requestOptions.call'
       : procedure.acceptsCallOptions
       ? 'options'
       : 'null';
@@ -275,6 +279,7 @@ void _writeVoidClientProcedure(
   }
   buffer
     ..writeln('      options: $optionsExpression,')
+    ..write(headerFieldsLine)
     ..writeln('      decode: (_) => null,')
     ..writeln('    );')
     ..writeln('  }');
@@ -301,17 +306,41 @@ String _clientInputExpression(_ResolvedProcedure procedure, String inputName) {
   return '<String, Object?>{...$inputName.toJson()}..removeWhere((key, _) => [$fields].contains(key))';
 }
 
-String _clientCallOptionsExpression(
-  String requestOptionsName,
-  List<_ResolvedParameter> headerParameters,
-) {
-  final entries = headerParameters
-      .map(
-        (parameter) =>
-            "'${_escapeDartString(parameter.wireName)}': ${_clientHeaderTextExpression(parameter, '$requestOptionsName.${parameter.parameterName}')}",
-      )
-      .join(', ');
-  return 'RpcCallOptions(headers: {...?$requestOptionsName.call?.headers, $entries}, bearerToken: $requestOptionsName.call?.bearerToken, timeout: $requestOptionsName.call?.timeout, cancellation: $requestOptionsName.call?.cancellation)';
+/// The `headerFields` argument of a call: the header-bound fields of
+/// [procedure] with their `requestOptions` values. Empty when it has none.
+String _clientHeaderFieldsLine(_ResolvedProcedure procedure) {
+  final fields = [
+    for (final parameter in _clientHeaderParameters(procedure))
+      _clientHeaderField(
+        parameter,
+        'requestOptions.${parameter.parameterName}',
+      ),
+  ];
+  return fields.isEmpty ? '' : '      headerFields: [${fields.join(', ')}],\n';
+}
+
+String _clientHeaderField(_ResolvedParameter parameter, String value) {
+  final text = _clientHeaderTextExpression(parameter, value);
+  final json = switch (parameter.restValue?.kind) {
+    _RestScalarKind.integer ||
+    _RestScalarKind.number ||
+    _RestScalarKind.boolean => value,
+    _RestScalarKind.enumeration => _clientEnumJsonExpression(parameter, value),
+    null || _RestScalarKind.string || _RestScalarKind.dateTime => text,
+  };
+  return "RpcHeaderField('${_escapeDartString(parameter.wireName)}', "
+      "text: $text, field: '${_escapeDartString(parameter.parameterName)}', "
+      'json: $json)';
+}
+
+/// The JSON value of the enum constant [value].
+String _clientEnumJsonExpression(_ResolvedParameter parameter, String value) {
+  final cases = [
+    for (final (name, json) in parameter.restValue!.enumConstants)
+      '${parameter.typeCode}.$name => '
+          '${json is String ? "'${_escapeDartString(json)}'" : '$json'}',
+  ];
+  return 'switch ($value) {${cases.join(', ')}}';
 }
 
 /// The header text of [value], an expression of [parameter]'s type: what the
