@@ -1,3 +1,8 @@
+## 0.1.0-dev.14
+
+ - **FIX**(rust_http): stop reading while a body or WebSocket listener is behind.
+ - **FEAT**(rust_http): Use the prebuilt native libraries from rust_http-native-32a09623cca43663.
+
 ## 0.1.0-dev.13
 
  - **REFACTOR**(rust_http): split event_loop.rs by part of the work.

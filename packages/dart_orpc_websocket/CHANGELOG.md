@@ -1,3 +1,7 @@
+## 0.1.0-dev.25
+
+ - **FIX**(websocket): bound what one connection can make the server run and hold.
+
 ## 0.1.0-dev.24
 
  - Update a dependency to the latest release.
