@@ -17,8 +17,10 @@ import 'rpc_exception.dart';
 ///
 /// It only sees errors that are not already an [RpcException]. The original
 /// error is still reported to the app's error hooks.
-typedef RpcErrorMapper =
-    RpcException? Function(Object error, StackTrace stackTrace);
+typedef RpcErrorMapper = RpcException? Function(
+  Object error,
+  StackTrace stackTrace,
+);
 
 /// The app's [RpcErrorMapper] in a call's context bindings, for transports
 /// that only have the context, such as WebSocket connections.

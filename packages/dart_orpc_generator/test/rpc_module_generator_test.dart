@@ -760,43 +760,54 @@ final class SharedModule {
 
     for (final (type, text, json) in [
       ('int', 'requestOptions.tenantId.toString()', 'requestOptions.tenantId'),
-      ('double', 'requestOptions.tenantId.toString()', 'requestOptions.tenantId'),
+      (
+        'double',
+        'requestOptions.tenantId.toString()',
+        'requestOptions.tenantId',
+      ),
       ('bool', 'requestOptions.tenantId.toString()', 'requestOptions.tenantId'),
-      ('DateTime', 'requestOptions.tenantId.toUtc().toIso8601String()', 'requestOptions.tenantId.toUtc().toIso8601String()'),
+      (
+        'DateTime',
+        'requestOptions.tenantId.toUtc().toIso8601String()',
+        'requestOptions.tenantId.toUtc().toIso8601String()',
+      ),
       (
         'Tier',
         r"switch (requestOptions.tenantId) { Tier.free => 'free', Tier.paid => '\$paid'}",
         r"switch (requestOptions.tenantId) { Tier.free => 'free', Tier.paid => '\$paid'}",
       ),
     ]) {
-      test('When a required DTO header is a $type then the client sends its text', () async {
-        final source = _sharedRpcAndRestBodySource
-            .replaceFirst(
-              'const UpdateUserDto({required this.id, required this.name, this.tenantId});',
-              'const UpdateUserDto({required this.id, required this.name, required this.tenantId});',
-            )
-            .replaceFirst(
-              "tenantId: object['tenantId'] as String?,",
-              "tenantId: object['tenantId'] as $type,",
-            )
-            .replaceFirst('final String? tenantId;', 'final $type tenantId;');
-        final run = await runModuleBuilder(
-          "$source\nenum Tier { free, @JsonValue(r'\$paid') paid }"
+      test(
+        'When a required DTO header is a $type then the client sends its text',
+        () async {
+          final source = _sharedRpcAndRestBodySource
               .replaceFirst(
-                "part 'example.g.dart';",
-                "import 'package:json_annotation/json_annotation.dart';\npart 'example.g.dart';",
-              ),
-        );
+                'const UpdateUserDto({required this.id, required this.name, this.tenantId});',
+                'const UpdateUserDto({required this.id, required this.name, required this.tenantId});',
+              )
+              .replaceFirst(
+                "tenantId: object['tenantId'] as String?,",
+                "tenantId: object['tenantId'] as $type,",
+              )
+              .replaceFirst('final String? tenantId;', 'final $type tenantId;');
+          final run = await runModuleBuilder(
+            "$source\nenum Tier { free, @JsonValue(r'\$paid') paid }"
+                .replaceFirst(
+                  "part 'example.g.dart';",
+                  "import 'package:json_annotation/json_annotation.dart';\npart 'example.g.dart';",
+                ),
+          );
 
-        expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
-        expect(
-          run.compactOutput,
-          contains(
-            "RpcHeaderField('x-tenant-id', text: $text, field: 'tenantId', "
-            'json: $json)',
-          ),
-        );
-      });
+          expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
+          expect(
+            run.compactOutput,
+            contains(
+              "RpcHeaderField('x-tenant-id', text: $text, field: 'tenantId', "
+              'json: $json)',
+            ),
+          );
+        },
+      );
     }
 
     test('When names and paths hold a quote or a dollar sign then they are escaped in the output', () async {
@@ -1305,7 +1316,10 @@ final class SharedModule {
         contains('RpcStreamProcedure<WatchInput, MessageDto>('),
       );
       expect(generatedOutput, contains('kind: RpcProcedureKind.serverStream,'));
-      expect(generatedOutput, contains('RestStreamRoute.withInput<WatchInput>('));
+      expect(
+        generatedOutput,
+        contains('RestStreamRoute.withInput<WatchInput>('),
+      );
       expect(generatedOutput, contains('responseKind: RestResponseKind.sse,'));
       expect(
         generatedOutput,
@@ -1348,7 +1362,9 @@ final class SharedModule {
       final output = run.compactOutput;
       expect(
         output,
-        contains("RestStreamRoute.withInput<WatchInput>(method: 'POST', path: '/messages',"),
+        contains(
+          "RestStreamRoute.withInput<WatchInput>(method: 'POST', path: '/messages',",
+        ),
       );
       expect(
         output,

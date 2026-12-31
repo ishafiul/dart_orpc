@@ -4,15 +4,12 @@ import 'support/generator_test_harness.dart';
 
 void main() {
   group('Given a stream procedure with @ResumableStream', () {
-    test(
-      'When the cursor field has a JSON key Then metadata carries the wire name',
-      () async {
-        final run = await runModuleBuilder(_source());
+    test('When the cursor field has a JSON key Then metadata carries the wire name', () async {
+      final run = await runModuleBuilder(_source());
 
-        expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
-        expect(run.compactOutput, contains("resumeCursorKey: 'event_id'"));
-      },
-    );
+      expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
+      expect(run.compactOutput, contains("resumeCursorKey: 'event_id'"));
+    });
 
     test('When the cursor field is an int Then generation succeeds', () async {
       final run = await runModuleBuilder(
@@ -24,15 +21,12 @@ void main() {
     });
   });
 
-  test(
-    'Given a stream procedure without @ResumableStream When the builder runs Then metadata has no cursor key',
-    () async {
-      final run = await runModuleBuilder(_source(annotation: ''));
+  test('Given a stream procedure without @ResumableStream When the builder runs Then metadata has no cursor key', () async {
+    final run = await runModuleBuilder(_source(annotation: ''));
 
-      expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
-      expect(run.compactOutput, isNot(contains('resumeCursorKey')));
-    },
-  );
+    expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
+    expect(run.compactOutput, isNot(contains('resumeCursorKey')));
+  });
 
   group('Given invalid @ResumableStream declarations', () {
     for (final (name, annotation, returnType, message) in [

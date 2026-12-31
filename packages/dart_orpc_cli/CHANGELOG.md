@@ -1,3 +1,8 @@
+## 0.1.0-dev.7
+
+ - **FIX**: format the packages and put braces around multi-line if bodies.
+ - **FIX**: describe every package, link its documentation and add an example.
+
 ## 0.1.0-dev.6
 
  - **FIX**(cli): keep running when a child prints invalid UTF-8.

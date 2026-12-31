@@ -1,5 +1,7 @@
 # dart_orpc_auth
 
+[Documentation](https://shafi.dev/dart-orpc/packages/auth) · [dart_orpc](https://pub.dev/packages/dart_orpc) · [GitHub](https://github.com/ishafiul/dart_orpc)
+
 JWT and API-key authentication guards and declarative permission checks for
 dart_orpc servers. The guards verify a credential and bind a typed principal
 for later guards and handlers; `PermissionGuard` enforces

@@ -1,5 +1,7 @@
 # strict_dart_lints
 
+[Documentation](https://shafi.dev/dart-orpc/guides/strict-linting) · [dart_orpc](https://pub.dev/packages/dart_orpc) · [GitHub](https://github.com/ishafiul/dart_orpc)
+
 Strict analyzer presets and analyzer-plugin rules for any Dart code. Every rule
 is an error: code that hides a problem instead of fixing its root cause does not
 pass `dart analyze`.

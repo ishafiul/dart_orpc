@@ -98,8 +98,9 @@ final class CompiledCorsPolicy {
       varies.add('Origin');
       if (origin != null && _allowsOrigin(origin)) {
         headers['access-control-allow-origin'] = origin;
-        if (_allowCredentials)
+        if (_allowCredentials) {
           headers['access-control-allow-credentials'] = 'true';
+        }
       }
     }
     if (request.method.toUpperCase() == 'OPTIONS') {
@@ -118,8 +119,9 @@ final class CompiledCorsPolicy {
         if (!values.any(
           (existing) =>
               existing.toLowerCase() == value.toLowerCase() || existing == '*',
-        ))
+        )) {
           values.add(value);
+        }
       }
       headers.removeWhere((key, _) => key.toLowerCase() == 'vary');
       headers['vary'] = values.join(', ');

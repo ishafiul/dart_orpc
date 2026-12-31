@@ -315,8 +315,9 @@ bool _matches(String template, List<String> parts) {
   final segments = template.substring(1).split('/');
   if (segments.length != parts.length) return false;
   for (var index = 0; index < segments.length; index++) {
-    if (!segments[index].startsWith(':') && segments[index] != parts[index])
+    if (!segments[index].startsWith(':') && segments[index] != parts[index]) {
       return false;
+    }
   }
   return true;
 }

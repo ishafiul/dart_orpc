@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart_orpc_project.dart';
 import 'path_utils.dart';
 
+/// What `watch` observes for a project, and which changes matter to it.
 final class WatchPlan {
   WatchPlan({
     required this.project,
@@ -12,6 +13,8 @@ final class WatchPlan {
   });
 
   final DartOrpcProject project;
+
+  /// The pub workspace the project belongs to, or null outside one.
   final Directory? workspaceRoot;
   final File? workspacePubspec;
   final Directory? packagesDirectory;
@@ -22,6 +25,7 @@ final class WatchPlan {
 
   File get projectPubspec => project.projectPubspec;
 
+  /// Plans for [project], including the packages of its pub workspace.
   static Future<WatchPlan> discover({required DartOrpcProject project}) async {
     final workspaceRoot = await findWorkspaceRoot(project.projectDirectory);
     final workspacePubspec = workspaceRoot == null
@@ -39,6 +43,8 @@ final class WatchPlan {
     );
   }
 
+  /// The closest directory at or above [startDirectory] whose pubspec declares
+  /// a `workspace`, or null.
   static Future<Directory?> findWorkspaceRoot(Directory startDirectory) async {
     var current = startDirectory.absolute;
 
@@ -84,11 +90,13 @@ final class WatchPlan {
     }
   }
 
+  /// Whether a change to [path] can change the dependencies.
   bool requiresPubGet(String path) {
     final normalizedPath = normalizePath(path);
     return normalizedPath.endsWith('/pubspec.yaml');
   }
 
+  /// Whether a change to [path] needs a rebuild. Generated files do not.
   bool isRelevantPath(String path) {
     final normalizedPath = normalizePath(path);
 

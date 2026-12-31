@@ -2,19 +2,20 @@ name: dart_orpc_contract
 description: >-
   Browser-safe dart_orpc APIs for DTOs and generated clients: annotations, core
   types, validation, and client transports, without the HTTP server.
-version: 0.1.0-dev.8
+version: 0.1.0-dev.9
 repository: https://github.com/ishafiul/dart_orpc/tree/main/packages/dart_orpc_contract
 issue_tracker: https://github.com/ishafiul/dart_orpc/issues
+documentation: https://shafi.dev/dart-orpc/guides/code-generation
 resolution: workspace
 
 environment:
   sdk: ^3.14.0
 
 dependencies:
-  dart_orpc_annotations: ^0.1.0-dev.9
-  dart_orpc_client: ^0.1.0-dev.18
-  dart_orpc_core: ^0.1.0-dev.17
-  dart_orpc_luthor: ^0.1.0-dev.17
+  dart_orpc_annotations: ^0.1.0-dev.10
+  dart_orpc_client: ^0.1.0-dev.19
+  dart_orpc_core: ^0.1.0-dev.18
+  dart_orpc_luthor: ^0.1.0-dev.18
 
 dev_dependencies:
   test: ^1.33.0

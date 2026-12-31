@@ -33,8 +33,9 @@ final class RequestIds {
       return '$_prefix${_counter.toRadixString(16).padLeft(16, '0')}';
     }
     final created = factory();
-    if (!_valid.hasMatch(created))
+    if (!_valid.hasMatch(created)) {
       throw StateError('requestIdFactory returned an invalid request ID.');
+    }
     return created;
   }
 }

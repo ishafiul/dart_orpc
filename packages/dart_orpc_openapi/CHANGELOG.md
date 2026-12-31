@@ -1,3 +1,7 @@
+## 0.1.0-dev.19
+
+ - **FIX**: describe every package, link its documentation and add an example.
+
 ## 0.1.0-dev.18
 
  - **FIX**(openapi): list null among the values of a nullable enum.

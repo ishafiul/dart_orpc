@@ -46,33 +46,30 @@ void main() {
       expect(events, ['request', 'error']);
     });
 
-    test(
-      'When multiple interceptors run then requests and responses use middleware order',
-      () async {
-        final events = <String>[];
-        final transport = HttpRpcTransport(
-          baseUrl: 'http://localhost:3000',
-          client: MockClient((request) async {
-            events.add('http');
-            return rpcDataResponse('network');
-          }),
-          interceptors: [
-            _RecordingInterceptor('first', events),
-            _RecordingInterceptor('second', events),
-          ],
-        );
+    test('When multiple interceptors run then requests and responses use middleware order', () async {
+      final events = <String>[];
+      final transport = HttpRpcTransport(
+        baseUrl: 'http://localhost:3000',
+        client: MockClient((request) async {
+          events.add('http');
+          return rpcDataResponse('network');
+        }),
+        interceptors: [
+          _RecordingInterceptor('first', events),
+          _RecordingInterceptor('second', events),
+        ],
+      );
 
-        await transport.send(const RpcRequest(method: 'test.order'));
+      await transport.send(const RpcRequest(method: 'test.order'));
 
-        expect(events, [
-          'first:request',
-          'second:request',
-          'http',
-          'second:response',
-          'first:response',
-        ]);
-      },
-    );
+      expect(events, [
+        'first:request',
+        'second:request',
+        'http',
+        'second:response',
+        'first:response',
+      ]);
+    });
 
     test(
       'When a request hook replaces HTTP data then the client receives it',

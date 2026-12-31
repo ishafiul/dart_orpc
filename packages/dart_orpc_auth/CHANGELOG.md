@@ -1,3 +1,7 @@
+## 0.1.0-dev.8
+
+ - **FIX**: describe every package, link its documentation and add an example.
+
 ## 0.1.0-dev.7
 
  - **FEAT**(auth,core,http): limit procedures by caller over every transport.

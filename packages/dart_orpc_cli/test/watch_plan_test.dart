@@ -5,62 +5,58 @@ import 'package:test/test.dart';
 
 void main() {
   group('WatchPlan.discover', () {
-    test(
-      'finds the workspace root and packages directory for a nested app project',
-      () async {
-        final sandbox = await Directory.systemTemp.createTemp(
-          'dart_orpc_cli_watch_plan_',
-        );
-        addTearDown(() async {
-          if (await sandbox.exists()) {
-            await sandbox.delete(recursive: true);
-          }
-        });
+    test('finds the workspace root and packages directory for a nested app project', () async {
+      final sandbox = await Directory.systemTemp.createTemp(
+        'dart_orpc_cli_watch_plan_',
+      );
+      addTearDown(() async {
+        if (await sandbox.exists()) {
+          await sandbox.delete(recursive: true);
+        }
+      });
 
-        final workspacePubspec = File.fromUri(
-          sandbox.uri.resolve('pubspec.yaml'),
-        );
-        await workspacePubspec.writeAsString(
-          'name: root\nworkspace:\n  - apps/**\n',
-        );
+      final workspacePubspec = File.fromUri(
+        sandbox.uri.resolve('pubspec.yaml'),
+      );
+      await workspacePubspec.writeAsString(
+        'name: root\nworkspace:\n  - apps/**\n',
+      );
 
-        final projectDirectory = Directory.fromUri(
-          sandbox.uri.resolve('apps/basic_app/'),
-        );
-        await projectDirectory.create(recursive: true);
-        await File.fromUri(
-          projectDirectory.uri.resolve('pubspec.yaml'),
-        ).writeAsString('''
+      final projectDirectory = Directory.fromUri(
+        sandbox.uri.resolve('apps/basic_app/'),
+      );
+      await projectDirectory.create(recursive: true);
+      await File.fromUri(projectDirectory.uri.resolve('pubspec.yaml'))
+          .writeAsString('''
 name: basic_app
 dependencies:
   dart_orpc: ^0.1.0
 ''');
 
-        await Directory.fromUri(sandbox.uri.resolve('packages/')).create();
+      await Directory.fromUri(sandbox.uri.resolve('packages/')).create();
 
-        final project = await DartOrpcProject.discover(
-          currentDirectory: sandbox,
-          projectPath: 'apps/basic_app',
-          entrypoint: 'bin/server.dart',
-        );
-        final plan = await WatchPlan.discover(project: project);
+      final project = await DartOrpcProject.discover(
+        currentDirectory: sandbox,
+        projectPath: 'apps/basic_app',
+        entrypoint: 'bin/server.dart',
+      );
+      final plan = await WatchPlan.discover(project: project);
 
-        expect(
-          normalizeDirectoryPath(plan.projectDirectory.path),
-          endsWith('/apps/basic_app'),
-        );
-        expect(
-          normalizeDirectoryPath(plan.workspaceRoot!.path),
-          normalizeDirectoryPath(sandbox.path),
-        );
-        expect(
-          normalizeDirectoryPath(plan.packagesDirectory!.path),
-          normalizeDirectoryPath(
-            Directory.fromUri(sandbox.uri.resolve('packages/')).path,
-          ),
-        );
-      },
-    );
+      expect(
+        normalizeDirectoryPath(plan.projectDirectory.path),
+        endsWith('/apps/basic_app'),
+      );
+      expect(
+        normalizeDirectoryPath(plan.workspaceRoot!.path),
+        normalizeDirectoryPath(sandbox.path),
+      );
+      expect(
+        normalizeDirectoryPath(plan.packagesDirectory!.path),
+        normalizeDirectoryPath(
+          Directory.fromUri(sandbox.uri.resolve('packages/')).path,
+        ),
+      );
+    });
   });
 
   group('WatchPlan.isRelevantPath', () {
@@ -74,17 +70,15 @@ dependencies:
         }
       });
 
-      await File.fromUri(
-        sandbox.uri.resolve('pubspec.yaml'),
-      ).writeAsString('name: root\nworkspace:\n  - apps/**\n');
+      await File.fromUri(sandbox.uri.resolve('pubspec.yaml'))
+          .writeAsString('name: root\nworkspace:\n  - apps/**\n');
 
       final projectDirectory = Directory.fromUri(
         sandbox.uri.resolve('apps/basic_app/'),
       );
       await projectDirectory.create(recursive: true);
-      await File.fromUri(
-        projectDirectory.uri.resolve('pubspec.yaml'),
-      ).writeAsString('''
+      await File.fromUri(projectDirectory.uri.resolve('pubspec.yaml'))
+          .writeAsString('''
 name: basic_app
 dependencies:
   dart_orpc: ^0.1.0

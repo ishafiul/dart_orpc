@@ -63,8 +63,9 @@ final class _JsonNormalizer {
     if (value == null ||
         value is String ||
         value is bool ||
-        (value is num && value.isFinite))
+        (value is num && value.isFinite)) {
       return value;
+    }
     if (value is List) {
       _enter(value);
       try {

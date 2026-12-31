@@ -1,3 +1,8 @@
+## 0.1.0-dev.16
+
+ - **FIX**: format the packages and put braces around multi-line if bodies.
+ - **FIX**: describe every package, link its documentation and add an example.
+
 ## 0.1.0-dev.15
 
  - **FIX**(rust_http): check chunked trailers like a request head.

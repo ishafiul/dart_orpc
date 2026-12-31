@@ -85,8 +85,7 @@ JsonObject encodeRpcOutputJsonWithLuthor<T>({
 /// [json] as plain JSON: as is when it already is, which is the common
 /// case and needs no copy, else a normalized copy (nested `toJson` objects
 /// become maps).
-JsonObject _outputJson(JsonObject json, String method) =>
-    _isPlainJson(json, 0)
+JsonObject _outputJson(JsonObject json, String method) => _isPlainJson(json, 0)
     ? json
     : normalizeJsonObject(json, context: 'RPC method "$method" output');
 

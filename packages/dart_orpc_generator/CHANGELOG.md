@@ -1,3 +1,9 @@
+## 0.1.0-dev.24
+
+ - **FIX**: format the packages and put braces around multi-line if bodies.
+ - **FIX**: describe every package, link its documentation and add an example.
+ - **FEAT**(generator): support build 5.
+
 ## 0.1.0-dev.23
 
  - **FIX**(client): send required header fields in the input over transports without per-call headers.

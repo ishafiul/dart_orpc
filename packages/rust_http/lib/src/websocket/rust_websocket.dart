@@ -64,7 +64,10 @@ final class RustWebSocket extends Stream<dynamic>
     if (protocol == null && protocolSelector != null) {
       final offered = _offeredProtocols(request);
       if (offered.isNotEmpty) {
-        final selected = await protocolSelector(offered);
+        final selected = switch (protocolSelector(offered)) {
+          final Future<Object?> pending => await pending,
+          final value => value,
+        };
         protocol = selected?.toString();
       }
     }

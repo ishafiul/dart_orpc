@@ -27,9 +27,7 @@ void main() {
         );
         expect(
           output,
-          contains(
-            'Future<TotalDto> sum(Stream<ReadingDto> readings, {',
-          ),
+          contains('Future<TotalDto> sum(Stream<ReadingDto> readings, {'),
         );
         expect(
           output,
@@ -62,9 +60,7 @@ void main() {
         );
         expect(
           output,
-          contains(
-            'Stream<TotalDto> running(Stream<ReadingDto> readings, {',
-          ),
+          contains('Stream<TotalDto> running(Stream<ReadingDto> readings, {'),
         );
         expect(output, contains('.bidiStream<TotalDto>('));
       },
@@ -80,9 +76,7 @@ void main() {
       expect(output, contains('RpcClientStreamProcedure<ReadingDto, Null>('));
       expect(
         output,
-        contains(
-          'Future<void> record(Stream<ReadingDto> readings, {',
-        ),
+        contains('Future<void> record(Stream<ReadingDto> readings, {'),
       );
       expect(output, contains('.clientStream<Null>('));
       expect(output, contains('decode: (_) => null)'));

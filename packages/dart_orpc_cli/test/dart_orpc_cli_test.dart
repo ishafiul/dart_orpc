@@ -19,17 +19,15 @@ void main() {
           }
         });
 
-        await File.fromUri(sandbox.uri.resolve('pubspec.yaml')).writeAsString(
-          '''
+        await File.fromUri(sandbox.uri.resolve('pubspec.yaml'))
+            .writeAsString('''
 name: plain_dart_app
 dependencies:
   http: ^1.0.0
-''',
-        );
+''');
         await Directory.fromUri(sandbox.uri.resolve('bin/')).create();
-        await File.fromUri(
-          sandbox.uri.resolve('bin/server.dart'),
-        ).writeAsString('void main() {}');
+        await File.fromUri(sandbox.uri.resolve('bin/server.dart'))
+            .writeAsString('void main() {}');
 
         var processStarted = false;
         final cli = DartOrpcCli(
@@ -60,17 +58,15 @@ dependencies:
           }
         });
 
-        await File.fromUri(sandbox.uri.resolve('pubspec.yaml')).writeAsString(
-          '''
+        await File.fromUri(sandbox.uri.resolve('pubspec.yaml'))
+            .writeAsString('''
 name: plain_dart_app
 dependencies:
   http: ^1.0.0
-''',
-        );
+''');
         await Directory.fromUri(sandbox.uri.resolve('bin/')).create();
-        await File.fromUri(
-          sandbox.uri.resolve('bin/server.dart'),
-        ).writeAsString('void main() {}');
+        await File.fromUri(sandbox.uri.resolve('bin/server.dart'))
+            .writeAsString('void main() {}');
 
         var processStarted = false;
         final cli = DartOrpcCli(

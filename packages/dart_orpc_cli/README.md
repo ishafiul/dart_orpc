@@ -1,5 +1,7 @@
 # dart_orpc_cli
 
+[Documentation](https://shafi.dev/dart-orpc/packages/cli) · [dart_orpc](https://pub.dev/packages/dart_orpc) · [GitHub](https://github.com/ishafiul/dart_orpc)
+
 Command-line tooling for `dart_orpc` application development, including
 serving a generated application and watching source files for regeneration and
 restart.
@@ -16,7 +18,7 @@ cd hello_app
 dart run bin/server.dart
 ```
 
-Then open <http://127.0.0.1:3000>. The app has one module, `hello`, served over
+Then open `http://127.0.0.1:3000`. The app has one module, `hello`, served over
 RPC and `GET /hello/:name`, an HTML page that calls it, tests, a CI workflow
 and a `.gitignore`.
 

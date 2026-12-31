@@ -132,5 +132,7 @@ $entries
   },
 );
 ''');
+  // pub.dev takes points off a package with an unformatted file.
+  await Process.run(Platform.resolvedExecutable, ['format', _manifestDart]);
   stdout.writeln('Updated $_manifestDart for $tag (${assets.length} assets).');
 }

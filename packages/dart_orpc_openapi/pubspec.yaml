@@ -1,15 +1,16 @@
 name: dart_orpc_openapi
-description: OpenAPI document generation and Scalar docs helpers for dart_orpc.
-version: 0.1.0-dev.18
+description: OpenAPI 3 documents and Scalar API reference pages for dart_orpc, built from the same procedure and DTO metadata as the RPC and REST routes.
+version: 0.1.0-dev.19
 repository: https://github.com/ishafiul/dart_orpc/tree/main/packages/dart_orpc_openapi
 issue_tracker: https://github.com/ishafiul/dart_orpc/issues
+documentation: https://shafi.dev/dart-orpc/packages/openapi
 resolution: workspace
 
 environment:
   sdk: ^3.14.0
 
 dependencies:
-  dart_orpc_core: ^0.1.0-dev.17
+  dart_orpc_core: ^0.1.0-dev.18
 
 dev_dependencies:
   test: ^1.33.0

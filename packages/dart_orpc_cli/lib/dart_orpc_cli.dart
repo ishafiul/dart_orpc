@@ -1,3 +1,4 @@
+/// The `dart_orpc` command: `create`, `serve` and `watch`.
 library dart_orpc_cli;
 
 export 'src/dart_orpc_cli.dart';

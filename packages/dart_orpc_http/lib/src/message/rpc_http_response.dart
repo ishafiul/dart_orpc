@@ -52,8 +52,9 @@ final class RpcHttpResponse {
     Uri location, {
     int statusCode = HttpStatus.found,
   }) {
-    if (statusCode < 300 || statusCode > 399 || statusCode == 304)
+    if (statusCode < 300 || statusCode > 399 || statusCode == 304) {
       throw ArgumentError.value(statusCode, 'statusCode');
+    }
     return RpcHttpResponse(
       statusCode: statusCode,
       headers: {'location': location.toString()},
@@ -72,8 +73,9 @@ final class RpcHttpResponse {
     String contentType = 'application/octet-stream',
   }) async {
     final name = filename ?? file.uri.pathSegments.last;
-    if (name.contains(RegExp(r'[\x00-\x08\x0a-\x1f\x7f]')))
+    if (name.contains(RegExp(r'[\x00-\x08\x0a-\x1f\x7f]'))) {
       throw ArgumentError.value(name, 'filename');
+    }
     return RpcHttpResponse.streaming(
       statusCode: HttpStatus.ok,
       headers: {

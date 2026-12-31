@@ -1,13 +1,15 @@
 # dart_orpc_http
 
+[Documentation](https://shafi.dev/dart-orpc/packages/http) · [dart_orpc](https://pub.dev/packages/dart_orpc) · [GitHub](https://github.com/ishafiul/dart_orpc)
+
 HTTP runtime for `dart_orpc`. It serves HTTP RPC, generated REST routes, SSE
 streams, health endpoints, static assets, and API documentation from the
 shared generated procedure registry.
 
 It runs on [`rust_http`](../rust_http), where Rust owns the sockets and parses
-HTTP while every handler stays in Dart. `rust_http`'s build hook supplies the
-native library; until prebuilt libraries are published it builds it with
-`cargo`, so [Rust](https://rustup.rs) must be installed.
+HTTP while every handler stays in Dart. `rust_http`'s build hook downloads a
+prebuilt native library, so you don't need Rust on macOS, Windows x64 or glibc
+Linux.
 
 Most applications should use the
 [`dart_orpc`](https://pub.dev/packages/dart_orpc) facade package.

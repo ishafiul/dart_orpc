@@ -81,8 +81,9 @@ Future<T> untilCancelled<T>(Future<T> future, RpcCancellationSignal signal) {
   if (signal.isCancelled) return Future<T>.error(RpcException.cancelled());
   final completer = Completer<T>.sync();
   final registration = signal.onCancel(() {
-    if (!completer.isCompleted)
+    if (!completer.isCompleted) {
       completer.completeError(RpcException.cancelled());
+    }
   });
   future.then(
     (value) {

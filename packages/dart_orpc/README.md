@@ -21,7 +21,7 @@ cd hello_app
 dart run bin/server.dart
 ```
 
-Open <http://127.0.0.1:3000> for the app's page, or <http://127.0.0.1:3000/docs> for its interactive API docs.
+Open `http://127.0.0.1:3000` for the app's page, or `http://127.0.0.1:3000/docs` for its interactive API docs.
 
 ## Define a procedure
 

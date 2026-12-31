@@ -1,15 +1,16 @@
 name: dart_orpc_luthor
-description: Luthor validation bridge for dart_orpc.
-version: 0.1.0-dev.17
+description: Validation for dart_orpc DTOs with Luthor schemas. Checks procedure input and output, and returns every issue to the client as a typed error.
+version: 0.1.0-dev.18
 repository: https://github.com/ishafiul/dart_orpc/tree/main/packages/dart_orpc_luthor
 issue_tracker: https://github.com/ishafiul/dart_orpc/issues
+documentation: https://shafi.dev/dart-orpc/packages/luthor
 resolution: workspace
 
 environment:
   sdk: ^3.14.0
 
 dependencies:
-  dart_orpc_core: ^0.1.0-dev.17
+  dart_orpc_core: ^0.1.0-dev.18
   luthor: ^1.1.0
 
 dev_dependencies:

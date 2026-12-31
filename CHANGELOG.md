@@ -3,6 +3,111 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2027-01-01
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`dart_orpc` - `v0.1.0-dev.28`](#dart_orpc---v010-dev28)
+ - [`dart_orpc_annotations` - `v0.1.0-dev.10`](#dart_orpc_annotations---v010-dev10)
+ - [`dart_orpc_auth` - `v0.1.0-dev.8`](#dart_orpc_auth---v010-dev8)
+ - [`dart_orpc_cli` - `v0.1.0-dev.7`](#dart_orpc_cli---v010-dev7)
+ - [`dart_orpc_client` - `v0.1.0-dev.19`](#dart_orpc_client---v010-dev19)
+ - [`dart_orpc_contract` - `v0.1.0-dev.9`](#dart_orpc_contract---v010-dev9)
+ - [`dart_orpc_core` - `v0.1.0-dev.18`](#dart_orpc_core---v010-dev18)
+ - [`dart_orpc_generator` - `v0.1.0-dev.24`](#dart_orpc_generator---v010-dev24)
+ - [`dart_orpc_http` - `v0.1.0-dev.26`](#dart_orpc_http---v010-dev26)
+ - [`dart_orpc_lints` - `v0.1.0-dev.6`](#dart_orpc_lints---v010-dev6)
+ - [`dart_orpc_logger` - `v0.1.0-dev.16`](#dart_orpc_logger---v010-dev16)
+ - [`dart_orpc_luthor` - `v0.1.0-dev.18`](#dart_orpc_luthor---v010-dev18)
+ - [`dart_orpc_openapi` - `v0.1.0-dev.19`](#dart_orpc_openapi---v010-dev19)
+ - [`dart_orpc_websocket` - `v0.1.0-dev.27`](#dart_orpc_websocket---v010-dev27)
+ - [`rust_http` - `v0.1.0-dev.16`](#rust_http---v010-dev16)
+ - [`strict_dart_lints` - `v0.1.0-dev.3`](#strict_dart_lints---v010-dev3)
+
+---
+
+#### `dart_orpc` - `v0.1.0-dev.28`
+
+ - **FIX**: describe every package, link its documentation and add an example.
+
+#### `dart_orpc_annotations` - `v0.1.0-dev.10`
+
+ - **FIX**: format the packages and put braces around multi-line if bodies.
+ - **FIX**: describe every package, link its documentation and add an example.
+
+#### `dart_orpc_auth` - `v0.1.0-dev.8`
+
+ - **FIX**: describe every package, link its documentation and add an example.
+
+#### `dart_orpc_cli` - `v0.1.0-dev.7`
+
+ - **FIX**: format the packages and put braces around multi-line if bodies.
+ - **FIX**: describe every package, link its documentation and add an example.
+
+#### `dart_orpc_client` - `v0.1.0-dev.19`
+
+ - **FIX**: format the packages and put braces around multi-line if bodies.
+ - **FIX**: describe every package, link its documentation and add an example.
+
+#### `dart_orpc_contract` - `v0.1.0-dev.9`
+
+ - **FIX**: describe every package, link its documentation and add an example.
+
+#### `dart_orpc_core` - `v0.1.0-dev.18`
+
+ - **FIX**: format the packages and put braces around multi-line if bodies.
+ - **FIX**: describe every package, link its documentation and add an example.
+
+#### `dart_orpc_generator` - `v0.1.0-dev.24`
+
+ - **FIX**: format the packages and put braces around multi-line if bodies.
+ - **FIX**: describe every package, link its documentation and add an example.
+ - **FEAT**(generator): support build 5.
+
+#### `dart_orpc_http` - `v0.1.0-dev.26`
+
+ - **FIX**: format the packages and put braces around multi-line if bodies.
+ - **FIX**: describe every package, link its documentation and add an example.
+
+#### `dart_orpc_lints` - `v0.1.0-dev.6`
+
+ - **FIX**: describe every package, link its documentation and add an example.
+
+#### `dart_orpc_logger` - `v0.1.0-dev.16`
+
+ - **FIX**: describe every package, link its documentation and add an example.
+
+#### `dart_orpc_luthor` - `v0.1.0-dev.18`
+
+ - **FIX**: format the packages and put braces around multi-line if bodies.
+ - **FIX**: describe every package, link its documentation and add an example.
+
+#### `dart_orpc_openapi` - `v0.1.0-dev.19`
+
+ - **FIX**: describe every package, link its documentation and add an example.
+
+#### `dart_orpc_websocket` - `v0.1.0-dev.27`
+
+ - **FIX**: describe every package, link its documentation and add an example.
+
+#### `rust_http` - `v0.1.0-dev.16`
+
+ - **FIX**: format the packages and put braces around multi-line if bodies.
+ - **FIX**: describe every package, link its documentation and add an example.
+
+#### `strict_dart_lints` - `v0.1.0-dev.3`
+
+ - **FIX**: describe every package, link its documentation and add an example.
+
+
 ## 2026-12-31
 
 ### Changes
