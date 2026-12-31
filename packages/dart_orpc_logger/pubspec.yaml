@@ -1,6 +1,6 @@
 name: dart_orpc_logger
 description: Structured logging and tracing for dart_orpc apps, with console and OpenTelemetry (OTLP) export that never delays a response.
-version: 0.1.0-dev.15
+version: 0.1.0-dev.16
 repository: https://github.com/ishafiul/dart_orpc/tree/main/packages/dart_orpc_logger
 issue_tracker: https://github.com/ishafiul/dart_orpc/issues
 documentation: https://shafi.dev/dart-orpc/packages/logger
@@ -10,8 +10,8 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
-  dart_orpc_core: ^0.1.0-dev.17
-  dart_orpc_http: ^0.1.0-dev.25
+  dart_orpc_core: ^0.1.0-dev.18
+  dart_orpc_http: ^0.1.0-dev.26
 
 dev_dependencies:
   test: ^1.33.0

@@ -1,6 +1,6 @@
 name: dart_orpc_lints
 description: Lint rules for dart_orpc apps. Checks module boundaries, provider roles, controller logic and framework errors, on top of strict_dart_lints.
-version: 0.1.0-dev.5
+version: 0.1.0-dev.6
 repository: https://github.com/ishafiul/dart_orpc/tree/main/packages/dart_orpc_lints
 issue_tracker: https://github.com/ishafiul/dart_orpc/issues
 documentation: https://shafi.dev/dart-orpc/packages/lints
@@ -12,7 +12,7 @@ environment:
 dependencies:
   analysis_server_plugin: ^0.3.27
   analyzer: ^14.8.0
-  strict_dart_lints: ^0.1.0-dev.2
+  strict_dart_lints: ^0.1.0-dev.3
 
 dev_dependencies:
   analyzer_testing: 0.4.6

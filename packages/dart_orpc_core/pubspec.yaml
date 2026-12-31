@@ -1,6 +1,6 @@
 name: dart_orpc_core
 description: Core types shared by dart_orpc servers, transports and clients. Procedures, call context, guards, typed errors, cancellation and metadata.
-version: 0.1.0-dev.17
+version: 0.1.0-dev.18
 repository: https://github.com/ishafiul/dart_orpc/tree/main/packages/dart_orpc_core
 issue_tracker: https://github.com/ishafiul/dart_orpc/issues
 documentation: https://shafi.dev/dart-orpc/packages/core

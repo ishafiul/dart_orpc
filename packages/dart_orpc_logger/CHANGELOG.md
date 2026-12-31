@@ -1,3 +1,7 @@
+## 0.1.0-dev.16
+
+ - **FIX**: describe every package, link its documentation and add an example.
+
 ## 0.1.0-dev.15
 
  - **FIX**(core,logger): keep and log why an internal error happened.

@@ -1,3 +1,7 @@
+## 0.1.0-dev.6
+
+ - **FIX**: describe every package, link its documentation and add an example.
+
 ## 0.1.0-dev.5
 
  - **FEAT**(core): add procedure interceptors.

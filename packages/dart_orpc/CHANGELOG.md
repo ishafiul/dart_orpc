@@ -1,3 +1,7 @@
+## 0.1.0-dev.28
+
+ - **FIX**: describe every package, link its documentation and add an example.
+
 ## 0.1.0-dev.27
 
  - **FIX**: keep the fallback of EnvReader.duration as it is.

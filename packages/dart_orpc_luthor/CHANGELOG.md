@@ -1,3 +1,8 @@
+## 0.1.0-dev.18
+
+ - **FIX**: format the packages and put braces around multi-line if bodies.
+ - **FIX**: describe every package, link its documentation and add an example.
+
 ## 0.1.0-dev.17
 
  - Update a dependency to the latest release.

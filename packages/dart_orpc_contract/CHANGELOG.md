@@ -1,3 +1,7 @@
+## 0.1.0-dev.9
+
+ - **FIX**: describe every package, link its documentation and add an example.
+
 ## 0.1.0-dev.8
 
  - Update a dependency to the latest release.
