@@ -19,13 +19,13 @@ plugins:
 `dart analyze` now reports code that hides a problem:
 
 ```dart
-String nameOf(Map<String, String> user) => user['name']!; // no_null_assertion
+int lengthOf(String? name) => name!.length; // no_null_assertion
 ```
 
 Handle the missing value instead:
 
 ```dart
-String? nameOf(Map<String, String> user) => user['name'];
+int lengthOf(String? name) => name?.length ?? 0;
 ```
 
 For a published package, include `package:strict_dart_lints/library.yaml`,
