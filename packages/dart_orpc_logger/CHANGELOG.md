@@ -1,3 +1,9 @@
+## 0.1.0-dev.15
+
+ - **FIX**(core,logger): keep and log why an internal error happened.
+ - **FEAT**(logger): retry batches an OTLP collector could not take for now.
+ - **FEAT**(logger): let public servers ignore an incoming traceparent.
+
 ## 0.1.0-dev.14
 
  - Update a dependency to the latest release.

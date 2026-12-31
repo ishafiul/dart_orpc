@@ -1,3 +1,10 @@
+## 0.1.0-dev.18
+
+ - **FIX**(client): stop reconnecting to a WebSocket server that accepts and then closes.
+ - **FIX**(client): send required header fields in the input over transports without per-call headers.
+ - **FEAT**(client): resume server streams over HTTP after a lost connection.
+ - **FEAT**(client): add a connect timeout and pings to the WebSocket client.
+
 ## 0.1.0-dev.17
 
  - Update a dependency to the latest release.

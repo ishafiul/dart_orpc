@@ -1,3 +1,7 @@
+## 0.1.0-dev.7
+
+ - **FEAT**(auth,core,http): limit procedures by caller over every transport.
+
 ## 0.1.0-dev.6
 
  - Update a dependency to the latest release.
