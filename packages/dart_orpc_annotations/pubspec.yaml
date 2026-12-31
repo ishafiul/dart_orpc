@@ -1,8 +1,9 @@
 name: dart_orpc_annotations
-description: Public annotations for dart_orpc code generation.
+description: Annotations that define dart_orpc modules, controllers, procedures and DTO bindings. The generator turns them into RPC, REST and typed clients.
 version: 0.1.0-dev.9
 repository: https://github.com/ishafiul/dart_orpc/tree/main/packages/dart_orpc_annotations
 issue_tracker: https://github.com/ishafiul/dart_orpc/issues
+documentation: https://shafi.dev/dart-orpc/packages/annotations
 resolution: workspace
 
 environment:

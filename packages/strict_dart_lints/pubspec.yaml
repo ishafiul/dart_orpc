@@ -3,6 +3,7 @@ description: Strict analyzer presets and analyzer-plugin rules that stop quick f
 version: 0.1.0-dev.2
 repository: https://github.com/ishafiul/dart_orpc/tree/main/packages/strict_dart_lints
 issue_tracker: https://github.com/ishafiul/dart_orpc/issues
+documentation: https://shafi.dev/dart-orpc/guides/strict-linting
 resolution: workspace
 
 environment:

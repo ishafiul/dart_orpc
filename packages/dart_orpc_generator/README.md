@@ -1,5 +1,7 @@
 # dart_orpc_generator
 
+[Documentation](https://shafi.dev/dart-orpc/packages/generator) · [dart_orpc](https://pub.dev/packages/dart_orpc) · [GitHub](https://github.com/ishafiul/dart_orpc)
+
 Build-time generators for `dart_orpc` modules and DTO field references.
 
 Most contributors should start with

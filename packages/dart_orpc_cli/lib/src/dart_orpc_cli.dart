@@ -8,7 +8,10 @@ import 'commands/serve_command.dart';
 import 'commands/watch_command.dart';
 import 'process_runner.dart';
 
+/// The `dart_orpc` command-line tool, as `bin/dart_orpc.dart` runs it.
 final class DartOrpcCli {
+  /// Commands resolve paths against [currentDirectory] and start processes with
+  /// [processStarter]. Each argument defaults to that of the current process.
   DartOrpcCli({
     Directory? currentDirectory,
     IOSink? stdoutSink,
@@ -41,6 +44,8 @@ final class DartOrpcCli {
   final IOSink _stderr;
   final List<DartOrpcCommand> _commands;
 
+  /// Runs the command that [arguments] name and returns the exit code: 64 when
+  /// they are not valid usage.
   Future<int> run(List<String> arguments) async {
     final parser = ArgParser()
       ..addFlag(

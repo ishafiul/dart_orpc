@@ -1,8 +1,9 @@
 name: dart_orpc_websocket
-description: WebSocket server for dart_orpc. Re-exports the WebSocket client transport from dart_orpc_client.
+description: WebSocket server for dart_orpc. Runs unary calls and server, client and bidirectional streams over one connection, with limits and origin checks.
 version: 0.1.0-dev.26
 repository: https://github.com/ishafiul/dart_orpc/tree/main/packages/dart_orpc_websocket
 issue_tracker: https://github.com/ishafiul/dart_orpc/issues
+documentation: https://shafi.dev/dart-orpc/packages/websocket
 resolution: workspace
 
 environment:

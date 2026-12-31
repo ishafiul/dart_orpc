@@ -4,6 +4,7 @@ import 'package:yaml/yaml.dart';
 
 import 'path_utils.dart';
 
+/// An app that `serve` and `watch` can run.
 final class DartOrpcProject {
   DartOrpcProject({
     required this.projectDirectory,
@@ -15,12 +16,23 @@ final class DartOrpcProject {
   });
 
   final Directory projectDirectory;
+
+  /// The Dart file to run, relative to [projectDirectory].
   final String entrypoint;
+
+  /// The file that [entrypoint] names, which may not exist.
   final File entrypointFile;
   final File projectPubspec;
+
+  /// The parsed [projectPubspec], or null when it is missing or not a map.
   final YamlMap? pubspec;
+
+  /// Why [projectPubspec] could not be read or parsed.
   final Object? pubspecLoadError;
 
+  /// Reads the project at [projectPath], relative to [currentDirectory].
+  ///
+  /// It reports no problems itself: see [validateForServe].
   static Future<DartOrpcProject> discover({
     required Directory currentDirectory,
     required String projectPath,
@@ -55,6 +67,7 @@ final class DartOrpcProject {
     );
   }
 
+  /// Why the project cannot be served, or null when it can.
   Future<String?> validateForServe() async {
     if (!await projectDirectory.exists()) {
       return 'Project directory not found: ${projectDirectory.path}';
@@ -80,6 +93,8 @@ final class DartOrpcProject {
     return null;
   }
 
+  /// Why the project cannot be watched, or null when it can. Watching also
+  /// needs `build_runner` and `dart_orpc_generator`.
   Future<String?> validateForWatch() async {
     final serveValidationError = await validateForServe();
     if (serveValidationError != null) {
@@ -94,6 +109,7 @@ final class DartOrpcProject {
     return null;
   }
 
+  /// Whether the project depends on `dart_orpc` or `dart_orpc_http`.
   bool get isDartOrpcProject {
     return _sectionKeys('dependencies').any(_isFrameworkRuntimePackage);
   }

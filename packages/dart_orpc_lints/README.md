@@ -1,5 +1,7 @@
 # dart_orpc_lints
 
+[Documentation](https://shafi.dev/dart-orpc/packages/lints) · [dart_orpc](https://pub.dev/packages/dart_orpc) · [GitHub](https://github.com/ishafiul/dart_orpc)
+
 Architecture and contract lint rules for dart_orpc applications. It is layered
 on top of [`strict_dart_lints`](../strict_dart_lints), which holds the rules
 that apply to any Dart code.

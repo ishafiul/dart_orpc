@@ -1,8 +1,9 @@
 name: dart_orpc_http
-description: HTTP transport adapter for dart_orpc, served by the Rust-backed rust_http server.
+description: HTTP server for dart_orpc apps. Serves RPC, REST, SSE streams, API docs, health checks, metrics and static files on the Rust-backed rust_http.
 version: 0.1.0-dev.25
 repository: https://github.com/ishafiul/dart_orpc/tree/main/packages/dart_orpc_http
 issue_tracker: https://github.com/ishafiul/dart_orpc/issues
+documentation: https://shafi.dev/dart-orpc/packages/http
 resolution: workspace
 
 environment:

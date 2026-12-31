@@ -1,5 +1,7 @@
 # rust_http
 
+[Documentation](https://shafi.dev/dart-orpc/packages/rust-http) · [dart_orpc](https://pub.dev/packages/dart_orpc) · [GitHub](https://github.com/ishafiul/dart_orpc)
+
 A native HTTP/1.1 and HTTP/2 server for Dart, with HTTPS. Rust owns the
 sockets, TLS and HTTP parsing. Your handlers stay in Dart and use the
 `dart:io` `HttpServer` API.

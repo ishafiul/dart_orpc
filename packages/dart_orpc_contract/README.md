@@ -1,5 +1,7 @@
 # dart_orpc_contract
 
+[Documentation](https://shafi.dev/dart-orpc/guides/code-generation) · [dart_orpc](https://pub.dev/packages/dart_orpc) · [GitHub](https://github.com/ishafiul/dart_orpc)
+
 The browser-safe part of `dart_orpc`: annotations, core types, Luthor
 validation, and the HTTP and WebSocket client transports. It has no HTTP server
 and never imports `dart:io` or `dart:ffi`.

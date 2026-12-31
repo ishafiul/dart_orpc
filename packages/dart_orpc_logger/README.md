@@ -1,5 +1,7 @@
 # dart_orpc_logger
 
+[Documentation](https://shafi.dev/dart-orpc/packages/logger) · [dart_orpc](https://pub.dev/packages/dart_orpc) · [GitHub](https://github.com/ishafiul/dart_orpc)
+
 Structured logging and tracing for dart_orpc apps, shaped like OpenTelemetry:
 log records, server spans, W3C `traceparent` propagation, and export to the
 console or to any OTLP collector. Most applications get it through the

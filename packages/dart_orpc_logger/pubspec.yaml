@@ -3,6 +3,7 @@ description: Structured logging and tracing for dart_orpc apps, with console and
 version: 0.1.0-dev.15
 repository: https://github.com/ishafiul/dart_orpc/tree/main/packages/dart_orpc_logger
 issue_tracker: https://github.com/ishafiul/dart_orpc/issues
+documentation: https://shafi.dev/dart-orpc/packages/logger
 resolution: workspace
 
 environment:

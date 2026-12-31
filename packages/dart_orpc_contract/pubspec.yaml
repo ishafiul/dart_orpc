@@ -5,6 +5,7 @@ description: >-
 version: 0.1.0-dev.8
 repository: https://github.com/ishafiul/dart_orpc/tree/main/packages/dart_orpc_contract
 issue_tracker: https://github.com/ishafiul/dart_orpc/issues
+documentation: https://shafi.dev/dart-orpc/guides/code-generation
 resolution: workspace
 
 environment:

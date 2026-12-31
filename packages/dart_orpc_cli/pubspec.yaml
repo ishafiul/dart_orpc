@@ -1,8 +1,9 @@
 name: dart_orpc_cli
-description: CLI tooling for dart_orpc development workflows.
+description: Command-line tool for dart_orpc. Create a new Dart backend app, serve it, and regenerate and restart it whenever its source changes.
 version: 0.1.0-dev.6
 repository: https://github.com/ishafiul/dart_orpc/tree/main/packages/dart_orpc_cli
 issue_tracker: https://github.com/ishafiul/dart_orpc/issues
+documentation: https://shafi.dev/dart-orpc/packages/cli
 resolution: workspace
 
 environment:
