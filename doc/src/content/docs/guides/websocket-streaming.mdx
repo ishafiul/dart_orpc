@@ -114,7 +114,9 @@ final socket = await WebSocketRpcTransport.connect(
 socket.stateChanges.listen((state) => print(state)); // reconnecting, connected
 ```
 
-Before attempt `n` it waits `retry.backoff(n)`, exponential with jitter, from a [`RetryPolicy`](/dart-orpc/guides/retries-and-delays). The default makes 8 attempts, starting at 250 ms and capped at 30 seconds. While it reconnects, new calls wait for the new connection. If every attempt fails, all waiting work fails with a `connection` error and the transport closes.
+Before attempt `n` it waits `retry.backoff(n)`, exponential with jitter, from a [`RetryPolicy`](/dart-orpc/guides/retries-and-delays). The default makes 8 attempts, starting at 250 ms and capped at 30 seconds. While it reconnects, new calls wait for the new connection. If every attempt fails, all waiting work fails with a `connection` error and the transport closes. The error has the server's close code and reason.
+
+The attempts start over once a connection works: the server has answered something on it, or it stayed up for `stableAfter`, 10 seconds by default. A server that accepts connections and closes them at once therefore uses up the attempts. If it closes such a connection with 1008 (policy violation), the transport gives up right away.
 
 What happens to calls in flight when the connection drops:
 

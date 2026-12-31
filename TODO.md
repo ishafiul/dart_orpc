@@ -346,6 +346,9 @@ Reported as private security advisories and fixed together on 2026-12-31:
 - [x] **CLIENT-008 · P1 · Bug:** Generated clients could not call procedures
   with a required `@FromHeader` field over WebSocket. The callers now send
   those fields in the input when the transport has no per-call headers (#266).
+- [x] **CLIENT-009 · P1 · Bug:** The WebSocket client reconnected forever, with
+  no growing backoff, to a server that accepts and then closes. Only a
+  connection that worked starts the attempts over now (#267).
 
 ## Backlog
 

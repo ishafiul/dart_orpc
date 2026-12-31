@@ -31,6 +31,12 @@ final class _BrowserRpcWebSocketChannel implements RpcWebSocketChannel {
   String? get protocol => _socket.protocol.isEmpty ? null : _socket.protocol;
 
   @override
+  int? closeCode;
+
+  @override
+  String? closeReason;
+
+  @override
   late final Stream<Object> messages = _socket.events.transform(
     StreamTransformer<WebSocketEvent, Object>.fromHandlers(
       handleData: (event, sink) {
@@ -39,7 +45,9 @@ final class _BrowserRpcWebSocketChannel implements RpcWebSocketChannel {
             sink.add(text);
           case BinaryDataReceived(:final data):
             sink.add(data);
-          case CloseReceived():
+          case CloseReceived(:final code, :final reason):
+            closeCode = code;
+            closeReason = reason;
             sink.close();
         }
       },

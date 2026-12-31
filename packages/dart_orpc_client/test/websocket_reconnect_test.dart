@@ -13,17 +13,113 @@ void main() {
     late RecordingDelay delay;
     late WebSocketRpcTransport transport;
 
-    Future<void> connect({int maxAttempts = 3}) async {
+    Future<void> connect({
+      int maxAttempts = 3,
+      Duration stableAfter = const Duration(hours: 1),
+    }) async {
       delay = RecordingDelay();
       transport = await WebSocketRpcTransport.connect(
         server.uri,
         reconnect: WebSocketReconnectPolicy(
           retry: RetryPolicy(maxAttempts: maxAttempts, jitter: 0),
+          stableAfter: stableAfter,
           delay: delay,
         ),
       );
       addTearDown(transport.close);
     }
+
+    Future<void> watch() => transport
+        .subscribe(const RpcRequest(method: 'feed.watch'))
+        .drain<void>();
+
+    test('When the server accepts and then closes every time then the attempts '
+        'run out', () async {
+      server = await _Server.start((_, socket, _) {
+        unawaited(socket.close(1011, 'Try later.'));
+      });
+      await connect(maxAttempts: 3);
+
+      await expectLater(
+        watch(),
+        throwsA(
+          _connectionError.having(
+            (error) => error.message,
+            'message',
+            allOf(contains('could not reconnect'), contains('1011: Try later')),
+          ),
+        ),
+      );
+      expect(server.connections, 4);
+      expect(delay.waits, const [
+        Duration(milliseconds: 200),
+        Duration(milliseconds: 400),
+        Duration(milliseconds: 800),
+      ]);
+      expect(transport.state, WebSocketConnectionState.closed);
+    });
+
+    test('When the server refuses the client with 1008 then it gives up at '
+        'once', () async {
+      server = await _Server.start((_, socket, _) {
+        unawaited(socket.close(1008, 'Not for you.'));
+      });
+      await connect();
+
+      await expectLater(
+        watch(),
+        throwsA(
+          _connectionError.having(
+            (error) => error.message,
+            'message',
+            contains('1008: Not for you.'),
+          ),
+        ),
+      );
+      expect(server.connections, 1);
+      expect(transport.state, WebSocketConnectionState.closed);
+    });
+
+    test('When a working connection is closed with 1008 then it reconnects and '
+        'the attempts start over', () async {
+      const rounds = 5;
+      server = await _Server.start((connection, socket, frame) {
+        final call = frame as RpcWebSocketCallFrame;
+        socket.add(_next(call.id, connection));
+        if (connection < rounds) {
+          unawaited(socket.close(1008, 'Too slow.'));
+        } else {
+          socket.add(_codec.encode(RpcWebSocketCompleteFrame(call.id)));
+        }
+      });
+      await connect(maxAttempts: 1);
+
+      await watch();
+
+      expect(server.connections, rounds + 1);
+      expect(
+        delay.waits,
+        List.filled(rounds, const Duration(milliseconds: 200)),
+      );
+    });
+
+    test('When a quiet connection stayed up long enough then the attempts '
+        'start over', () async {
+      const rounds = 3;
+      server = await _Server.start((connection, socket, frame) {
+        final call = frame as RpcWebSocketCallFrame;
+        if (connection < rounds) {
+          unawaited(socket.close());
+        } else {
+          socket.add(_codec.encode(RpcWebSocketCompleteFrame(call.id)));
+        }
+      });
+      await connect(maxAttempts: 1, stableAfter: Duration.zero);
+
+      await watch();
+
+      expect(server.connections, rounds + 1);
+    });
 
     test('When the connection drops mid-stream then a resumable stream continues after its last cursor', () async {
       server = await _Server.start((connection, socket, frame) {

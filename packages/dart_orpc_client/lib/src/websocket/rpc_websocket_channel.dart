@@ -12,6 +12,12 @@ const int rpcWebSocketNormalClosure = 1000;
 /// [rpcWebSocketNormalClosure] in its place and keeps the reason.
 const int rpcWebSocketProtocolError = 1002;
 
+/// Close code for a policy violation (RFC 6455), such as a refused client.
+const int rpcWebSocketPolicyViolation = 1008;
+
+/// What a peer that closed without a code is reported as (RFC 6455).
+const int rpcWebSocketNoStatus = 1005;
+
 /// A connected WebSocket, reduced to what the RPC transport needs.
 ///
 /// The VM implementation uses `dart:io`; the browser implementation uses the
@@ -26,6 +32,12 @@ abstract interface class RpcWebSocketChannel {
   /// The stream reports a connection failure as an error and ends when the
   /// connection closes.
   Stream<Object> get messages;
+
+  /// The code the connection closed with, once [messages] has ended.
+  int? get closeCode;
+
+  /// Why the peer closed the connection, once [messages] has ended.
+  String? get closeReason;
 
   /// Sends a text message.
   void sendText(String message);

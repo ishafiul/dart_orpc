@@ -27,6 +27,12 @@ final class _IoRpcWebSocketChannel implements RpcWebSocketChannel {
   Stream<Object> get messages => _socket.cast<Object>();
 
   @override
+  int? get closeCode => _socket.closeCode;
+
+  @override
+  String? get closeReason => _socket.closeReason;
+
+  @override
   void sendText(String message) => _socket.add(message);
 
   @override
