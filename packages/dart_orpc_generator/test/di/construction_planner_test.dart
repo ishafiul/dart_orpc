@@ -63,6 +63,25 @@ void main() {
       ]);
     });
 
+    test('When an optional dependency is listed later Then it is built first and passed in', () {
+      final graph = resolveGraph('App', [
+        module(
+          'App',
+          providers: [
+            provider('RateLimitGuard', [
+              needs('RateLimitStore', kind: ParameterKind.optionalPositional),
+            ]),
+            provider('RateLimitStore'),
+          ],
+        ),
+      ]);
+
+      expect(constructionsOf(graph.root), [
+        'RateLimitStore()',
+        'RateLimitGuard(RateLimitStore@App)',
+      ]);
+    });
+
     test('When an optional positional dependency is missing Then later optional positional ones are left out too', () {
       final graph = resolveGraph('App', [
         module(

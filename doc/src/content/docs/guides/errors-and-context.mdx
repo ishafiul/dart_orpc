@@ -212,6 +212,8 @@ throw RpcException.conflict(
 );
 ```
 
+`RpcException.resourceExhausted(message, retryAfter: ...)` tells the client when to try again: `retryAfterSeconds` in the details on every transport, and `Retry-After` over HTTP.
+
 Every factory accepts `details:` except `cancelled` and `internalError`, whose message is an optional positional argument. For those, use the constructor:
 
 ```dart

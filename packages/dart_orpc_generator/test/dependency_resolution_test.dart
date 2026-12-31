@@ -26,14 +26,17 @@ void main() {
     );
 
     test(
-      'optional dependencies are not promoted into required ordering edges',
+      'optional dependencies the module lists later are built first',
       () async {
         final run = await runModuleBuilder(
           _source('Consumer, Second, First, Gap'),
         );
         expect(run.succeeded, isTrue, reason: run.errors.join('\n'));
         final output = run.compactOutput;
-        expect(output, contains(builtProvider('consumer', 'Consumer()')));
+        expect(
+          output,
+          contains(builtProvider('consumer', 'Consumer(second: second)')),
+        );
         expect(output, contains(builtProvider('second', 'Second(first)')));
         expect(output, contains(builtProvider('gap', 'Gap()')));
       },

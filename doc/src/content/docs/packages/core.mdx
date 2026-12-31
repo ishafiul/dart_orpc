@@ -22,6 +22,8 @@ Most app code imports the facade. This lower-level package supplies shared runti
 | Pagination | `CursorPage<T>`, `CursorPage.fromOverfetch` |
 | File uploads | `RpcFile`, `RpcMultipart`, `extractRpcFiles`, `insertRpcFiles`, `DtoFileType` |
 | Resumable streams | `RpcContext.resumeCursor`, `rpcResumeCursorKey`, `rpcStreamCursorOf`, `ProcedureMetadata.resumeCursorKey` |
+| Rate limits | `RateLimitStore`, `InMemoryRateLimitStore`, `SlidingWindowLimiter` |
+| Caller | `RpcPeer`, `rpcPeerKey`, `context.peerAddress`, `peerAddressKey` |
 | Lifecycle | `RpcDisposable`, `disposeRpcProviders` |
 | Advanced output | `RpcJsonBytes`, `RpcJsonWriter` |
 | Waiting and retries | `Delay`, `SystemDelay`, `RecordingDelay`, `RetryPolicy` |

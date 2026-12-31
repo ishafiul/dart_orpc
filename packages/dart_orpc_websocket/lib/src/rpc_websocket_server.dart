@@ -231,15 +231,25 @@ final class RpcWebSocketUpgradeHandler
     }
     socket.pingInterval = options.pingInterval;
 
+    final remoteAddress = request.connectionInfo.remoteAddress.address;
     final connection = _RpcWebSocketConnection(
       socket: socket,
       procedures: procedures,
-      baseContext: context,
+      // The upgrade request, which the peer's address would be read from, is
+      // gone once the connection runs.
+      baseContext: context.binding(rpcPeerKey)?.address == null
+          ? context.copyWith(
+              bindings: context.bindings.withValue(
+                rpcPeerKey,
+                RpcPeer(remoteAddress),
+              ),
+            )
+          : context,
       codec: _codec,
       options: options,
       reportError: reportError,
       observer: observer,
-      remoteAddress: request.connectionInfo.remoteAddress.address,
+      remoteAddress: remoteAddress,
     );
     _connections.add(connection);
     if (!_accepting) {

@@ -10,7 +10,8 @@ import 'resolution.dart';
 final class ConstructionPlanner {
   const ConstructionPlanner();
 
-  /// Plans [module]'s providers, each after its required dependencies.
+  /// Plans [module]'s providers, each after its required dependencies, and
+  /// after the optional ones the module provides unless those form a cycle.
   ///
   /// [imported] is what the module sees from imports and global modules;
   /// [externals] is what the app passes in.
@@ -44,19 +45,35 @@ final class ConstructionPlanner {
       for (final external in externals)
         external.instance.token.key: external.instance,
     };
-    final dependencies = {
+    Map<String, List<String>> dependenciesWhere(
+      bool Function(DependencyParameter parameter) counts,
+    ) => {
       for (final provider in providers)
         provider.token.key: [
           for (final parameter in provider.parameters)
-            if (!parameter.kind.isOptional) parameter.dependencyKey,
+            if (counts(parameter)) parameter.dependencyKey,
         ],
     };
-    final sorted = topologicalSort<ProviderDeclaration, String>(
+    TopologicalSortResult<ProviderDeclaration> sortBy(
+      Map<String, List<String>> dependencies,
+    ) => topologicalSort<ProviderDeclaration, String>(
       providers,
       keyOf: (provider) => provider.token.key,
       dependenciesOf: (provider) => dependencies[provider.token.key]!,
       available: available.keys,
     );
+
+    final dependencies = dependenciesWhere(
+      (parameter) => !parameter.kind.isOptional,
+    );
+    var sorted = sortBy(
+      dependenciesWhere(
+        (parameter) =>
+            !parameter.kind.isOptional ||
+            declaredKeys.contains(parameter.dependencyKey),
+      ),
+    );
+    if (sorted.unresolved.isNotEmpty) sorted = sortBy(dependencies);
     if (sorted.unresolved.isNotEmpty) {
       throw _unresolvedProvidersError(module, sorted.unresolved, dependencies);
     }

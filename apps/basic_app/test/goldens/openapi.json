@@ -476,6 +476,26 @@
             },
             "description": "BAD_REQUEST"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcErrorResponse"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcErrorResponse"
+                }
+              }
+            },
+            "description": "FORBIDDEN"
+          },
           "413": {
             "content": {
               "application/json": {
@@ -495,6 +515,16 @@
               }
             },
             "description": "UNSUPPORTED_MEDIA_TYPE"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcErrorResponse"
+                }
+              }
+            },
+            "description": "RESOURCE_EXHAUSTED"
           },
           "500": {
             "content": {

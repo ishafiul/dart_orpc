@@ -120,7 +120,7 @@ Set these through `RustHttpServer.bind` / `bindSecure`. dart_orpc passes its own
 | `maxConcurrentRequests` | unlimited | Excess requests get `503 UNAVAILABLE`. A request counts until its handler ends, even when its client left. Health checks are always let in. |
 | `serverOptions.maxConcurrentStreams` | 10000 with `maxConcurrentRequests`, else unlimited | Excess streamed responses and WebSocket connections get `503 UNAVAILABLE`. |
 | `serverOptions.rateLimit` | off | Per-client sliding window. The default key is the peer address, with IPv6 grouped by /64. |
-| `serverOptions.maxRpcBatchSize` | batches refused | A batch is one request to `rateLimit` and `maxConcurrentRequests`, so a client can make this many times more calls. Limit sensitive procedures such as a login in a guard. |
+| `serverOptions.maxRpcBatchSize` | batches refused | A batch is one request to `rateLimit` and `maxConcurrentRequests`, so a client can make this many times more calls. Limit sensitive procedures such as a login with [`@RateLimit`](/dart-orpc/handbook/rate-limiting#limit-one-procedure), which counts every call. |
 | `serverOptions.csrf` | on | Cross-site browser requests that send `multipart/form-data`, and WebSocket upgrades from untrusted origins, get `403`. |
 | `serverOptions.trustRequestId` | `false` | A client-sent `X-Request-ID` is replaced with a new one. |
 | WebSocket `maxFrameBytes` | 1 MiB | Larger messages close the socket with `1009`. |

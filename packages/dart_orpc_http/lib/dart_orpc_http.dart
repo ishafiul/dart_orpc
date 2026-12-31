@@ -1,5 +1,7 @@
 library dart_orpc_http;
 
+export 'package:dart_orpc_core/dart_orpc_core.dart' show peerAddressKey;
+
 export 'src/endpoints/endpoint_options.dart';
 export 'src/endpoints/request_context.dart' show RpcContextFactory;
 export 'src/message/json_response.dart' show rpcHttpErrorResponse;

@@ -28,6 +28,7 @@ import 'package:basic_app/modules/todo/todo_service.dart';
 import 'package:basic_app/modules/todo_analysis/todo_analysis_controller.dart';
 import 'package:basic_app/modules/todo_analysis/todo_analysis_module.orpc.dart';
 import 'package:basic_app/modules/todo_analysis/todo_analysis_service.dart';
+import 'package:dart_orpc/dart_orpc.dart' show RateLimitGuard;
 import 'package:dart_orpc/dart_orpc.dart';
 
 /// Replacements for the providers of an app built from
@@ -40,6 +41,7 @@ final class AppModuleOverrides {
   const AppModuleOverrides({
     this.appDatabase,
     this.authService,
+    this.rateLimitGuard,
     this.todoService,
     this.basicAppJwtAuthGuard,
     this.todoRouteLoggerGuard,
@@ -49,6 +51,7 @@ final class AppModuleOverrides {
 
   final AppDatabase? appDatabase;
   final AuthService? authService;
+  final RateLimitGuard? rateLimitGuard;
   final TodoService? todoService;
   final BasicAppJwtAuthGuard? basicAppJwtAuthGuard;
   final TodoRouteLoggerGuard? todoRouteLoggerGuard;
@@ -61,6 +64,7 @@ class _$AppModuleContainer {
     this._scope, {
     required this.appDatabase,
     required this.authService,
+    required this.rateLimitGuard,
     required this.todoService,
     required this.basicAppJwtAuthGuard,
     required this.todoRouteLoggerGuard,
@@ -76,6 +80,8 @@ class _$AppModuleContainer {
   final AppDatabase appDatabase;
 
   final AuthService authService;
+
+  final RateLimitGuard rateLimitGuard;
 
   final TodoService todoService;
 
@@ -104,6 +110,8 @@ Future<_$AppModuleContainer> _$createAppModuleContainer({
       overrides.appDatabase ?? await scope.own(AppDatabase.atDefaultPath());
   final authService =
       overrides.authService ?? await scope.own(AuthService(appDatabase));
+  final rateLimitGuard =
+      overrides.rateLimitGuard ?? await scope.own(RateLimitGuard());
   final todoService =
       overrides.todoService ?? await scope.own(TodoService(appDatabase));
   final basicAppJwtAuthGuard =
@@ -124,6 +132,7 @@ Future<_$AppModuleContainer> _$createAppModuleContainer({
     scope,
     appDatabase: appDatabase,
     authService: authService,
+    rateLimitGuard: rateLimitGuard,
     todoService: todoService,
     basicAppJwtAuthGuard: basicAppJwtAuthGuard,
     todoRouteLoggerGuard: todoRouteLoggerGuard,
@@ -172,6 +181,7 @@ RpcProcedureRegistry _$createAppModuleProcedureRegistryFromContainer(
         validateJson: $AuthResponseDtoSchema.validate,
       ),
       metadata: metadataRegistry['auth.login']!,
+      guards: [container.rateLimitGuard],
 
       handler: (context, input) =>
           container.authController.login(context, input),
@@ -576,6 +586,7 @@ RestRouteRegistry _$createAppModuleRestRouteRegistryFromContainer(
         );
       },
       metadata: metadataRegistry['auth.login']!,
+      guards: [container.rateLimitGuard],
     ),
     RestUnaryRoute(
       method: 'GET',
@@ -973,6 +984,14 @@ _$appModuleProcedureMetadata = ProcedureMetadataRegistry([
     outputTypeCode: 'AuthResponseDto',
     description: 'Authenticate with email and password.',
     tags: ['auth'],
+    guardTypes: ['RateLimitGuard'],
+    errors: [ProcedureErrorMetadata(RpcErrorCode.resourceExhausted)],
+    customMetadata: [
+      ProcedureCustomMetadata(
+        key: 'rateLimit',
+        value: {'maxCalls': 10, 'windowSeconds': 60},
+      ),
+    ],
     parameters: [
       ProcedureParameterMetadata(
         parameterName: 'input',

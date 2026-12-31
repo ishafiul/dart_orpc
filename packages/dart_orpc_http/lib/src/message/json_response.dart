@@ -30,7 +30,14 @@ RpcHttpResponse rpcHttpErrorResponse(
   if (detailsError != null) {
     onError?.call(detailsError, encoding.detailsStackTrace!);
   }
-  return jsonResponse(error.statusCode, encoding.json, extraHeaders: headers);
+  return jsonResponse(
+    error.statusCode,
+    encoding.json,
+    extraHeaders: {
+      'retry-after': ?error.retryAfterSeconds?.toString(),
+      ...headers,
+    },
+  );
 }
 
 // One writer per isolate, reused for every response so encoding allocates

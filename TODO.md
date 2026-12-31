@@ -400,6 +400,12 @@ Reported as private security advisories and fixed together on 2026-12-31:
 - [x] **OBS-008 · P2 · Feature:** `/metrics` answers Prometheus in its text
   format, chosen by `Accept`, and takes the same `basicAuth` as the docs
   (#281).
+- [x] **AUTH-009 · P2 · Feature:** `@RateLimit` with `RateLimitGuard` limits a
+  procedure over RPC, REST, WebSocket and batches together, with a
+  `RateLimitStore` to share counts between workers. `context.peerAddress` names
+  the caller, and errors can carry `Retry-After` (#282).
+- [x] **GEN-017 · P2 · Bug:** A provider with an optional dependency that its
+  module lists later was built without it. It now gets it (#282).
 
 ## Backlog
 
