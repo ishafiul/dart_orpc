@@ -85,6 +85,26 @@ RpcProcedureRegistry _$createNoteModuleProcedureRegistryFromContainer(
 
       handler: (context, input) => container.noteController.replace(input),
     ),
+    RpcUnaryProcedure<NoteOwnerDto, NoteOwnerDto?>(
+      method: 'note.owner',
+      decodeInput: (rawInput) => decodeRpcInputWithLuthor<NoteOwnerDto>(
+        rawInput: rawInput,
+        method: 'note.owner',
+        validate: $NoteOwnerDtoValidate,
+      ),
+      encodeOutput: (output) => output == null
+          ? null
+          : encodeRpcOutputJsonWithLuthor<NoteOwnerDto>(
+              output: output,
+              method: 'note.owner',
+              toJson: (output) => output.toJson(),
+              validateJson: $NoteOwnerDtoSchema.validate,
+            ),
+      metadata: metadataRegistry['note.owner']!,
+      guards: [container.noteOwnerGuard],
+
+      handler: (context, input) => container.noteController.owner(input),
+    ),
     RpcStreamProcedure<NoteOwnerDto, String>(
       method: 'note.watch',
       decodeInput: (rawInput) => decodeRpcInputWithLuthor<NoteOwnerDto>(
@@ -196,6 +216,36 @@ RestRouteRegistry _$createNoteModuleRestRouteRegistryFromContainer(
       metadata: metadataRegistry['note.replace']!,
       guards: [container.noteOwnerGuard],
     ),
+    RestUnaryRoute.withInput<NoteOwnerDto>(
+      method: 'POST',
+      path: '/notes/owner',
+      decodeInput: (request, pathParameters) {
+        final rawInput = decodeRestRpcInputBody(
+          request,
+          route: 'POST /notes/owner',
+          parameterName: 'input',
+        );
+        final input = ((rawInput) => decodeRpcInputWithLuthor<NoteOwnerDto>(
+          rawInput: rawInput,
+          method: 'note.owner',
+          validate: $NoteOwnerDtoValidate,
+        ))(rawInput);
+        return input;
+      },
+      handler: (context, request, pathParameters, input) {
+        final output = container.noteController.owner(input);
+        return output == null
+            ? null
+            : encodeRpcOutputJsonWithLuthor<NoteOwnerDto>(
+                output: output,
+                method: 'note.owner',
+                toJson: (output) => output.toJson(),
+                validateJson: $NoteOwnerDtoSchema.validate,
+              );
+      },
+      metadata: metadataRegistry['note.owner']!,
+      guards: [container.noteOwnerGuard],
+    ),
     RestStreamRoute.withInput<NoteOwnerDto>(
       method: 'GET',
       path: '/notes/:owner/events',
@@ -263,6 +313,23 @@ final ProcedureMetadataRegistry _$noteModuleProcedureMetadata =
         path: RestProcedureMetadata(method: 'POST', path: '/notes'),
         inputTypeCode: 'NoteOwnerDto',
         outputTypeCode: 'String',
+        guardTypes: ['NoteOwnerGuard'],
+        parameters: [
+          ProcedureParameterMetadata(
+            parameterName: 'input',
+            wireName: 'input',
+            source: ProcedureParameterSourceKind.body,
+            typeCode: 'NoteOwnerDto',
+          ),
+        ],
+      ),
+      const ProcedureMetadata(
+        rpcMethod: 'note.owner',
+        controllerNamespace: 'note',
+        methodName: 'owner',
+        path: RestProcedureMetadata(method: 'POST', path: '/notes/owner'),
+        inputTypeCode: 'NoteOwnerDto',
+        outputTypeCode: 'NoteOwnerDto?',
         guardTypes: ['NoteOwnerGuard'],
         parameters: [
           ProcedureParameterMetadata(
@@ -489,6 +556,25 @@ class NoteClient {
       options: null,
       decode: (json) => json as String,
     );
+  }
+
+  Future<NoteOwnerDto?> owner(NoteOwnerDto input) {
+    return RpcCaller(_transports.requireUnary('note.owner'))
+        .call<NoteOwnerDto?>(
+          method: 'note.owner',
+          input: input.toJson(),
+          options: null,
+          decode: (json) => json == null
+              ? null
+              : NoteOwnerDto.fromJson(
+                  Map<String, dynamic>.from(
+                    expectJsonObject(
+                      json,
+                      context: 'RPC response for "note.owner"',
+                    ),
+                  ),
+                ),
+        );
   }
 
   Stream<String> watch(NoteOwnerDto input) {

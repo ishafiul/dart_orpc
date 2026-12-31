@@ -127,6 +127,12 @@ final next = await client.todo.page(TodoPageQueryDto(cursor: page.nextCursor));
 
 Type arguments can be JSON scalars, DTOs, unions or other generic instances, and must not be nullable; make the field that holds them nullable instead. Generic DTOs describe outputs and stream events only: an input must be a concrete DTO.
 
+## Nullable outputs
+
+An output can be nullable, such as `Future<TodoResponseDto?>`: RPC and REST send `null`, OpenAPI marks the schema `nullable`, and the generated clients return `null`. Use it when "nothing" is a normal answer, and `RpcException.notFound` when it is an error.
+
+An `@RpcInput` must be a non-nullable DTO. The generator rejects lists, scalars and nullable types there. Put them in fields of a DTO.
+
 ## File uploads
 
 Declare a field of type `RpcFile` in an input DTO. The file is part of the same contract as every other field, so RPC, REST, OpenAPI and the generated client all accept it:

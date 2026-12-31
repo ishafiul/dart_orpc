@@ -340,6 +340,9 @@ Reported as private security advisories and fixed together on 2026-12-31:
 - [x] **BUG-015 · P1 · Bug:** One uncaught async error in a worker of
   `RpcHttpIsolateServer` stopped all of them. The worker is now replaced and
   drained, with a limit on restarts (#277).
+- [x] **GEN-013 · P1 · Bug:** The generator wrote code that did not compile
+  for nullable DTO outputs and for list or nullable `@RpcInput`s. Nullable
+  outputs work now, and the inputs are a generation error (#265).
 
 ## Backlog
 

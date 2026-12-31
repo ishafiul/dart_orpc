@@ -67,6 +67,28 @@ void main() {
       expect(page.nextCursor, '1');
     });
 
+    test(
+      'When a nullable output has a value Then RPC and REST return it',
+      () async {
+        const shape = Shape.circle(radius: 2);
+
+        expect(await client.shape.match(shape), shape);
+        final (status, body) = await post('/shapes/match', shape.toJson());
+        expect(status, 200);
+        expect(body, {'kind': 'circle', 'radius': 2});
+      },
+    );
+
+    test(
+      'When a nullable output is null Then RPC and REST return null',
+      () async {
+        const shape = Shape.circle(radius: 9);
+
+        expect(await client.shape.match(shape), isNull);
+        expect(await post('/shapes/match', shape.toJson()), (200, null));
+      },
+    );
+
     test('When REST input names no variant Then the issue points at the discriminator', () async {
       final (status, body) = await post('/shapes/area', {'kind': 'hexagon'});
 
@@ -160,6 +182,19 @@ void main() {
         });
       },
     );
+
+    test('When an output is nullable Then its schema allows null', () {
+      final document = const ShapeModule().openApiDocument();
+      final operation =
+          ((document['paths']! as Map)['/shapes/match']! as Map)['post'] as Map;
+
+      expect(
+        jsonEncode((operation['responses'] as Map)['200']),
+        contains(
+          r'{"allOf":[{"$ref":"#/components/schemas/Shape"}],"nullable":true}',
+        ),
+      );
+    });
 
     test('When the page is described Then its items reference the union', () {
       expect((schemas['CursorPageShape']! as Map)['properties'], {
