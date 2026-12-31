@@ -38,6 +38,7 @@ final class RequestRecord extends InboundRecord {
     required this.http10,
     required this.isWebSocketUpgrade,
     this.streamingBody = false,
+    this.http2 = false,
   }) : super(id);
 
   /// The request method.
@@ -63,6 +64,9 @@ final class RequestRecord extends InboundRecord {
 
   /// The request is HTTP/1.0.
   final bool http10;
+
+  /// The request came over HTTP/2.
+  final bool http2;
 
   /// The request is a valid WebSocket upgrade request.
   final bool isWebSocketUpgrade;
@@ -196,6 +200,7 @@ final class InboundBatchReader {
               remotePort: port,
               streamingBody: flags & RequestFlags.streamingBody != 0,
               http10: flags & RequestFlags.http10 != 0,
+              http2: flags & RequestFlags.http2 != 0,
               isWebSocketUpgrade: flags & RequestFlags.webSocketUpgrade != 0,
             ),
           );

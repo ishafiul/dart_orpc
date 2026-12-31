@@ -57,6 +57,7 @@ void main() {
     request.response
       ..headers.contentType = ContentType.text
       ..write(
+        'HTTP/${request.protocolVersion} ${request.requestedUri.scheme} '
         '${request.method} ${request.uri} '
         '${request.headers.value('x-name')} ${body.length}',
       );
@@ -100,7 +101,7 @@ void main() {
       'http://127.0.0.1:${server.port}/path?q=1',
     ]);
 
-    expect(answer, ('2', 200, 'POST /path?q=1 h2c 5'));
+    expect(answer, ('2', 200, 'HTTP/2 http POST /path?q=1 h2c 5'));
   });
 
   test('Given a TLS server When curl offers h2 through ALPN Then the handler '
@@ -123,7 +124,7 @@ void main() {
       'https://localhost:${server.port}/secure',
     ]);
 
-    expect(answer, ('2', 200, 'GET /secure alpn 0'));
+    expect(answer, ('2', 200, 'HTTP/2 https GET /secure alpn 0'));
   });
 
   test('Given a TLS server When curl only speaks HTTP/1.1 Then it is still '
@@ -144,7 +145,7 @@ void main() {
       'https://localhost:${server.port}/old',
     ]);
 
-    expect(answer, ('1.1', 200, 'GET /old null 0'));
+    expect(answer, ('1.1', 200, 'HTTP/1.1 https GET /old null 0'));
   });
 
   test('Given a streamed answer with nothing to send When the HTTP/2 client '

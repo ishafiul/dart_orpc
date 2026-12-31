@@ -1390,7 +1390,8 @@ fn request_record(parts: &http::request::Parts, peer: &Peer) -> Vec<u8> {
         .map(|(name, value)| header_entry_len(name, value))
         .sum();
     let mut out = vec![0; HEAD_LEN + method.len() + target.len() + headers_len];
-    RecordHead::request(0, method.len(), target.len(), headers_len, peer).write(&mut out);
+    let flags = request_flags::HTTP2;
+    RecordHead::request(flags, method.len(), target.len(), headers_len, peer).write(&mut out);
     write_names(
         &mut out[HEAD_LEN..],
         method.as_bytes(),

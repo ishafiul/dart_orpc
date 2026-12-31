@@ -115,6 +115,9 @@ final class _RecordingChannel implements AnswerChannel {
   bool get isUnixSocket => false;
 
   @override
+  bool get isSecure => false;
+
+  @override
   bool get isOpen => true;
 
   @override

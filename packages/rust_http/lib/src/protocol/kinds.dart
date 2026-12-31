@@ -15,6 +15,9 @@ abstract final class RequestFlags {
   /// The body follows in separate records.
   static const int streamingBody = 1 << 3;
 
+  /// The request came over HTTP/2.
+  static const int http2 = 1 << 4;
+
   /// Shift of the [InboundKind] in the flags.
   static const int kindShift = 8;
 }

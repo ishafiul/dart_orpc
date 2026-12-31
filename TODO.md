@@ -371,6 +371,9 @@ Reported as private security advisories and fixed together on 2026-12-31:
 - [x] **BUG-017 · P2 · Bug:** Request JSON nested very deep overflowed the
   stack and got 500. More than 512 levels is `BAD_REQUEST` now on every
   transport (#276).
+- [x] **HTTP-024 · P2 · Bug:** `rust_http` gave requests over TLS a
+  `requestedUri` with `http://`, and HTTP/2 requests `protocolVersion` 1.1.
+  They have `https://` and `2` now (#286).
 
 ## Backlog
 

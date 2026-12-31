@@ -11,6 +11,8 @@ pub mod request_flags {
     pub const EXTERNAL_BODY: u32 = 1 << 2;
     /// The request body follows in separate records.
     pub const STREAMING_BODY: u32 = 1 << 3;
+    /// The request came over HTTP/2.
+    pub const HTTP2: u32 = 1 << 4;
     /// Shift of the [`super::InboundKind`] in the flags.
     pub const KIND_SHIFT: u32 = 8;
 }

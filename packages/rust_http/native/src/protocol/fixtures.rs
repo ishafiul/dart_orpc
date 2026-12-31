@@ -324,6 +324,7 @@ fn constants_match_the_fixture() {
         "request_flags.streamingBody",
         request_flags::STREAMING_BODY.into(),
     );
+    line("request_flags.http2", request_flags::HTTP2.into());
     line("request_flags.kindShift", request_flags::KIND_SHIFT.into());
     for kind in INBOUND_KINDS {
         line(&format!("inbound_kind.{}", inbound_name(kind)), kind as u64);

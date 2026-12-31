@@ -164,6 +164,9 @@ final class _NoChannel implements AnswerChannel {
   bool get isUnixSocket => unixSocket;
 
   @override
+  bool get isSecure => false;
+
+  @override
   bool get isOpen => false;
 
   @override
