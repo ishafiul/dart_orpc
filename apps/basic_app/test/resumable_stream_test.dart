@@ -94,21 +94,12 @@ void main() {
     expect(body, contains('"code":"BAD_REQUEST"'));
   });
 
-  test('Given a WebSocket client with a reconnect policy When the network drops mid-stream Then the generated client resumes after the last change', () async {
-    final proxy = await _NetworkCuttingProxy.start(server.port);
-    final transport = await WebSocketRpcTransport.connect(
-      Uri.parse('ws://${proxy.address}:${proxy.port}/rpc/ws'),
-      headers: {'authorization': 'Bearer $token'},
-      reconnect: const WebSocketReconnectPolicy(
-        retry: RetryPolicy(
-          maxAttempts: 20,
-          initialDelay: Duration(milliseconds: 50),
-        ),
-      ),
-    );
-    addTearDown(transport.close);
+  Future<void> expectResume(
+    RpcStreamTransport transport,
+    Future<void> Function() cutNetwork,
+  ) async {
     final client = const TodoModule().createClient(
-      transports: RpcClientTransports.duplex(transport),
+      transports: RpcClientTransports.streaming(transport),
     );
     final changes = <TodoChangeResponseDto>[];
     var arrival = Completer<void>();
@@ -142,11 +133,7 @@ void main() {
     }
     final first = changes.first.sequence;
 
-    final reconnecting = transport.stateChanges.firstWhere(
-      (state) => state == WebSocketConnectionState.reconnecting,
-    );
-    proxy.dropConnections();
-    await reconnecting.timeout(_deadline);
+    await cutNetwork();
     await local.todo.create(const CreateTodoDto(title: 'while down'));
 
     final missed = await next(2);
@@ -154,6 +141,44 @@ void main() {
     expect(missed.todo.title, 'while down');
     await local.todo.create(const CreateTodoDto(title: 'after restart'));
     expect((await next(3)).sequence, first + 2);
+  }
+
+  test('Given a WebSocket client with a reconnect policy When the network drops mid-stream Then the generated client resumes after the last change', () async {
+    final proxy = await _NetworkCuttingProxy.start(server.port);
+    final transport = await WebSocketRpcTransport.connect(
+      Uri.parse('ws://${proxy.address}:${proxy.port}/rpc/ws'),
+      headers: {'authorization': 'Bearer $token'},
+      reconnect: const WebSocketReconnectPolicy(
+        retry: RetryPolicy(
+          maxAttempts: 20,
+          initialDelay: Duration(milliseconds: 50),
+        ),
+      ),
+    );
+    addTearDown(transport.close);
+    await expectResume(transport, () async {
+      final reconnecting = transport.stateChanges.firstWhere(
+        (state) => state == WebSocketConnectionState.reconnecting,
+      );
+      proxy.dropConnections();
+      await reconnecting.timeout(_deadline);
+    });
+  });
+
+  test('Given an HTTP client with a reconnect policy When the network drops mid-stream Then the generated client resumes after the last change', () async {
+    final proxy = await _NetworkCuttingProxy.start(server.port);
+    final transport = HttpRpcTransport(
+      baseUrl: 'http://${proxy.address}:${proxy.port}',
+      headers: {'authorization': 'Bearer $token'},
+      streamReconnect: const HttpStreamReconnectPolicy(
+        retry: RetryPolicy(
+          maxAttempts: 20,
+          initialDelay: Duration(milliseconds: 50),
+        ),
+      ),
+    );
+    addTearDown(transport.close);
+    await expectResume(transport, () async => proxy.dropConnections());
   });
 }
 

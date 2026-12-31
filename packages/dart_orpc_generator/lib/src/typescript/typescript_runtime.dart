@@ -1,10 +1,13 @@
-/// Names [typeScriptRuntime] exports, which generated types may not take.
+/// Type names in [typeScriptRuntime], which generated types may not take.
 const typeScriptRuntimeNames = {
+  'LostConnection',
   'RpcCallOptions',
   'RpcClientOptions',
   'RpcError',
+  'RpcReconnectOptions',
   'RpcResponseError',
   'RpcTransport',
+  'StreamEvent',
 };
 
 /// The hand-written half of the generated TypeScript file: errors, options
@@ -61,6 +64,22 @@ export interface RpcClientOptions {
   credentials?: RequestCredentials;
   /** Replaces the global `fetch`. */
   fetch?: typeof fetch;
+  /**
+   * Continues server streams after a lost connection; off by default. A
+   * stream of a resumable procedure goes on after the last event it
+   * delivered, and one that has delivered nothing starts again. Any other
+   * stream fails, because starting again would repeat its events.
+   */
+  reconnect?: RpcReconnectOptions;
+}
+
+export interface RpcReconnectOptions {
+  /** Failed attempts in a row before the stream fails; 8 by default. */
+  maxAttempts?: number;
+  /** Milliseconds before the first attempt, doubled each time; 250. */
+  initialDelay?: number;
+  /** The longest wait in milliseconds; 30000 by default. */
+  maxDelay?: number;
 }
 
 export interface RpcCallOptions {
@@ -101,32 +120,93 @@ export class RpcTransport {
     input: unknown,
     options: RpcCallOptions = {},
   ): AsyncGenerator<unknown, void, undefined> {
-    const response = await this.#post(
-      method,
-      input,
-      options,
-      'text/event-stream',
-    );
+    const reconnect = this.#options.reconnect;
+    let last: StreamEvent | undefined;
+    let attempts = 0;
+    while (true) {
+      const started = Date.now();
+      try {
+        for await (const event of this.#events(method, input, options, last)) {
+          last = event;
+          attempts = 0;
+          yield event.value;
+        }
+        return;
+      } catch (error) {
+        if (!(error instanceof LostConnection)) throw error;
+        // A quiet connection that stayed open this long worked.
+        if (error.opened && Date.now() - started >= 10000) attempts = 0;
+        if (
+          !reconnect ||
+          options.signal?.aborted ||
+          attempts >= (reconnect.maxAttempts ?? 8) ||
+          (last && !canResumeAfter(last.id))
+        ) {
+          throw error.reason;
+        }
+      }
+      attempts++;
+      const wait = Math.min(
+        (reconnect.initialDelay ?? 250) * 2 ** (attempts - 1),
+        reconnect.maxDelay ?? 30000,
+      );
+      // Spread, so that many clients do not come back together.
+      await sleep(wait * (0.8 + Math.random() * 0.4), options.signal);
+    }
+  }
+
+  /** The events of one connection, after `last` when it resumes. */
+  async *#events(
+    method: string,
+    input: unknown,
+    options: RpcCallOptions,
+    last: StreamEvent | undefined,
+  ): AsyncGenerator<StreamEvent, void, undefined> {
+    let response: Response;
+    try {
+      response = await this.#post(
+        method,
+        input,
+        options,
+        'text/event-stream',
+        last?.id,
+      );
+    } catch (error) {
+      throw new LostConnection(error, false);
+    }
     const type = response.headers.get('content-type') ?? '';
     if (!response.ok || !response.body || !type.startsWith('text/event-stream')) {
-      readEnvelope(await response.text(), response.status);
-      throw new RpcResponseError(
-        `"${method}" did not answer with a stream.`,
-        response.status,
-      );
+      try {
+        readEnvelope(await response.text(), response.status);
+        throw new RpcResponseError(
+          `"${method}" did not answer with a stream.`,
+          response.status,
+        );
+      } catch (error) {
+        // What a restarting server, or the proxy in front of it, answers.
+        throw [429, 502, 503, 504].includes(response.status)
+          ? new LostConnection(error, false)
+          : error;
+      }
     }
     const reader = response.body.getReader();
     try {
       const decoder = new TextDecoder();
       let buffer = '';
       let event = '';
+      let id: string | undefined;
       let data: string[] = [];
       while (true) {
-        const { done, value } = await reader.read();
+        const { done, value } = await reader.read().catch((error) => {
+          throw new LostConnection(error, true);
+        });
         if (done) {
-          throw new RpcResponseError(
-            `"${method}" ended before the server completed it.`,
-            response.status,
+          throw new LostConnection(
+            new RpcResponseError(
+              `"${method}" ended before the server completed it.`,
+              response.status,
+            ),
+            true,
           );
         }
         buffer += decoder.decode(value, { stream: true });
@@ -136,18 +216,22 @@ export class RpcTransport {
           const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
           if (line.startsWith('event:')) {
             event = line.slice(6).trim();
+          } else if (line.startsWith('id:')) {
+            id = line.slice(line.startsWith('id: ') ? 4 : 3);
           } else if (line.startsWith('data:')) {
             data.push(line.slice(line.startsWith('data: ') ? 6 : 5));
           } else if (line === '') {
             const text = data.join('\n');
             const name = event;
+            const cursor = id;
             data = [];
             event = '';
+            id = undefined;
             if (name === 'dart-orpc-complete') return;
             if (name === 'dart-orpc-error') {
               readEnvelope(text, response.status);
             } else if (text !== '' && (name === '' || name === 'message')) {
-              yield JSON.parse(text);
+              yield { value: JSON.parse(text), id: cursor };
             }
           }
         }
@@ -162,6 +246,7 @@ export class RpcTransport {
     input: unknown,
     options: RpcCallOptions,
     accept: string,
+    lastEventId?: string,
   ): Promise<Response> {
     const client = this.#options;
     const headers = new Headers(client.headers);
@@ -171,6 +256,7 @@ export class RpcTransport {
     for (const [name, value] of Object.entries(options.headers ?? {})) {
       headers.set(name, value);
     }
+    if (lastEventId !== undefined) headers.set('last-event-id', lastEventId);
     const files = new Map<string, Blob>();
     const json = JSON.stringify({
       method,
@@ -200,6 +286,45 @@ export class RpcTransport {
       },
     );
   }
+}
+
+interface StreamEvent {
+  value: unknown;
+  /** Its cursor, when the procedure is resumable. */
+  id: string | undefined;
+}
+
+/** A stream that ended early because of `reason`. */
+class LostConnection extends Error {
+  readonly reason: unknown;
+  /** Whether the server had answered with a stream. */
+  readonly opened: boolean;
+
+  constructor(reason: unknown, opened: boolean) {
+    super('The connection was lost.');
+    this.reason = reason;
+    this.opened = opened;
+  }
+}
+
+/** Whether a header can carry the cursor `id`. */
+function canResumeAfter(id: string | undefined): boolean {
+  return id !== undefined && /^[!-~]([ -~]*[!-~])?$/.test(id);
+}
+
+function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const stop = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', stop);
+      resolve();
+    }, ms);
+    if (signal?.aborted) stop();
+    else signal?.addEventListener('abort', stop, { once: true });
+  });
 }
 
 /** The `data` of an envelope, or its `error` thrown. */

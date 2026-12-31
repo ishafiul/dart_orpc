@@ -33,10 +33,13 @@ Constructor uses named arguments:
 | `headers` | empty map |
 | `bearerTokenProvider` | null |
 | `batching` | null (one request per call) |
+| `streamReconnect` | null (a lost connection ends the stream with an error) |
 
 `endpointUri` resolves the endpoint against base URL. Because the default endpoint path starts with `/`, a path segment in `baseUrl` is not an automatic prefix; set `endpointPath` explicitly behind a proxy prefix.
 
 `send` / `sendWithOptions` serialize `{method, input}`, invoke interceptors/network, parse `{data}` or `{error}`, and return the decoded raw result. This implementation uses **package:http**, not Dio. `.close()` closes an internally created client; a supplied client remains caller-owned.
+
+`HttpStreamReconnectPolicy({retry, stableAfter: 10 s, delay: SystemDelay(), random})` makes server streams survive a lost connection, with `retry`'s backoff (8 attempts, 250 ms to 30 s by default). See [Stream over the RPC endpoint](/dart-orpc/guides/rest-and-sse#stream-over-the-rpc-endpoint).
 
 `RpcBatchOptions({maxSize = 20, window = Duration.zero})` turns on batching; the server must allow it. See [Batch calls](/dart-orpc/handbook/client#batch-calls).
 

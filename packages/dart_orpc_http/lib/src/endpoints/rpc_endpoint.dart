@@ -81,6 +81,7 @@ final class RpcEndpoint {
               _procedures.dispatchStream(context, call),
               request: request,
               context: context,
+              cursorKey: _procedures.metadataOf(call.method)?.resumeCursorKey,
             )
           : jsonResponse(
               HttpStatus.ok,

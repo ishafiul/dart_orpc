@@ -386,6 +386,10 @@ Reported as private security advisories and fixed together on 2026-12-31:
 - [x] **CLIENT-010 · P2 · Feature:** The WebSocket client gives up on a
   connection that is not open after `connectTimeout`, and on the VM pings the
   server every `pingInterval`, so it notices one that died silently (#268).
+- [x] **CLIENT-011 · P2 · Feature:** `HttpRpcTransport(streamReconnect:)` and
+  the TypeScript client's `reconnect` continue a server stream after a lost
+  connection. Streams over `POST /rpc` carry their event ids now, which
+  resuming needs (#269).
 
 ## Backlog
 

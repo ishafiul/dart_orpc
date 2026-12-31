@@ -69,6 +69,7 @@ Import the generated application library, or a barrel such as todo_api.dart that
 | `headers` | Empty map | Common request headers |
 | `bearerTokenProvider` | null | Resolve a token synchronously/asynchronously per HTTP call |
 | `interceptors` | Empty | Inspect/transform HTTP requests and responses |
+| `streamReconnect` | null | Continue server streams after a lost connection |
 | `client` | Internally created package:http client | Supply custom HTTP infrastructure when needed |
 
 The implementation uses package:http, not Dio. `close()` closes an internally created HTTP client; a supplied client remains your responsibility. Generated clients do not own or close transports.
@@ -224,6 +225,8 @@ try {
   if (error instanceof RpcError && error.code === 'NOT_FOUND') { /* ... */ }
 }
 ```
+
+Pass `reconnect: {}` to `createClient` to continue streams after a lost connection, by the same rules as [the Dart client](/dart-orpc/guides/rest-and-sse#stream-over-the-rpc-endpoint). `maxAttempts` (8), `initialDelay` (250 ms) and `maxDelay` (30000 ms) change the backoff.
 
 Every method takes `{ headers, bearerToken, signal }` last. An answer that is not an RPC envelope, such as a proxy's error page, throws `RpcResponseError`; a failed connection or an abort rejects as `fetch` does.
 

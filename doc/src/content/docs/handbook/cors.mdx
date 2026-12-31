@@ -125,6 +125,8 @@ The origin check lives in `RpcHttpApp`. A handler built with `createRpcHttpHandl
 
 ## Read response headers from JavaScript
 
+A client in a browser that resumes streams over HTTP sends `Last-Event-ID`; add it to `allowHeaders` when the API is on another origin.
+
 `allowHeaders` permits request headers the browser sends. `exposeHeaders` permits JavaScript to read selected response headers. They solve different problems. If your middleware adds X-App-Name and the frontend needs to read it, expose it; if your request sends X-Tenant-ID, allow that request header and still validate tenant access.
 
 Responses preserve Vary: Origin where appropriate so caches can distinguish origins. Do not overwrite Vary accidentally in middleware.

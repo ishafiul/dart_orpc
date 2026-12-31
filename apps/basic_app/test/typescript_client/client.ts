@@ -68,6 +68,52 @@ while (!received) {
 assert.equal((await first).done, false);
 await live.return();
 
+// A stream whose connection breaks after each event goes on where it was.
+const resumedAfter: (string | null)[] = [];
+const breaking: typeof fetch = async (url, init) => {
+  resumedAfter.push(new Headers(init?.headers).get('last-event-id'));
+  const response = await fetch(url, init);
+  const reader = response.body!.getReader();
+  let reads = 0;
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const { done, value } = await reader.read();
+      if (done) return controller.close();
+      controller.enqueue(value);
+      if (++reads === 1) {
+        await reader.cancel();
+        controller.close();
+      }
+    },
+  });
+  return new Response(body, response);
+};
+const resuming = createClient({
+  baseUrl: baseUrl!,
+  bearerToken: () => token!,
+  fetch: breaking,
+  reconnect: { initialDelay: 10 },
+}).todo.watchLive();
+received = false;
+const opening = resuming.next().then((event) => {
+  received = true;
+  return event;
+});
+while (!received) {
+  await client.todo.update({ id: created.id, completed: true });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+}
+let sequence = (await opening).value!.sequence;
+for (let i = 0; i < 2; i++) {
+  await client.todo.update({ id: created.id, completed: i === 0 });
+  const next = (await resuming.next()).value!;
+  assert.equal(next.sequence, sequence + 1);
+  sequence = next.sequence;
+}
+await resuming.return();
+assert.equal(resumedAfter[0], null);
+assert.ok(resumedAfter.length > 1 && resumedAfter[1] !== null);
+
 const abort = new AbortController();
 abort.abort();
 await assert.rejects(client.todo.list({ signal: abort.signal }), {
