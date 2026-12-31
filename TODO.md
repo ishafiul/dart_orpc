@@ -361,6 +361,9 @@ Reported as private security advisories and fixed together on 2026-12-31:
   probes, so an orchestrator could restart a busy app. They pass it now (#273).
 - [x] **HTTP-022 · P3 · Bug:** The health timestamp was local time without an
   offset. It is UTC now (#274).
+- [x] **HTTP-023 · P2 · Bug:** A static directory asked for without the last
+  `/` broke the relative links of its page. It redirects to the path with it
+  now (#275).
 
 ## Backlog
 

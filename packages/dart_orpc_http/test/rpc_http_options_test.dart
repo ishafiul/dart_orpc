@@ -270,7 +270,7 @@ void main() {
           );
         }
         final indexResponse = await handler(
-          const RpcHttpRequest(method: 'GET', path: '/assets/nested'),
+          const RpcHttpRequest(method: 'GET', path: '/assets/nested/'),
         );
         expect(indexResponse.statusCode, HttpStatus.ok);
         expect(
