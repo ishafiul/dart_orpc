@@ -25,7 +25,7 @@ serverOptions: const RpcHttpServerOptions(
 
 This allows up to 120 admitted requests per identity in the rolling one-minute window maintained by this implementation. The default identity is the direct peer address. Once that bucket is full, further requests receive HTTP 429 until enough earlier requests leave the window.
 
-No limit is enabled when serverOptions.rateLimit is null. The options above are examples; choose limits from the behavior of your clients, endpoint costs, and available capacity.
+No limit is enabled when serverOptions.rateLimit is null. The options above are examples; choose limits from the behavior of your clients, endpoint costs, and available capacity. `GET` and `HEAD` requests to the health, liveness and readiness paths are never counted or refused.
 
 ## Every rate-limit option
 

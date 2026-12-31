@@ -357,6 +357,8 @@ Reported as private security advisories and fixed together on 2026-12-31:
 - [x] **HTTP-020 · P2 · Bug:** `HEAD` on health, metrics, docs and OpenAPI got
   405, and on static files said `content-length: 0`. It answers with the
   headers of `GET` now (#272).
+- [x] **HTTP-021 · P2 · Bug:** The rate limiter counted and refused health
+  probes, so an orchestrator could restart a busy app. They pass it now (#273).
 
 ## Backlog
 

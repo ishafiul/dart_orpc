@@ -370,6 +370,34 @@ void main() {
     expect(await utf8.decodeStream(response), contains('RESOURCE_EXHAUSTED'));
   });
 
+  test('health probes are not rate limited and use up no quota', () async {
+    final base = await serve(
+      RpcHttpApp(
+        procedures: empty(),
+        health: const RpcHttpHealthOptions(
+          livenessPath: '/live',
+          readinessPath: '/ready',
+        ),
+        serverOptions: const RpcHttpServerOptions(
+          rateLimit: RpcHttpRateLimitOptions(maxRequests: 1),
+        ),
+      ),
+    );
+    final http = client();
+    Future<int> get(String path) async {
+      final response = await (await http.getUrl(base.resolve(path))).close();
+      await response.drain<void>();
+      return response.statusCode;
+    }
+
+    for (final path in ['/health', '/live', '/ready', '/health']) {
+      expect(await get(path), 200);
+    }
+    expect(await get('/other'), 404);
+    expect(await get('/other'), 429);
+    expect(await get('/health'), 200);
+  });
+
   test(
     'readiness can fail or time out while liveness remains healthy',
     () async {

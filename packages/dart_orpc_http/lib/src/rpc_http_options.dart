@@ -207,6 +207,8 @@ final class RpcHttpCompletion {
   final bool failed;
 }
 
+/// Limits how many requests one client may send in a time window. Requests to
+/// the health paths of `RpcHttpHealthOptions` are not counted or refused.
 final class RpcHttpRateLimitOptions {
   const RpcHttpRateLimitOptions({
     required this.maxRequests,
