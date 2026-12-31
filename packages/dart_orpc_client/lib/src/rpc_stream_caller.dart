@@ -5,6 +5,7 @@ import 'package:dart_orpc_core/dart_orpc_core.dart';
 import 'rpc_client_exception.dart';
 import 'rpc_caller.dart';
 import 'rpc_call_options.dart';
+import 'rpc_header_field.dart';
 import 'rpc_transport.dart';
 
 final class RpcStreamCaller {
@@ -21,21 +22,22 @@ final class RpcStreamCaller {
     required String method,
     Object? input,
     RpcCallOptions? options,
+    List<RpcHeaderField> headerFields = const [],
     required RpcResultDecoder<T> decode,
   }) {
     final request = RpcRequest(method: method, input: input);
     final transport = _transport;
     final Stream<Object?> events;
-    if (options != null && transport is RpcStreamTransportWithOptions) {
-      events = transport.subscribeWithOptions(request, options: options);
-    } else if (options?.needsTransportSupport ?? false) {
-      events = Stream<Object>.error(
-        RpcClientConfigurationException(
-          'Transport does not support per-call RPC options.',
-        ),
+    if (transport is RpcStreamTransportWithOptions &&
+        (options != null || headerFields.isNotEmpty)) {
+      events = transport.subscribeWithOptions(
+        request,
+        options: withHeaderFields(options, headerFields),
       );
+    } else if (options?.needsTransportSupport ?? false) {
+      events = Stream<Object>.error(unsupportedCallOptions(method));
     } else {
-      events = transport.subscribe(request);
+      events = transport.subscribe(withInputFields(request, headerFields));
     }
     return _decoded(
       _untilCancelled(events, options?.cancellation),

@@ -2,6 +2,7 @@ import 'package:dart_orpc_core/dart_orpc_core.dart';
 
 import 'rpc_client_exception.dart';
 import 'rpc_call_options.dart';
+import 'rpc_header_field.dart';
 import 'rpc_transport.dart';
 
 typedef RpcResultDecoder<T> = T Function(Object? json);
@@ -15,20 +16,23 @@ final class RpcCaller {
     required String method,
     Object? input,
     RpcCallOptions? options,
+    List<RpcHeaderField> headerFields = const [],
     required RpcResultDecoder<T> decode,
   }) async {
     final request = RpcRequest(method: method, input: input);
     final transport = _transport;
     final limits = RpcCallLimits.of(options, method: method);
     final Future<Object?> sent;
-    if (options != null && transport is RpcUnaryTransportWithOptions) {
-      sent = transport.sendWithOptions(request, options: options);
-    } else if (options?.needsTransportSupport ?? false) {
-      throw RpcClientConfigurationException(
-        'Transport does not support per-call RPC options.',
+    if (transport is RpcUnaryTransportWithOptions &&
+        (options != null || headerFields.isNotEmpty)) {
+      sent = transport.sendWithOptions(
+        request,
+        options: withHeaderFields(options, headerFields),
       );
+    } else if (options?.needsTransportSupport ?? false) {
+      throw unsupportedCallOptions(method);
     } else {
-      sent = transport.send(request);
+      sent = transport.send(withInputFields(request, headerFields));
     }
     // Every transport honours the timeout and cancellation, also one that
     // cannot abort its own work.

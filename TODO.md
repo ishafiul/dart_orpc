@@ -343,6 +343,9 @@ Reported as private security advisories and fixed together on 2026-12-31:
 - [x] **GEN-013 · P1 · Bug:** The generator wrote code that did not compile
   for nullable DTO outputs and for list or nullable `@RpcInput`s. Nullable
   outputs work now, and the inputs are a generation error (#265).
+- [x] **CLIENT-008 · P1 · Bug:** Generated clients could not call procedures
+  with a required `@FromHeader` field over WebSocket. The callers now send
+  those fields in the input when the transport has no per-call headers (#266).
 
 ## Backlog
 
