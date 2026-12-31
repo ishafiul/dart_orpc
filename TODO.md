@@ -366,6 +366,8 @@ Reported as private security advisories and fixed together on 2026-12-31:
   now (#275).
 - [x] **BUG-016 · P2 · Bug:** `EnvReader.duration` cut its fallback to whole
   seconds, so 500 ms became zero. It returns the fallback as it is now (#285).
+- [x] **OAPI-010 · P2 · Bug:** A nullable enum in the OpenAPI document did not
+  list `null`, so strict validators refused it. It does now (#284).
 
 ## Backlog
 
