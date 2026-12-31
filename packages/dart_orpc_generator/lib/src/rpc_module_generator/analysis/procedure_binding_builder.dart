@@ -235,14 +235,12 @@ _ResolvedProcedure _buildMethodBinding(
       element: method,
     );
   }
-  if (streamType != null &&
-      !_isJsonValueType(streamType) &&
-      !_supportsGeneratedOutputCodec(streamType)) {
+  if (streamType != null && !_supportsOutput(streamType)) {
     throw InvalidGenerationSourceError(
       'Streaming RPC method "$methodName" has unsupported event type '
       '"${streamType.getDisplayString()}". Stream events must be JSON-native '
-      'values or DTOs with a fromJson constructor or static method and an '
-      'instance toJson method.',
+      'values, DTOs with a fromJson constructor or static method and an '
+      'instance toJson method, or lists of either.',
       element: method,
     );
   }
@@ -252,22 +250,22 @@ _ResolvedProcedure _buildMethodBinding(
     eventType: streamType,
     methodName: methodName,
   );
-  final outputCodecKind = _outputCodecKind(outputType);
-  // A nullable output is encoded and decoded as its type unless it is null.
-  final outputValueType = method.library.typeSystem.promoteToNonNull(
-    outputType,
-  );
-  if (!isStream &&
-      outputCodecKind == _OutputCodecKind.dto &&
-      !_supportsGeneratedOutputCodec(outputType)) {
+  if (!isStream && !_isVoidType(outputType) && !_supportsOutput(outputType)) {
     throw InvalidGenerationSourceError(
       'RPC method "$methodName" has unsupported output type '
       '"${outputType.getDisplayString()}". Outputs must be JSON-native values, '
-      'void, or DTOs with a fromJson constructor or static method and an '
-      'instance toJson method.',
+      'void, DTOs with a fromJson constructor or static method and an '
+      'instance toJson method, or lists of JSON-native values or DTOs.',
       element: method,
     );
   }
+  // A list is encoded and decoded item by item.
+  final outputItemType = _outputListItemType(outputType) ?? outputType;
+  final outputCodecKind = _outputCodecKind(outputItemType);
+  // A nullable output is encoded and decoded as its type unless it is null.
+  final outputValueType = method.library.typeSystem.promoteToNonNull(
+    outputItemType,
+  );
   final generatedOutputType = outputCodecKind == _OutputCodecKind.voidValue
       ? 'Null'
       : outputType.getDisplayString();
@@ -311,10 +309,13 @@ _ResolvedProcedure _buildMethodBinding(
     outputType: outputType,
     outputMetadataDto: _metadataDtoType(outputValueType),
     outputTypeCode: generatedOutputType,
+    outputIsList: outputItemType != outputType,
+    outputItemTypeCode: outputItemType.getDisplayString(),
     outputTypeName:
-        outputType.element?.displayName ?? outputType.getDisplayString(),
-    outputTypeElement: outputType.element,
-    outputUsesLuthor: _usesLuthorValidation(outputType),
+        outputItemType.element?.displayName ??
+        outputItemType.getDisplayString(),
+    outputTypeElement: outputItemType.element,
+    outputUsesLuthor: _usesLuthorValidation(outputItemType),
     outputCodecKind: outputCodecKind,
     outputIsJsonBytes:
         outputCodecKind == _OutputCodecKind.dto &&

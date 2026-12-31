@@ -145,6 +145,28 @@ RpcProcedureRegistry _$createTodoModuleProcedureRegistryFromContainer(
       handler: (context, input) =>
           container.todoController.page(context, input),
     ),
+    RpcUnaryProcedure<Null, List<TodoResponseDto>>(
+      method: 'todo.recent',
+      decodeInput: (rawInput) =>
+          expectNoRpcInput(rawInput, context: 'RPC method "todo.recent"'),
+      encodeOutput: (output) => [
+        for (final item in output)
+          encodeRpcOutputJsonWithLuthor<TodoResponseDto>(
+            output: item,
+            method: 'todo.recent',
+            toJson: (output) => output.toJson(),
+            validateJson: $TodoResponseDtoSchema.validate,
+          ),
+      ],
+      metadata: metadataRegistry['todo.recent']!,
+      guards: [
+        container.basicAppJwtAuthGuard,
+        container.todoRouteLoggerGuard,
+        container.todoPermissionGuard,
+      ],
+
+      handler: (context, input) => container.todoController.recent(context),
+    ),
     RpcStreamProcedure<Null, TodoResponseDto>(
       method: 'todo.watch',
       decodeInput: (rawInput) =>
@@ -512,6 +534,28 @@ RestRouteRegistry _$createTodoModuleRestRouteRegistryFromContainer(
         container.todoPermissionGuard,
       ],
     ),
+    RestUnaryRoute(
+      method: 'GET',
+      path: '/todos/recent',
+      handler: (context, request, pathParameters) async {
+        final output = await container.todoController.recent(context);
+        return [
+          for (final item in output)
+            encodeRpcOutputJsonWithLuthor<TodoResponseDto>(
+              output: item,
+              method: 'todo.recent',
+              toJson: (output) => output.toJson(),
+              validateJson: $TodoResponseDtoSchema.validate,
+            ),
+        ];
+      },
+      metadata: metadataRegistry['todo.recent']!,
+      guards: [
+        container.basicAppJwtAuthGuard,
+        container.todoRouteLoggerGuard,
+        container.todoPermissionGuard,
+      ],
+    ),
     RestStreamRoute(
       method: 'GET',
       path: '/todos/events',
@@ -864,6 +908,29 @@ final ProcedureMetadataRegistry _$todoModuleProcedureMetadata =
             required: false,
             constraints: DtoFieldConstraints(min: 1, max: 100),
             defaultValue: 20,
+          ),
+        ],
+      ),
+      const ProcedureMetadata(
+        rpcMethod: 'todo.recent',
+        controllerNamespace: 'todo',
+        methodName: 'recent',
+        path: RestProcedureMetadata(method: 'GET', path: '/todos/recent'),
+        outputTypeCode: 'List<TodoResponseDto>',
+        description: 'List the last todos created, newest first.',
+        tags: ['todo'],
+        guardTypes: [
+          'BasicAppJwtAuthGuard',
+          'TodoRouteLoggerGuard',
+          'TodoPermissionGuard',
+        ],
+        securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+        customMetadata: [
+          ProcedureCustomMetadata(
+            key: 'permissions',
+            value: {
+              'allOf': ['todo.read'],
+            },
           ),
         ],
       ),
@@ -1594,6 +1661,26 @@ class TodoClient {
             ),
           ),
         );
+  }
+
+  Future<List<TodoResponseDto>> recent({RpcCallOptions? options}) {
+    return RpcCaller(
+      _transports.requireUnary('todo.recent'),
+    ).call<List<TodoResponseDto>>(
+      method: 'todo.recent',
+      options: options,
+      decode: (json) => [
+        for (final item in expectJsonList(
+          json,
+          context: 'RPC response for "todo.recent"',
+        ))
+          TodoResponseDto.fromJson(
+            Map<String, dynamic>.from(
+              expectJsonObject(item, context: 'RPC response for "todo.recent"'),
+            ),
+          ),
+      ],
+    );
   }
 
   Stream<TodoResponseDto> watch({RpcCallOptions? options}) {

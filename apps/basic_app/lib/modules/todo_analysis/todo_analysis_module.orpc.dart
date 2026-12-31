@@ -164,6 +164,28 @@ RpcProcedureRegistry _$createTodoAnalysisModuleProcedureRegistryFromContainer(
       handler: (context, input) =>
           container.todoController.page(context, input),
     ),
+    RpcUnaryProcedure<Null, List<TodoResponseDto>>(
+      method: 'todo.recent',
+      decodeInput: (rawInput) =>
+          expectNoRpcInput(rawInput, context: 'RPC method "todo.recent"'),
+      encodeOutput: (output) => [
+        for (final item in output)
+          encodeRpcOutputJsonWithLuthor<TodoResponseDto>(
+            output: item,
+            method: 'todo.recent',
+            toJson: (output) => output.toJson(),
+            validateJson: $TodoResponseDtoSchema.validate,
+          ),
+      ],
+      metadata: metadataRegistry['todo.recent']!,
+      guards: [
+        container.basicAppJwtAuthGuard,
+        container.todoRouteLoggerGuard,
+        container.todoPermissionGuard,
+      ],
+
+      handler: (context, input) => container.todoController.recent(context),
+    ),
     RpcStreamProcedure<Null, TodoResponseDto>(
       method: 'todo.watch',
       decodeInput: (rawInput) =>
@@ -554,6 +576,28 @@ RestRouteRegistry _$createTodoAnalysisModuleRestRouteRegistryFromContainer(
         container.todoPermissionGuard,
       ],
     ),
+    RestUnaryRoute(
+      method: 'GET',
+      path: '/todos/recent',
+      handler: (context, request, pathParameters) async {
+        final output = await container.todoController.recent(context);
+        return [
+          for (final item in output)
+            encodeRpcOutputJsonWithLuthor<TodoResponseDto>(
+              output: item,
+              method: 'todo.recent',
+              toJson: (output) => output.toJson(),
+              validateJson: $TodoResponseDtoSchema.validate,
+            ),
+        ];
+      },
+      metadata: metadataRegistry['todo.recent']!,
+      guards: [
+        container.basicAppJwtAuthGuard,
+        container.todoRouteLoggerGuard,
+        container.todoPermissionGuard,
+      ],
+    ),
     RestStreamRoute(
       method: 'GET',
       path: '/todos/events',
@@ -920,6 +964,29 @@ _$todoAnalysisModuleProcedureMetadata = ProcedureMetadataRegistry([
         required: false,
         constraints: DtoFieldConstraints(min: 1, max: 100),
         defaultValue: 20,
+      ),
+    ],
+  ),
+  const ProcedureMetadata(
+    rpcMethod: 'todo.recent',
+    controllerNamespace: 'todo',
+    methodName: 'recent',
+    path: RestProcedureMetadata(method: 'GET', path: '/todos/recent'),
+    outputTypeCode: 'List<TodoResponseDto>',
+    description: 'List the last todos created, newest first.',
+    tags: ['todo'],
+    guardTypes: [
+      'BasicAppJwtAuthGuard',
+      'TodoRouteLoggerGuard',
+      'TodoPermissionGuard',
+    ],
+    securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+    customMetadata: [
+      ProcedureCustomMetadata(
+        key: 'permissions',
+        value: {
+          'allOf': ['todo.read'],
+        },
       ),
     ],
   ),

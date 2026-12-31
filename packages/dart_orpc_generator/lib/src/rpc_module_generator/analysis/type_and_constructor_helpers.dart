@@ -99,6 +99,20 @@ bool _isJsonValueType(DartType type) {
   return false;
 }
 
+/// `T` of an output of type `List<T>` or `List<T>?`, or null for another
+/// type.
+DartType? _outputListItemType(DartType type) =>
+    type is InterfaceType && type.isDartCoreList
+    ? type.typeArguments.single
+    : null;
+
+/// Whether generated code can encode and decode an output or stream event of
+/// [type]: a JSON scalar, a DTO, or a list of either.
+bool _supportsOutput(DartType type) {
+  final value = _outputListItemType(type) ?? type;
+  return _isJsonValueType(value) || _supportsGeneratedOutputCodec(value);
+}
+
 _OutputCodecKind _outputCodecKind(DartType type) {
   if (_isVoidType(type)) {
     return _OutputCodecKind.voidValue;

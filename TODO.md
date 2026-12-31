@@ -406,6 +406,9 @@ Reported as private security advisories and fixed together on 2026-12-31:
   the caller, and errors can carry `Retry-After` (#282).
 - [x] **GEN-017 · P2 · Bug:** A provider with an optional dependency that its
   module lists later was built without it. It now gets it (#282).
+- [x] **GEN-018 · P2 · Feature:** A procedure can return `List<T>`, or stream
+  it, where `T` is a DTO or a JSON value, in RPC, REST, OpenAPI and both
+  clients. Maps, enums and `DateTime` still need a DTO (#283).
 
 ## Backlog
 

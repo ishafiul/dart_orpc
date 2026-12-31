@@ -68,6 +68,10 @@ while (!received) {
 assert.equal((await first).done, false);
 await live.return();
 
+// A procedure can answer with a list.
+const recent = await client.todo.recent();
+assert.equal(recent[0]?.id, created.id);
+
 // A stream whose connection breaks after each event goes on where it was.
 const resumedAfter: (string | null)[] = [];
 const breaking: typeof fetch = async (url, init) => {

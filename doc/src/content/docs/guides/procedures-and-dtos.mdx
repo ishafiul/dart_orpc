@@ -29,6 +29,15 @@ Use `RpcContext` plus at most one `@RpcInput()` DTO for the normal shared RPC/RE
 
 Plain DTOs need a compatible `fromJson(Map<String, ...>)` factory and `toJson()` method. Generated clients decode output DTOs too, so a response class needs both directions. Keep fields immutable and JSON-serializable. Use Freezed/json_serializable to reduce repetitive code.
 
+A method can return a DTO, a JSON value (`String`, `bool`, `int`, `double`, `num`), a `List` of either, or nothing. Each may be nullable, and a server stream can yield the same types:
+
+```dart
+@RpcMethod(name: 'recent', path: RestMapping.get('/todos/recent'))
+Future<List<TodoResponseDto>> recent(RpcContext context) => service.recent();
+```
+
+Return a DTO with the list in a field, or a `CursorPage`, when the answer may later need a total or a cursor: a bare list cannot grow fields. Maps, enums and `DateTime` need a DTO around them. An `@RpcInput` is always a DTO.
+
 For automatic schema validation, add `@luthor`, run `luthor_generator`, and ensure generated schema functions are available. See [Create an Application](/dart-orpc/guides/create-an-app) for a full Freezed + Luthor example.
 
 ```dart

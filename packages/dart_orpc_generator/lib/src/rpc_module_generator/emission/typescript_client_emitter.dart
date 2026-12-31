@@ -153,8 +153,7 @@ String _typeScriptOutputType(
   TypeScriptTypes types,
 ) {
   if (procedure.isVoid) return 'void';
-  final typeCode = procedure.outputTypeCode;
-  final nullable = typeCode.endsWith('?');
+  final typeCode = procedure.outputItemTypeCode;
   final name = procedure.outputCodecKind == _OutputCodecKind.jsonValue
       ? switch (typeCode.replaceFirst('?', '')) {
           'Null' => 'null',
@@ -166,5 +165,9 @@ String _typeScriptOutputType(
           final type? => dtoComponentName(type),
           null => procedure.outputTypeElement!.displayName,
         });
-  return nullable ? '$name | null' : name;
+  String orNull(String type, {required String typeCode}) =>
+      typeCode.endsWith('?') ? '$type | null' : type;
+  final value = orNull(name, typeCode: typeCode);
+  if (!procedure.outputIsList) return value;
+  return orNull('Array<$value>', typeCode: procedure.outputTypeCode);
 }
