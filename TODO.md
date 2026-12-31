@@ -374,6 +374,9 @@ Reported as private security advisories and fixed together on 2026-12-31:
 - [x] **HTTP-024 · P2 · Bug:** `rust_http` gave requests over TLS a
   `requestedUri` with `http://`, and HTTP/2 requests `protocolVersion` 1.1.
   They have `https://` and `2` now (#286).
+- [x] **SEC-033 · P3 · Bug:** The trailers of a chunked body were not checked:
+  any line passed, and a bare LF waited for the timeout. They follow the rules
+  of a request head now (#288).
 
 ## Backlog
 

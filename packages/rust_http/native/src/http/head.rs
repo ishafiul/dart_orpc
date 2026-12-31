@@ -234,7 +234,7 @@ fn head_length(status: httparse::Result<usize>, data: &[u8]) -> Result<usize, He
 /// httparse accepts bare LF line endings; RFC 9112 section 2.2 lets a server
 /// do so, but chunk lines already refuse them, and a proxy in front that
 /// splits lines differently could see other headers than this server.
-fn has_bare_lf(head: &[u8]) -> bool {
+pub(super) fn has_bare_lf(head: &[u8]) -> bool {
     head.iter()
         .enumerate()
         .any(|(i, &byte)| byte == b'\n' && (i == 0 || head[i - 1] != b'\r'))

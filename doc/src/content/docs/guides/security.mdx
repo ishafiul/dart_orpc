@@ -21,7 +21,7 @@ Behind a proxy, set `serverOptions.idleTimeout` above the proxy's own idle timeo
 ## What rust_http defends against
 
 **Request smuggling and malformed requests (HTTP/1.1).**
-- Two different `Content-Length` values, `Content-Length` together with `chunked`, `Transfer-Encoding` sent twice or in HTTP/1.0, and bare line feeds in the head all get `400`. Other transfer codings get `501`.
+- Two different `Content-Length` values, `Content-Length` together with `chunked`, `Transfer-Encoding` sent twice or in HTTP/1.0, and bare line feeds in the head all get `400`. The trailers of a chunked body are checked like a head and then dropped. Other transfer codings get `501`.
 - HTTP/1.1 requests need exactly one `Host` header.
 - The target must be in origin form (`/path`) or absolute form. `CONNECT`, `OPTIONS *` and lowercase methods get `501`.
 

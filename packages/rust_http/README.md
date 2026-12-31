@@ -263,7 +263,9 @@ and the default of every limit and timeout.
   `CONNECT` and lowercase methods get `501` too, except the extended
   `CONNECT` that opens a WebSocket.
 - Request heads must end their lines with CRLF; a bare LF gets `400`, as
-  in chunk lines, so a proxy in front can't read different headers.
+  in chunk lines, so a proxy in front can't read different headers. The
+  trailers of a chunked body follow the rules of a head, and are dropped:
+  Dart does not see them.
 - `multipart/form-data` gets the `maxMultipartSize` limit only when it is
   the whole media type, over HTTP/1.1 and HTTP/2 alike.
 - The default response headers match `dart:io`'s, except
