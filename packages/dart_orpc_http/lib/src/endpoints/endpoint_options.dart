@@ -68,8 +68,16 @@ final class RpcHttpHealthOptions {
   final Duration checkTimeout;
 }
 
+/// Serves process and request metrics at [path].
+///
+/// A request whose `Accept` header names `text/plain` or
+/// `application/openmetrics-text`, as Prometheus sends, gets the Prometheus
+/// text format. Every other one gets JSON.
 final class RpcHttpMetricsOptions {
-  const RpcHttpMetricsOptions({this.path = '/metrics'});
+  const RpcHttpMetricsOptions({this.path = '/metrics', this.basicAuth});
 
   final String path;
+
+  /// The credentials a client must send. `null` answers everyone.
+  final RpcHttpBasicAuth? basicAuth;
 }

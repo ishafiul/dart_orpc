@@ -397,6 +397,9 @@ Reported as private security advisories and fixed together on 2026-12-31:
   collector could not take for now, with backoff and `Retry-After`, in a
   bounded queue per exporter. `RpcOtlpHttpExporter(compress: true)` sends gzip
   (#280).
+- [x] **OBS-008 · P2 · Feature:** `/metrics` answers Prometheus in its text
+  format, chosen by `Accept`, and takes the same `basicAuth` as the docs
+  (#281).
 
 ## Backlog
 

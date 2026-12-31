@@ -92,7 +92,28 @@ The adapter issues `X-Request-ID` and exposes `rpcRequestIdKey`. Incoming IDs ar
 
 `RpcHttpHealthOptions` defaults to `/health`. Optional `livenessPath`, `readinessPath`, `check`, and `readinessCheck` separate process health from dependencies. Checks default to a five-second deadline. Readiness also observes draining. They answer 200 with `{"status":"up","timestamp":…}` or 503 with `down`; the time is ISO 8601 in UTC.
 
-`RpcHttpMetricsOptions(path: '/metrics')` enables JSON process/request metrics, including active work, streams, errors, rejections, bytes, and cumulative durations. It is not a Prometheus exporter. Labels use registered route templates and a bounded unmatched label. Restrict operational endpoints at your deployment boundary as appropriate.
+`RpcHttpMetricsOptions(path: '/metrics')` enables JSON process/request metrics, including active work, streams, errors, rejections, bytes, and cumulative durations. Labels use registered route templates and a bounded unmatched label.
+
+Prometheus and compatible scrapers get their text format at the same path, because their `Accept` header names `text/plain`. Everything else gets JSON. To see it yourself, run `curl -H 'accept: text/plain' localhost:3000/metrics`. The metrics are:
+
+| Metric | Type |
+| --- | --- |
+| `process_resident_memory_bytes`, `dart_orpc_uptime_seconds` | gauge |
+| `dart_orpc_http_active_requests`, `dart_orpc_http_active_streams` | gauge |
+| `dart_orpc_hook_errors_total` | counter |
+| `dart_orpc_http_requests_total`, `dart_orpc_http_request_errors_total`, `dart_orpc_http_requests_rejected_total` | counter per `method` and `route` |
+| `dart_orpc_http_received_bytes_total`, `dart_orpc_http_sent_bytes_total` | counter per `method` and `route` |
+| `dart_orpc_http_request_duration_seconds` | histogram per `method` and `route` |
+
+Each isolate worker counts for itself, and a scrape reaches one of them. Run one worker per process where the numbers matter.
+
+The endpoint answers everyone who can reach the port. Pass credentials, as for the docs, or restrict it at your deployment boundary:
+
+```dart
+metrics: RpcHttpMetricsOptions(
+  basicAuth: RpcHttpBasicAuth(username: 'prometheus', password: env.metricsPassword),
+),
+```
 
 ## Middleware and HTTP data
 
