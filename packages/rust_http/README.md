@@ -211,6 +211,14 @@ runtime statically.
   with an `HttpException`, so a handler can stop work no one will read.
   `dart:io` only notices when the answer is written. An answer sent
   afterwards still goes out, to a client that only closed its writing side.
+- A handler that pauses a streamed request body or a WebSocket, or does not
+  listen yet, slows the client down: once 256 KiB wait in Dart, the server
+  stops reading that body or socket until the handler catches up. The body
+  timeout does not run meanwhile. While a WebSocket waits like this, a missing
+  pong does not close it, and a client that left is noticed once reading goes
+  on or a ping cannot be written.
+- A streamed body that is still unread when the response is sent is dropped
+  once it passes 256 KiB. Reading it after that fails with an `HttpException`.
 
 `test/contract/` runs the same suite against `dart:io` and `RustHttpServer`.
 

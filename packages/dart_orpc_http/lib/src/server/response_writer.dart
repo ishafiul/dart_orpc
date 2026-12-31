@@ -33,14 +33,20 @@ final class ResponseWriter {
     final cors = _cors;
     if (cors != null) response = cors.applyResponse(request, response);
     if (_compress) response = compressResponse(request, response);
+    final hasBody =
+        exchange.native.method != 'HEAD' &&
+        response.statusCode != HttpStatus.noContent &&
+        response.statusCode != HttpStatus.notModified;
+    if (hasBody && response.content is RpcStreamingHttpBody) {
+      // The handler has answered; what stays open is a stream.
+      exchange.admitted
+        ?..takeStreamSlot()
+        ..leaveRequestSlot();
+    }
     exchange.statusCode = response.statusCode;
     final output = exchange.native.response;
     _writeHead(output, response, requestId: request.requestId);
-    if (exchange.native.method == 'HEAD' ||
-        response.statusCode == HttpStatus.noContent ||
-        response.statusCode == HttpStatus.notModified) {
-      return _finish(output, exchange);
-    }
+    if (!hasBody) return _finish(output, exchange);
     switch (response.content) {
       case RpcBufferedHttpBody(:final value):
         if (value != null) {
@@ -111,6 +117,7 @@ final class ResponseWriter {
             );
             exchange.cancellation.cancel();
           },
+          onStopping: exchange.admitted?.track,
         ).map((bytes) {
           exchange.startedWriting = true;
           exchange.sentBytes += bytes.length;

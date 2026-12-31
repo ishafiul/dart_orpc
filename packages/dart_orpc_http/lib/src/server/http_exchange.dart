@@ -7,17 +7,19 @@ import '../message/rpc_http_request.dart';
 import '../rpc_http_metrics.dart';
 import '../rpc_http_options.dart';
 import '../rpc_observer.dart';
+import 'request_tracker.dart';
 
 /// One native request and its response: how far it got, and what its
 /// observers are told.
 final class HttpExchange {
   HttpExchange(
     this.native, {
-    required this.cancellation,
+    required this.admitted,
     required RpcHttpServerOptions options,
     required RpcHttpMetricsCollector? metrics,
     required RpcCallObservation? observation,
-  }) : _options = options,
+  }) : cancellation = admitted?.cancellation ?? RpcCancellationSource(),
+       _options = options,
        _metrics = metrics,
        _observation = observation,
        _watch =
@@ -26,6 +28,9 @@ final class HttpExchange {
            : null;
 
   final HttpRequest native;
+
+  /// The slots the exchange holds, or null when it was refused.
+  final AdmittedRequest? admitted;
   final RpcCancellationSource cancellation;
   final RpcHttpServerOptions _options;
   final RpcHttpMetricsCollector? _metrics;

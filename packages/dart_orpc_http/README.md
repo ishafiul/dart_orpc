@@ -69,10 +69,12 @@ List<int> toJsonBytes() => (RpcJsonWriter()
     .takeBytes();
 ```
 
-`maxConcurrentRequests` defaults to unlimited. It counts requests from body
-reading through response completion, including SSE streams and upgrades.
-Excess requests receive HTTP 503 with `UNAVAILABLE` before middleware
-runs. Choose a limit based on application memory and downstream capacity.
+`maxConcurrentRequests` defaults to unlimited. It counts a request from
+body reading until its handler ends, even when its client left first. Excess
+requests receive HTTP 503 with `UNAVAILABLE` before middleware runs; health
+checks are always let in. Choose a limit based on application memory and
+downstream capacity. Open SSE streams and WebSocket connections count against
+`serverOptions.maxConcurrentStreams` instead.
 
 `requestBodyIdleTimeout` defaults to disabled. It limits the wait for the next
 body chunk, rather than total request duration. Idle bodies receive HTTP 408

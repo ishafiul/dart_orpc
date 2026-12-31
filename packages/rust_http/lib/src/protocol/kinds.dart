@@ -88,7 +88,13 @@ enum OutboundKind {
   streamEnd(8),
 
   /// Configures the WebSocket heartbeat.
-  webSocketPingInterval(9);
+  webSocketPingInterval(9),
+
+  /// Status 1 stops reading the messages of a WebSocket, status 0 reads on.
+  webSocketHold(10),
+
+  /// The same for the streamed body of a request.
+  requestBodyHold(11);
 
   const OutboundKind(this.wire);
 

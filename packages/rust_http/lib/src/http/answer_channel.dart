@@ -19,6 +19,10 @@ abstract interface class AnswerChannel {
   /// Whether the server still talks to the engine.
   bool get isOpen;
 
+  /// Asks the engine to stop reading the body of request [requestId], or to
+  /// read on.
+  void holdRequestBody(int requestId, {required bool held});
+
   /// Sends the whole answer of [source].
   void sendAnswer(AnswerSource source);
 

@@ -389,6 +389,29 @@ impl Http2 {
         }
     }
 
+    /// Dart's listener of WebSocket `id` is behind, or caught up.
+    pub fn hold_websocket(&mut self, id: u64, held: bool, now: Instant) {
+        if let Some((index, socket)) = self.websocket(id) {
+            socket.state.hold(held, now);
+            self.mark(index);
+        }
+    }
+
+    /// Dart's reader of the body of request `id` is behind, or caught up.
+    pub fn hold_request_body(&mut self, id: u64, held: bool, now: Instant) {
+        let index = usize::try_from((id & !H2_ID) >> 32).unwrap_or(usize::MAX);
+        let sequence = (id & 0xffff_ffff) as u32;
+        if let Some(upload) = self
+            .connections
+            .get_mut(index)
+            .and_then(|connection| connection.requests.get_mut(&sequence))
+            .and_then(|stream| stream.upload.as_mut())
+        {
+            upload.hold(held, now);
+            self.mark(index);
+        }
+    }
+
     /// Dart caught up with the messages: reads the WebSockets on.
     pub fn resume_websockets(&self) {
         let mut open: Vec<usize> = self.routes.websockets.values().map(|at| at.0).collect();
@@ -599,7 +622,7 @@ impl H2Stream {
     /// See [`StreamState::due`].
     fn due(&self, limits: &Limits, sent_at: Instant) -> Option<Instant> {
         let state = self.state.due(limits, sent_at);
-        let upload = self.upload.as_ref().map(|upload| upload.due(limits));
+        let upload = self.upload.as_ref().and_then(|upload| upload.due(limits));
         state.into_iter().chain(upload).min()
     }
 }
@@ -1149,6 +1172,7 @@ fn read_body(
                         max: read.max,
                         started: read.started,
                         since: read.since,
+                        held: None,
                     }),
                 });
             }

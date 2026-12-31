@@ -459,10 +459,10 @@ RestRouteRegistry _$createTodoModuleRestRouteRegistryFromContainer(
         container.todoPermissionGuard,
       ],
     ),
-    RestUnaryRoute(
+    RestUnaryRoute.withInput<TodoPageQueryDto>(
       method: 'GET',
       path: '/todos/page',
-      handler: (context, request, pathParameters) async {
+      decodeInput: (request, pathParameters) {
         final rawInput = <String, Object?>{};
         rawInput['cursor'] = decodeOptionalRestValue(
           rawValue: lookupRestQueryParameter(
@@ -491,6 +491,9 @@ RestRouteRegistry _$createTodoModuleRestRouteRegistryFromContainer(
           method: 'todo.page',
           validate: $TodoPageQueryDtoValidate,
         ))(rawInput);
+        return input;
+      },
+      handler: (context, request, pathParameters, input) async {
         final output = await container.todoController.page(context, input);
         return encodeRpcOutputJsonWithLuthor<CursorPage<TodoResponseDto>>(
           output: output,
@@ -551,10 +554,10 @@ RestRouteRegistry _$createTodoModuleRestRouteRegistryFromContainer(
         container.todoPermissionGuard,
       ],
     ),
-    RestUnaryRoute(
+    RestUnaryRoute.withInput<GetTodoDto>(
       method: 'GET',
       path: '/todos/:id',
-      handler: (context, request, pathParameters) async {
+      decodeInput: (request, pathParameters) {
         final rawInput = <String, Object?>{};
         rawInput['id'] = decodeRestValue(
           rawValue: pathParameters['id'],
@@ -568,6 +571,9 @@ RestRouteRegistry _$createTodoModuleRestRouteRegistryFromContainer(
           method: 'todo.getById',
           validate: $GetTodoDtoValidate,
         ))(rawInput);
+        return input;
+      },
+      handler: (context, request, pathParameters, input) async {
         final output = await container.todoController.getById(context, input);
         return encodeRpcOutputJsonWithLuthor<TodoResponseDto>(
           output: output,
@@ -583,10 +589,10 @@ RestRouteRegistry _$createTodoModuleRestRouteRegistryFromContainer(
         container.todoPermissionGuard,
       ],
     ),
-    RestStreamRoute(
+    RestStreamRoute.withInput<GetTodoDto>(
       method: 'GET',
       path: '/todos/:id/events',
-      handler: (context, request, pathParameters) {
+      decodeInput: (request, pathParameters) {
         final rawInput = <String, Object?>{};
         rawInput['id'] = decodeRestValue(
           rawValue: pathParameters['id'],
@@ -600,6 +606,9 @@ RestRouteRegistry _$createTodoModuleRestRouteRegistryFromContainer(
           method: 'todo.watchById',
           validate: $GetTodoDtoValidate,
         ))(rawInput);
+        return input;
+      },
+      handler: (context, request, pathParameters, input) {
         final output = container.todoController.watchById(context, input);
         return output.map(
           (output) => encodeRpcOutputJsonWithLuthor<TodoResponseDto>(
@@ -617,10 +626,10 @@ RestRouteRegistry _$createTodoModuleRestRouteRegistryFromContainer(
         container.todoPermissionGuard,
       ],
     ),
-    RestUnaryRoute(
+    RestUnaryRoute.withInput<CreateTodoDto>(
       method: 'POST',
       path: '/todos',
-      handler: (context, request, pathParameters) async {
+      decodeInput: (request, pathParameters) {
         final rawInput = decodeRestRpcInputBody(
           request,
           route: 'POST /todos',
@@ -631,6 +640,9 @@ RestRouteRegistry _$createTodoModuleRestRouteRegistryFromContainer(
           method: 'todo.create',
           validate: $CreateTodoDtoValidate,
         ))(rawInput);
+        return input;
+      },
+      handler: (context, request, pathParameters, input) async {
         final output = await container.todoController.create(context, input);
         return encodeRpcOutputJsonWithLuthor<TodoResponseDto>(
           output: output,
@@ -646,10 +658,10 @@ RestRouteRegistry _$createTodoModuleRestRouteRegistryFromContainer(
         container.todoPermissionGuard,
       ],
     ),
-    RestUnaryRoute(
+    RestUnaryRoute.withInput<UpdateTodoDto>(
       method: 'PATCH',
       path: '/todos/:id',
-      handler: (context, request, pathParameters) async {
+      decodeInput: (request, pathParameters) {
         final rawInput = decodeRestRpcInputBody(
           request,
           route: 'PATCH /todos/:id',
@@ -667,6 +679,9 @@ RestRouteRegistry _$createTodoModuleRestRouteRegistryFromContainer(
           method: 'todo.update',
           validate: $UpdateTodoDtoValidate,
         ))(rawInput);
+        return input;
+      },
+      handler: (context, request, pathParameters, input) async {
         final output = await container.todoController.update(context, input);
         return encodeRpcOutputJsonWithLuthor<TodoResponseDto>(
           output: output,
@@ -682,10 +697,10 @@ RestRouteRegistry _$createTodoModuleRestRouteRegistryFromContainer(
         container.todoPermissionGuard,
       ],
     ),
-    RestUnaryRoute(
+    RestUnaryRoute.withInput<AttachTodoFileDto>(
       method: 'POST',
       path: '/todos/:id/attachments',
-      handler: (context, request, pathParameters) async {
+      decodeInput: (request, pathParameters) {
         final rawInput = decodeRestRpcInputBody(
           request,
           route: 'POST /todos/:id/attachments',
@@ -710,6 +725,9 @@ RestRouteRegistry _$createTodoModuleRestRouteRegistryFromContainer(
                 ),
               ),
             ))(rawInput);
+        return input;
+      },
+      handler: (context, request, pathParameters, input) async {
         final output = await container.todoController.attach(context, input);
         return encodeRpcOutputJsonWithLuthor<TodoAttachmentResponseDto>(
           output: output,
@@ -725,10 +743,10 @@ RestRouteRegistry _$createTodoModuleRestRouteRegistryFromContainer(
         container.todoPermissionGuard,
       ],
     ),
-    RestUnaryRoute(
+    RestUnaryRoute.withInput<GetTodoDto>(
       method: 'DELETE',
       path: '/todos/:id',
-      handler: (context, request, pathParameters) async {
+      decodeInput: (request, pathParameters) {
         final rawInput = <String, Object?>{};
         rawInput['id'] = decodeRestValue(
           rawValue: pathParameters['id'],
@@ -742,6 +760,9 @@ RestRouteRegistry _$createTodoModuleRestRouteRegistryFromContainer(
           method: 'todo.delete',
           validate: $GetTodoDtoValidate,
         ))(rawInput);
+        return input;
+      },
+      handler: (context, request, pathParameters, input) async {
         final output = await container.todoController.delete(context, input);
         return encodeRpcOutputJsonWithLuthor<DeleteTodoResponseDto>(
           output: output,

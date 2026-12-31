@@ -167,10 +167,10 @@ RestRouteRegistry _$createAuthModuleRestRouteRegistryFromContainer(
 ) {
   final metadataRegistry = _$authModuleProcedureMetadata;
   return RestRouteRegistry([
-    RestUnaryRoute(
+    RestUnaryRoute.withInput<SignUpDto>(
       method: 'POST',
       path: '/auth/signup',
-      handler: (context, request, pathParameters) async {
+      decodeInput: (request, pathParameters) {
         final rawInput = decodeRestRpcInputBody(
           request,
           route: 'POST /auth/signup',
@@ -181,6 +181,9 @@ RestRouteRegistry _$createAuthModuleRestRouteRegistryFromContainer(
           method: 'auth.signUp',
           validate: $SignUpDtoValidate,
         ))(rawInput);
+        return input;
+      },
+      handler: (context, request, pathParameters, input) async {
         final output = await container.authController.signUp(context, input);
         return encodeRpcOutputJsonWithLuthor<AuthResponseDto>(
           output: output,
@@ -191,10 +194,10 @@ RestRouteRegistry _$createAuthModuleRestRouteRegistryFromContainer(
       },
       metadata: metadataRegistry['auth.signUp']!,
     ),
-    RestUnaryRoute(
+    RestUnaryRoute.withInput<LoginDto>(
       method: 'POST',
       path: '/auth/login',
-      handler: (context, request, pathParameters) async {
+      decodeInput: (request, pathParameters) {
         final rawInput = decodeRestRpcInputBody(
           request,
           route: 'POST /auth/login',
@@ -205,6 +208,9 @@ RestRouteRegistry _$createAuthModuleRestRouteRegistryFromContainer(
           method: 'auth.login',
           validate: $LoginDtoValidate,
         ))(rawInput);
+        return input;
+      },
+      handler: (context, request, pathParameters, input) async {
         final output = await container.authController.login(context, input);
         return encodeRpcOutputJsonWithLuthor<AuthResponseDto>(
           output: output,

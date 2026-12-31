@@ -33,22 +33,35 @@ void _writeRestRouteRegistries(
           ? 'RestStreamRoute'
           : 'RestUnaryRoute';
       buffer
-        ..writeln('    $routeClass(')
+        ..writeln(
+          procedure.restRpcInput == null
+              ? '    $routeClass('
+              // The guards see the input too, so it is decoded before them.
+              : '    $routeClass.withInput<${procedure.inputTypeCode!}>(',
+        )
         ..writeln("      method: '${procedure.path!.method}',");
       buffer
-        ..writeln("      path: '${_escapeDartString(procedure.path!.path)}',")
-        ..writeln(
-          '      handler: (context, request, pathParameters) ${procedure.isStream || !procedure.handlerReturnsFuture ? '{' : 'async {'}',
-        );
-      if (procedure.restRpcInput != null) {
+        ..writeln("      path: '${_escapeDartString(procedure.path!.path)}',");
+      final restRpcInput = procedure.restRpcInput;
+      if (restRpcInput != null) {
+        buffer.writeln('      decodeInput: (request, pathParameters) {');
         for (final declaration in _restRpcInputDeclarations(
-          procedure.restRpcInput!,
+          restRpcInput,
           procedure,
           dtoValidators: names.dtoValidatorsName,
         )) {
           buffer.writeln('        $declaration');
         }
+        buffer
+          ..writeln('        return ${restRpcInput.parameterName};')
+          ..writeln('      },');
       }
+      final inputParameter = restRpcInput == null
+          ? ''
+          : ', ${restRpcInput.parameterName}';
+      buffer..writeln(
+        '      handler: (context, request, pathParameters$inputParameter) ${procedure.isStream || !procedure.handlerReturnsFuture ? '{' : 'async {'}',
+      );
       for (final parameter in procedure.restInvocationParameters) {
         if (parameter.source != _InvocationParameterSourceKind.rpcInput) {
           final declaration = _restParameterDeclaration(

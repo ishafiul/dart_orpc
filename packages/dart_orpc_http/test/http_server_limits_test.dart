@@ -145,6 +145,13 @@ void main() {
           ),
           throwsArgumentError,
         );
+        expect(
+          () => RpcHttpApp(
+            procedures: RpcProcedureRegistry(const []),
+            serverOptions: RpcHttpServerOptions(maxConcurrentStreams: limit),
+          ),
+          throwsArgumentError,
+        );
       }
       for (final timeout in [Duration.zero, const Duration(seconds: -1)]) {
         expect(

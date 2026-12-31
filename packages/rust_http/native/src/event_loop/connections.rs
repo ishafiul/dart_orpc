@@ -137,6 +137,7 @@ impl EventLoop {
         let connection = &mut self.connections[index];
         let mut read_on = false;
         if connection.paused
+            && connection.body_held.is_none()
             && (connection.body.is_some() || (!connection.closing && connection.can_parse()))
             && connection.linger.is_none()
             && !connection.is_live_websocket()
@@ -147,6 +148,7 @@ impl EventLoop {
         let pending = connection.pending();
         if let Some(ws) = connection.websocket.as_mut()
             && ws.paused
+            && !ws.is_held()
             && pending < WS_HOLD
             && self.outbox.unacked_websocket_bytes() <= WS_UNACKED
         {

@@ -1302,7 +1302,7 @@ final class SharedModule {
         contains('RpcStreamProcedure<WatchInput, MessageDto>('),
       );
       expect(generatedOutput, contains('kind: RpcProcedureKind.serverStream,'));
-      expect(generatedOutput, contains('RestStreamRoute('));
+      expect(generatedOutput, contains('RestStreamRoute.withInput<WatchInput>('));
       expect(generatedOutput, contains('responseKind: RestResponseKind.sse,'));
       expect(
         generatedOutput,
@@ -1345,7 +1345,7 @@ final class SharedModule {
       final output = run.compactOutput;
       expect(
         output,
-        contains("RestStreamRoute(method: 'POST', path: '/messages',"),
+        contains("RestStreamRoute.withInput<WatchInput>(method: 'POST', path: '/messages',"),
       );
       expect(
         output,
@@ -1459,7 +1459,7 @@ final class SharedModule {
           contains('RpcStreamProcedure<Null, MessageDto>('),
         );
         expect(run.generatedOutput, contains('Stream<MessageDto> watch() {'));
-        expect(run.generatedOutput, isNot(contains('RestStreamRoute(')));
+        expect(run.generatedOutput, isNot(contains('RestStreamRoute')));
       },
     );
 

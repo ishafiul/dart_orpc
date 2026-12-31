@@ -10,7 +10,7 @@ type Log = Arc<Mutex<Vec<Rec>>>;
 const REQUEST_BODY: u32 = InboundKind::RequestBody as u32;
 const REQUEST_BODY_END: u32 = InboundKind::RequestBodyEnd as u32;
 
-const TEXT: u8 = 1;
+pub(super) const TEXT: u8 = 1;
 const BINARY: u8 = 2;
 const CLOSE: u8 = 8;
 const PING: u8 = 9;
@@ -24,7 +24,7 @@ fn streaming_limits() -> Limits {
     }
 }
 
-async fn connected(port: u16) -> Client {
+pub(super) async fn connected(port: u16) -> Client {
     let socket = tokio::net::TcpStream::connect(("127.0.0.1", port))
         .await
         .unwrap();
@@ -221,14 +221,14 @@ fn frame(opcode: u8, payload: &[u8]) -> Bytes {
 }
 
 /// The client's end of a WebSocket.
-struct Socket {
+pub(super) struct Socket {
     send: ::h2::SendStream<Bytes>,
     recv: ::h2::RecvStream,
     unread: BytesMut,
 }
 
 impl Socket {
-    async fn send(&mut self, opcode: u8, payload: &[u8]) {
+    pub(super) async fn send(&mut self, opcode: u8, payload: &[u8]) {
         let mut left = frame(opcode, payload);
         while !left.is_empty() {
             self.send.reserve_capacity(left.len());
@@ -252,7 +252,7 @@ impl Socket {
     }
 
     /// The next frame: opcode and payload. None at the end of the stream.
-    async fn next(&mut self) -> Option<(u8, Vec<u8>)> {
+    pub(super) async fn next(&mut self) -> Option<(u8, Vec<u8>)> {
         if !self.fill(2).await {
             return None;
         }
@@ -303,7 +303,7 @@ async fn extended_connect(
     (answer.await.unwrap(), send)
 }
 
-async fn open_socket(client: &Client, path: &str) -> Socket {
+pub(super) async fn open_socket(client: &Client, path: &str) -> Socket {
     let (answer, send) = extended_connect(client, path, "websocket", "13").await;
     assert_eq!(answer.status(), 200);
     let headers = answer.headers();
@@ -458,7 +458,7 @@ fn an_extended_connect_for_something_else_is_refused() {
 }
 
 /// Runs the app on this thread until `done`, while `client` runs on another.
-fn run_beside(
+pub(super) fn run_beside(
     core: &mut EventLoop,
     client: impl FnOnce() + Send + 'static,
     mut each_turn: impl FnMut(&mut EventLoop, &[Rec], &mut Vec<u8>),

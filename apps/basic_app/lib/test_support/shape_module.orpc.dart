@@ -150,10 +150,10 @@ RestRouteRegistry _$createShapeModuleRestRouteRegistryFromContainer(
 ) {
   final metadataRegistry = _$shapeModuleProcedureMetadata;
   return RestRouteRegistry([
-    RestUnaryRoute(
+    RestUnaryRoute.withInput<Shape>(
       method: 'POST',
       path: '/shapes/area',
-      handler: (context, request, pathParameters) {
+      decodeInput: (request, pathParameters) {
         final rawInput = decodeRestRpcInputBody(
           request,
           route: 'POST /shapes/area',
@@ -169,15 +169,18 @@ RestRouteRegistry _$createShapeModuleRestRouteRegistryFromContainer(
                 Shape.fromJson(expectJsonObject(json, context: 'shape.area')),
           ),
         ))(rawInput);
+        return shape;
+      },
+      handler: (context, request, pathParameters, shape) {
         final output = container.shapeController.area(shape);
         return output;
       },
       metadata: metadataRegistry['shape.area']!,
     ),
-    RestUnaryRoute(
+    RestUnaryRoute.withInput<Shape>(
       method: 'POST',
       path: '/shapes/scale',
-      handler: (context, request, pathParameters) {
+      decodeInput: (request, pathParameters) {
         final rawInput = decodeRestRpcInputBody(
           request,
           route: 'POST /shapes/scale',
@@ -193,6 +196,9 @@ RestRouteRegistry _$createShapeModuleRestRouteRegistryFromContainer(
                 Shape.fromJson(expectJsonObject(json, context: 'shape.scale')),
           ),
         ))(rawInput);
+        return shape;
+      },
+      handler: (context, request, pathParameters, shape) {
         final output = container.shapeController.scale(shape);
         return encodeRpcOutputJsonWithLuthor<Shape>(
           output: output,

@@ -3,17 +3,26 @@ import 'dart:async';
 import 'package:dart_orpc_core/dart_orpc_core.dart';
 
 /// The chunks of [input], ending early when [signal] is cancelled.
-/// [onConsumerCancel] runs when the listener goes away before the end.
+/// [onConsumerCancel] runs when the listener goes away before the end, and
+/// [onStopping] with the future of the [input]'s cancellation, which ends once
+/// what produces it has.
 Stream<List<int>> cancellableChunks(
   Stream<List<int>> input,
   RpcCancellationSignal signal, {
   void Function()? onConsumerCancel,
+  void Function(Future<void> stopped)? onStopping,
 }) {
   late StreamController<List<int>> controller;
   StreamSubscription<List<int>>? subscription;
   var ended = false;
   var failed = false;
   var cleanupErrorSent = false;
+  Future<void>? cancelInput() {
+    final stopped = subscription?.cancel();
+    if (stopped != null) onStopping?.call(stopped);
+    return stopped;
+  }
+
   controller = StreamController<List<int>>(
     onListen: () {
       if (signal.isCancelled) {
@@ -37,7 +46,7 @@ Stream<List<int>> cancellableChunks(
           if (!ended) {
             ended = true;
             try {
-              await subscription?.cancel();
+              await cancelInput();
             } on Object catch (error, stack) {
               // Nobody awaits this, so an error of the input's cleanup goes
               // to the listener.
@@ -55,7 +64,7 @@ Stream<List<int>> cancellableChunks(
       if (!ended && !failed && !signal.isCancelled) onConsumerCancel?.call();
       ended = true;
       try {
-        await subscription?.cancel();
+        await cancelInput();
       } on Object {
         // Also runs when the stream is done, after its errors.
         if (!cleanupErrorSent) rethrow;

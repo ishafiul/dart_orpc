@@ -229,10 +229,10 @@ RestRouteRegistry _$createTrackedModuleRestRouteRegistryFromContainer(
 ) {
   final metadataRegistry = _$trackedModuleProcedureMetadata;
   return RestRouteRegistry([
-    RestUnaryRoute(
+    RestUnaryRoute.withInput<TrackedDto>(
       method: 'POST',
       path: '/tracked/count',
-      handler: (context, request, pathParameters) async {
+      decodeInput: (request, pathParameters) {
         final rawInput = decodeRestRpcInputBody(
           request,
           route: 'POST /tracked/count',
@@ -243,6 +243,9 @@ RestRouteRegistry _$createTrackedModuleRestRouteRegistryFromContainer(
           method: 'tracked.count',
           validate: $TrackedDtoValidate,
         ))(rawInput);
+        return input;
+      },
+      handler: (context, request, pathParameters, input) async {
         final output = await runProcedureInterceptors<int>(
           [container.trackingInterceptor, container.cacheInterceptor],
           rpcContext: context,

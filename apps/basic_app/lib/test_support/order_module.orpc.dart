@@ -89,10 +89,10 @@ RestRouteRegistry _$createOrderModuleRestRouteRegistryFromContainer(
 ) {
   final metadataRegistry = _$orderModuleProcedureMetadata;
   return RestRouteRegistry([
-    RestUnaryRoute(
+    RestUnaryRoute.withInput<PlaceOrderDto>(
       method: 'POST',
       path: '/orders',
-      handler: (context, request, pathParameters) {
+      decodeInput: (request, pathParameters) {
         final rawInput = decodeRestRpcInputBody(
           request,
           route: 'POST /orders',
@@ -103,6 +103,9 @@ RestRouteRegistry _$createOrderModuleRestRouteRegistryFromContainer(
           method: 'order.place',
           validate: $PlaceOrderDtoValidate,
         ))(rawInput);
+        return input;
+      },
+      handler: (context, request, pathParameters, input) {
         final output = container.orderController.place(input);
         return output;
       },

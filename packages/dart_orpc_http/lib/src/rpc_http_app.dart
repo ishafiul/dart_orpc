@@ -7,6 +7,7 @@ import 'package:rust_http/rust_http.dart';
 import 'endpoints/endpoint_options.dart';
 import 'endpoints/http_rpc_invoker.dart';
 import 'endpoints/request_context.dart';
+import 'routing/request_path.dart';
 import 'routing/rest_route.dart';
 import 'routing/rest_route_registry.dart';
 import 'rpc_http_handler.dart';
@@ -59,7 +60,11 @@ final class RpcHttpApp {
     Iterable<RpcHttpRoute> routes = const [],
   }) : restRoutes = _withRoutes(restRoutes, routes),
        upgradeHandlers = List.unmodifiable(upgradeHandlers),
-       middleware = List.unmodifiable(middleware) {
+       middleware = List.unmodifiable(middleware),
+       _requests = RequestTracker(
+         maxRequests: maxConcurrentRequests,
+         maxStreams: serverOptions.maxConcurrentStreams,
+       ) {
     _checkLimits();
     _metrics = metrics == null ? null : RpcHttpMetricsCollector();
     invoker = createHttpRpcInvoker(
@@ -120,16 +125,38 @@ final class RpcHttpApp {
       upgradeHandlers: this.upgradeHandlers,
       callBindings: _callBindings,
       contextFactory: contextFactory,
-      maxConcurrentRequests: maxConcurrentRequests,
+      isHealthProbe: _isHealthProbe,
       metrics: _metrics,
       observer: observer,
     );
+  }
+
+  /// Whether [request] is a `GET` without a body of one of the [health] paths.
+  bool _isHealthProbe(HttpRequest request) {
+    final health = this.health;
+    if (health == null ||
+        request.method != 'GET' ||
+        RequestReader.hasBody(request)) {
+      return false;
+    }
+    final String path;
+    try {
+      path = normalizePath(request.uri.path);
+    } on FormatException {
+      return false;
+    }
+    return [
+      health.path,
+      ?health.livenessPath,
+      ?health.readinessPath,
+    ].any((probe) => normalizePath(probe) == path);
   }
 
   void _checkLimits() {
     for (final value in [
       maxRequestBodyBytes,
       maxConcurrentRequests,
+      serverOptions.maxConcurrentStreams,
       serverOptions.maxHeaderBytes,
       serverOptions.maxRpcBatchSize,
     ]) {
@@ -176,6 +203,16 @@ final class RpcHttpApp {
   /// middleware still expects `String` bodies.
   final bool encodeJsonToBytes;
   final int? maxRequestBodyBytes;
+
+  /// The most requests whose handler may run at once; more get
+  /// `503 UNAVAILABLE`. Null means no limit.
+  ///
+  /// A request counts until its handler ends, even when its client left or
+  /// [RpcHttpServerOptions.handlerTimeout] passed, so handlers should watch
+  /// `context.cancellation`. Streamed responses and WebSocket connections
+  /// stay open for long and count against
+  /// [RpcHttpServerOptions.maxConcurrentStreams] instead. `GET` requests to
+  /// the [health] paths are never refused by this limit.
   final int? maxConcurrentRequests;
   final Duration? requestBodyIdleTimeout;
   final RpcHttpServerOptions serverOptions;
@@ -201,7 +238,7 @@ final class RpcHttpApp {
   late final RpcContextBindings _callBindings;
   late final RpcHttpMetricsCollector? _metrics;
   late final ExchangeHandler _exchanges;
-  final _requests = RequestTracker();
+  final RequestTracker _requests;
 
   Future<void>? _providersClosing;
   Future<void>? _closing;

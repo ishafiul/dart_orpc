@@ -25,6 +25,10 @@ impl EventLoop {
                 }
                 OutboundKind::WebSocketAck => self.acknowledge(record.id),
                 OutboundKind::WebSocketPingInterval => self.websocket_ping_interval(&record),
+                OutboundKind::WebSocketHold => self.hold_websocket(record.id, record.status != 0),
+                OutboundKind::RequestBodyHold => {
+                    self.hold_request_body(record.id, record.status != 0);
+                }
                 OutboundKind::StreamPart => self.stream_part(record.id, record.body, false, true),
                 OutboundKind::StreamEnd => {
                     self.stream_part(record.id, b"", true, record.status == 0);
@@ -32,6 +36,35 @@ impl EventLoop {
             }
         }
         self.flush_touched();
+    }
+
+    /// Dart's reader of the body of request `id` is behind, or caught up.
+    fn hold_request_body(&mut self, id: u64, held: bool) {
+        if id & H2_ID != 0 {
+            self.http2.hold_request_body(id, held, self.now);
+            return;
+        }
+        let now = self.now;
+        let index = usize::try_from(id >> 32).unwrap_or(usize::MAX);
+        let Some(connection) = self.connections.get_mut(index) else {
+            return;
+        };
+        if connection.streaming_body != Some(id) {
+            return; // it ended
+        }
+        if held {
+            connection.body_held.get_or_insert(now);
+            return;
+        }
+        let Some(since) = connection.body_held.take() else {
+            return;
+        };
+        if let Some(body) = connection.body.as_mut() {
+            body.resume(since, now);
+        }
+        connection.paused = false;
+        self.queue(index);
+        self.arm_timer(index);
     }
 
     /// Finds the unanswered slot of request `id`.

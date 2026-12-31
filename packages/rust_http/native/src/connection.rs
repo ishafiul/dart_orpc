@@ -114,6 +114,9 @@ pub struct Connection {
     pub body: Option<Box<BodyReader>>,
     /// Request id when Dart has the head of the current body.
     pub streaming_body: Option<u64>,
+    /// Since when Dart wants no more of the streamed body: its reader is
+    /// behind.
+    pub body_held: Option<Instant>,
     /// The WebSocket after an accepted upgrade.
     pub websocket: Option<Box<WebSocketState>>,
     /// In the loop's ready queue.
@@ -198,6 +201,7 @@ impl Connection {
             slots: VecDeque::new(),
             body: None,
             streaming_body: None,
+            body_held: None,
             websocket: None,
             queued: false,
             touched: false,
@@ -611,6 +615,7 @@ impl Connection {
     pub fn end_streaming_body(&mut self, outbox: &mut Outbox, status: u16) {
         if let Some(id) = self.streaming_body.take() {
             self.body = None;
+            self.body_held = None;
             self.closing |= status != 0;
             outbox.push(id, InboundKind::RequestBodyEnd, status, b"");
             if self.closing && self.slots.is_empty() {
@@ -664,6 +669,7 @@ impl Connection {
         }
         if let Some(body) = &self.body
             && !body.is_whole()
+            && self.body_held.is_none()
         {
             return Some((body.due(limits), Due::Body));
         }

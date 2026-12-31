@@ -35,7 +35,7 @@ Isolated modules can introduce additional required typed dependencies. Inspect e
 | `sseHeartbeatInterval` | 15 seconds | Idle stream heartbeat interval |
 | `sseFlushEachChunk` | true | Immediate SSE writes |
 | `encodeJsonToBytes` | true | Encode JSON responses as UTF-8 bytes; `false` keeps `String` bodies |
-| `maxConcurrentRequests` | null/unlimited | HTTP admission bound |
+| `maxConcurrentRequests` | null/unlimited | Running-handler bound; health checks pass it |
 | `requestBodyIdleTimeout` | null/disabled | Idle body-read deadline |
 | `serverOptions` | `RpcHttpServerOptions()` | Adapter policies/hooks |
 | `middleware` | empty | HTTP middleware chain |
@@ -60,6 +60,7 @@ Isolated modules can introduce additional required typed dependencies. Inspect e
 | `rateLimit` | null | Process-local bounded rate limiter |
 | `idleTimeout` | null (30 seconds) | Keep-alive idle and request-head deadline |
 | `maxConnections` | null (no limit) | Open-connection bound; excess clients wait in the OS listen queue |
+| `maxConcurrentStreams` | null (10000 with `maxConcurrentRequests`, else unlimited) | Open streamed-response and WebSocket bound |
 | `csrf` | null (multipart and WebSocket upgrades) | Cross-site browser request check; `RpcHttpCsrfOptions.disabled` turns it off |
 | `maxRpcBatchSize` | null (batches refused) | Most calls one `POST /rpc` may carry |
 

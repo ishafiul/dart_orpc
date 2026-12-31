@@ -73,6 +73,8 @@ WebSockets work over HTTP/2 as well (RFC 8441): a client that already has an HTT
 
 - `bufferOutput = false` and `flush()` send the head and body promptly, which Server-Sent Events rely on.
 - `response.deadline` closes the connection when it expires.
+- A handler that pauses a streamed request body or a WebSocket, or does not listen yet, slows the client down: once 256 KiB wait in Dart, the server stops reading that body or socket until the handler catches up. The body timeout does not run meanwhile. While a WebSocket waits like this, a missing pong does not close it, and a client that left is noticed once reading goes on or a ping cannot be written.
+- A streamed body that is still unread when the response is sent is dropped once it passes 256 KiB. Reading it after that fails with an `HttpException`.
 - IPv4 clients are reported as plain IPv4 addresses such as `127.0.0.1`, like `dart:io`.
 - When a client closes its connection while its request waits for an answer, `response.done` fails with an `HttpException`, so a handler can stop work no one will read. `dart:io` only notices when the answer is written. An answer sent afterwards still goes out, to a client that only closed its writing side.
 - `request.uri` is the target as sent: `..` segments are not removed. Check paths before using them on the filesystem (the static file handler already does).

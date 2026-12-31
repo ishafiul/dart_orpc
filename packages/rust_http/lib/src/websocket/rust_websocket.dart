@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../http/headers/header_validation.dart';
+import '../http/receive_buffer.dart';
 import '../http/rust_http_request.dart';
 import '../protocol/kinds.dart';
 import 'websocket_host.dart';
@@ -95,7 +96,25 @@ final class RustWebSocket extends Stream<dynamic>
 
   final WebSocketHost _host;
   final int _id;
-  final StreamController<dynamic> _messages = StreamController<dynamic>();
+
+  /// Messages the listener has not taken. Rust stops reading the socket
+  /// while too many wait.
+  late final ReceiveBuffer<Object> _messages = ReceiveBuffer(
+    sizeOf: (message) => switch (message) {
+      final String text => text.length,
+      final Uint8List bytes => bytes.length,
+      _ => 0,
+    },
+    onHold: (held) {
+      if (_state != WebSocket.open) return;
+      _host.sendWebSocketRecord(
+        _id,
+        OutboundKind.webSocketHold,
+        held ? 1 : 0,
+        const <int>[],
+      );
+    },
+  );
   final Completer<void> _done = Completer<void>();
   int _state = WebSocket.open;
   int? _closeCode;
@@ -263,8 +282,7 @@ final class RustWebSocket extends Stream<dynamic>
     _closeCode = code;
     _closeReason = reason;
     _host.unregisterWebSocket(_id);
-    // Not awaited: without a listener the close future never completes.
-    unawaited(_messages.close());
+    _messages.close();
     _done.complete();
   }
 

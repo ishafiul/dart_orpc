@@ -26,12 +26,28 @@ pub(super) struct Upload {
     pub(super) started: Instant,
     /// When the last body bytes came, for the body timeout.
     pub(super) since: Instant,
+    /// Since when Dart wants no more: its reader is behind. The client then
+    /// gets no window for more.
+    pub(super) held: Option<Instant>,
 }
 
 impl Upload {
-    /// When the body times out.
-    pub(super) fn due(&self, limits: &Limits) -> Instant {
-        limits.body_due(self.started, self.since, self.received)
+    /// When the body times out. Never while Dart holds it.
+    pub(super) fn due(&self, limits: &Limits) -> Option<Instant> {
+        self.held
+            .is_none()
+            .then(|| limits.body_due(self.started, self.since, self.received))
+    }
+
+    /// Dart's reader is behind, or caught up.
+    pub(super) fn hold(&mut self, held: bool, now: Instant) {
+        if held {
+            self.held.get_or_insert(now);
+        } else if let Some(since) = self.held.take() {
+            // The wait was not the client's.
+            self.started += now.saturating_duration_since(since);
+            self.since = now;
+        }
     }
 
     /// Gives Dart what arrived for request `id`. None when the body ended:
@@ -44,6 +60,9 @@ impl Upload {
         turn: &mut Turn<'_>,
         buffered: &mut usize,
     ) -> Option<Self> {
+        if self.held.is_some() {
+            return Some(self);
+        }
         let mut chunk = Vec::new();
         let end = loop {
             match self.recv.poll_data(cx) {
@@ -65,7 +84,9 @@ impl Upload {
                 }
                 Poll::Ready(Some(Err(_))) => break Some(400),
                 Poll::Ready(None) => break Some(0),
-                Poll::Pending if turn.now >= self.due(turn.limits) => break Some(408),
+                Poll::Pending if self.due(turn.limits).is_some_and(|at| at <= turn.now) => {
+                    break Some(408);
+                }
                 Poll::Pending => break None,
             }
         };

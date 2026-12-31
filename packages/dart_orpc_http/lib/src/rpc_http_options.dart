@@ -26,6 +26,7 @@ final class RpcHttpServerOptions {
     this.mapError,
     this.csrf,
     this.maxRpcBatchSize,
+    this.maxConcurrentStreams,
   });
 
   /// Applies to all responses, including failures before request middleware.
@@ -83,6 +84,16 @@ final class RpcHttpServerOptions {
   /// calls as [rateLimit] allows requests; keep it small, and limit
   /// sensitive procedures such as a login in a guard.
   final int? maxRpcBatchSize;
+
+  /// The most streamed responses (server-sent events, streamed files) and
+  /// upgraded connections (WebSocket) open at once; more get
+  /// `503 UNAVAILABLE`. They do not count against `maxConcurrentRequests`, so
+  /// idle ones cannot keep other requests out.
+  ///
+  /// Null, the default, means 10000 when `maxConcurrentRequests` is set, and
+  /// no limit when it is not. A stream whose client left counts until its
+  /// handler stops, for at most a minute.
+  final int? maxConcurrentStreams;
 }
 
 /// The cross-site request forgery (CSRF) defense of [RpcHttpApp].
@@ -279,8 +290,11 @@ final class RpcHttpRateLimiter {
 /// The default rate limit identity of [request]: its peer address, or for
 /// an IPv6 peer its /64 prefix, such as `2001:db8:0:1::/64`. An IPv4 address
 /// mapped into IPv6 counts as the IPv4 address.
-String peerRateLimitKey(RpcHttpRequest request) {
-  final address = request.remoteAddress;
+String peerRateLimitKey(RpcHttpRequest request) =>
+    peerAddressKey(request.remoteAddress);
+
+/// The identity [peerRateLimitKey] gives a peer at [address].
+String peerAddressKey(String? address) {
   if (address == null) return 'unknown';
   if (!address.contains(':')) return address;
   final parsed = InternetAddress.tryParse(address);

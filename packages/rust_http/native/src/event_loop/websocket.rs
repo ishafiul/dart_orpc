@@ -154,6 +154,28 @@ impl EventLoop {
         self.touch(index);
     }
 
+    /// Dart's listener of WebSocket `id` is behind, or caught up.
+    pub(super) fn hold_websocket(&mut self, id: u64, held: bool) {
+        let Some(&index) = self.websockets.get(&id) else {
+            self.http2.hold_websocket(id, held, self.now);
+            return;
+        };
+        let now = self.now;
+        let Some(ws) = self
+            .connections
+            .get_mut(index)
+            .and_then(|c| c.websocket.as_mut())
+        else {
+            return;
+        };
+        ws.hold(held, now);
+        if !held {
+            ws.paused = false;
+            self.queue(index);
+            self.arm_timer(index);
+        }
+    }
+
     pub(super) fn acknowledge(&mut self, bytes: u64) {
         let before = self.outbox.unacked_websocket_bytes();
         self.outbox

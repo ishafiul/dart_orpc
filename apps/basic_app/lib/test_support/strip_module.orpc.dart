@@ -94,10 +94,10 @@ RestRouteRegistry _$createStripModuleRestRouteRegistryFromContainer(
 ) {
   final metadataRegistry = _$stripModuleProcedureMetadata;
   return RestRouteRegistry([
-    RestUnaryRoute(
+    RestUnaryRoute.withInput<StripDto>(
       method: 'POST',
       path: '/strip',
-      handler: (context, request, pathParameters) {
+      decodeInput: (request, pathParameters) {
         final rawInput = decodeRestRpcInputBody(
           request,
           route: 'POST /strip',
@@ -108,6 +108,9 @@ RestRouteRegistry _$createStripModuleRestRouteRegistryFromContainer(
           method: 'strip.echo',
           validate: $StripDtoValidate,
         ))(rawInput);
+        return input;
+      },
+      handler: (context, request, pathParameters, input) {
         final output = container.stripController.echo(input);
         return encodeRpcOutputJsonWithLuthor<StripDto>(
           output: output,

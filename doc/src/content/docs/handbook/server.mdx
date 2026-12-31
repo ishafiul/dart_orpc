@@ -64,7 +64,7 @@ Configure these before calling listen. Start with the few you need, then add pol
 | `health` | Disabled | Health/liveness/readiness probes |
 | `metrics` | Disabled | JSON process/request metrics |
 | `staticAssets` | Disabled | Serve a filesystem directory |
-| `maxConcurrentRequests` | Unlimited | Bound active HTTP work; excess receives 503 |
+| `maxConcurrentRequests` | Unlimited | Bound running handlers; excess receives 503. Open streams have their own limit, `serverOptions.maxConcurrentStreams` |
 | `requestBodyIdleTimeout` | Disabled | Limit gaps between body chunks |
 | `sseHeartbeatInterval` | 15 seconds | SSE heartbeat/disconnect detection |
 | `sseFlushEachChunk` | true | Flush SSE items immediately |

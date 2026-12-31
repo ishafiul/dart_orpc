@@ -110,6 +110,10 @@ final class _RecordingChannel implements AnswerChannel {
   bool get isOpen => true;
 
   @override
+  void holdRequestBody(int requestId, {required bool held}) =>
+      events.add('hold $requestId $held');
+
+  @override
   void sendAnswer(AnswerSource source) => events.add(
     'answer ${source.requestId} ${latin1.decode(source.takeBody())}',
   );

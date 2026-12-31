@@ -160,7 +160,9 @@ void main() {
       ..finish(
         writer.start(9, 0, OutboundKind.webSocketPingInterval),
         _words([30000]),
-      );
+      )
+      ..finish(writer.start(9, 1, OutboundKind.webSocketHold), const <int>[])
+      ..finish(writer.start(7, 0, OutboundKind.requestBodyHold), const <int>[]);
     final bytes = writer.buffer.bytes.sublist(0, writer.length);
 
     final file = File('$_dir/outbound.bin');
