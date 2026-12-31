@@ -1,3 +1,9 @@
+## 0.1.0-dev.26
+
+ - **FIX**(websocket): log the client and upgrade request of each call.
+ - **FIX**: refuse request JSON nested deeper than 512 levels.
+ - **FEAT**(auth,core,http): limit procedures by caller over every transport.
+
 ## 0.1.0-dev.25
 
  - **FIX**(websocket): bound what one connection can make the server run and hold.

@@ -1,3 +1,17 @@
+## 0.1.0-dev.25
+
+ - **FIX**(websocket): log the client and upgrade request of each call.
+ - **FIX**: refuse request JSON nested deeper than 512 levels.
+ - **FIX**(http): redirect a static directory to its path with a slash.
+ - **FIX**(http): report the health timestamp in UTC.
+ - **FIX**(http): let health probes pass the rate limiter.
+ - **FIX**(http): answer HEAD on health, metrics, docs and OpenAPI.
+ - **FIX**(http): answer only CORS preflights in place of the endpoint.
+ - **FIX**(http): replace an isolate server worker after an uncaught error instead of stopping all.
+ - **FEAT**(auth,core,http): limit procedures by caller over every transport.
+ - **FEAT**(http): serve /metrics to Prometheus and protect it with basicAuth.
+ - **FEAT**(client): resume server streams over HTTP after a lost connection.
+
 ## 0.1.0-dev.24
 
 > Note: This release has breaking changes.

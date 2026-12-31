@@ -1,3 +1,11 @@
+## 0.1.0-dev.23
+
+ - **FIX**(client): send required header fields in the input over transports without per-call headers.
+ - **FIX**(generator): support nullable DTO outputs and reject inputs it cannot carry.
+ - **FEAT**(generator,core): let procedures return a list of DTOs or JSON values.
+ - **FEAT**(auth,core,http): limit procedures by caller over every transport.
+ - **FEAT**(client): resume server streams over HTTP after a lost connection.
+
 ## 0.1.0-dev.22
 
 > Note: This release has breaking changes.

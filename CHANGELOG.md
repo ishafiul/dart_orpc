@@ -11,6 +11,108 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 Packages with breaking changes:
 
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`dart_orpc` - `v0.1.0-dev.27`](#dart_orpc---v010-dev27)
+ - [`dart_orpc_auth` - `v0.1.0-dev.7`](#dart_orpc_auth---v010-dev7)
+ - [`dart_orpc_client` - `v0.1.0-dev.18`](#dart_orpc_client---v010-dev18)
+ - [`dart_orpc_core` - `v0.1.0-dev.17`](#dart_orpc_core---v010-dev17)
+ - [`dart_orpc_generator` - `v0.1.0-dev.23`](#dart_orpc_generator---v010-dev23)
+ - [`dart_orpc_http` - `v0.1.0-dev.25`](#dart_orpc_http---v010-dev25)
+ - [`dart_orpc_logger` - `v0.1.0-dev.15`](#dart_orpc_logger---v010-dev15)
+ - [`dart_orpc_openapi` - `v0.1.0-dev.18`](#dart_orpc_openapi---v010-dev18)
+ - [`dart_orpc_websocket` - `v0.1.0-dev.26`](#dart_orpc_websocket---v010-dev26)
+ - [`rust_http` - `v0.1.0-dev.15`](#rust_http---v010-dev15)
+ - [`dart_orpc_contract` - `v0.1.0-dev.8`](#dart_orpc_contract---v010-dev8)
+ - [`dart_orpc_luthor` - `v0.1.0-dev.17`](#dart_orpc_luthor---v010-dev17)
+
+Packages with dependency updates only:
+
+> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
+
+ - `dart_orpc_contract` - `v0.1.0-dev.8`
+ - `dart_orpc_luthor` - `v0.1.0-dev.17`
+
+---
+
+#### `dart_orpc` - `v0.1.0-dev.27`
+
+ - **FIX**: keep the fallback of EnvReader.duration as it is.
+
+#### `dart_orpc_auth` - `v0.1.0-dev.7`
+
+ - **FEAT**(auth,core,http): limit procedures by caller over every transport.
+
+#### `dart_orpc_client` - `v0.1.0-dev.18`
+
+ - **FIX**(client): stop reconnecting to a WebSocket server that accepts and then closes.
+ - **FIX**(client): send required header fields in the input over transports without per-call headers.
+ - **FEAT**(client): resume server streams over HTTP after a lost connection.
+ - **FEAT**(client): add a connect timeout and pings to the WebSocket client.
+
+#### `dart_orpc_core` - `v0.1.0-dev.17`
+
+ - **FIX**: refuse request JSON nested deeper than 512 levels.
+ - **FIX**(core,logger): keep and log why an internal error happened.
+ - **FEAT**(generator,core): let procedures return a list of DTOs or JSON values.
+ - **FEAT**(auth,core,http): limit procedures by caller over every transport.
+
+#### `dart_orpc_generator` - `v0.1.0-dev.23`
+
+ - **FIX**(client): send required header fields in the input over transports without per-call headers.
+ - **FIX**(generator): support nullable DTO outputs and reject inputs it cannot carry.
+ - **FEAT**(generator,core): let procedures return a list of DTOs or JSON values.
+ - **FEAT**(auth,core,http): limit procedures by caller over every transport.
+ - **FEAT**(client): resume server streams over HTTP after a lost connection.
+
+#### `dart_orpc_http` - `v0.1.0-dev.25`
+
+ - **FIX**(websocket): log the client and upgrade request of each call.
+ - **FIX**: refuse request JSON nested deeper than 512 levels.
+ - **FIX**(http): redirect a static directory to its path with a slash.
+ - **FIX**(http): report the health timestamp in UTC.
+ - **FIX**(http): let health probes pass the rate limiter.
+ - **FIX**(http): answer HEAD on health, metrics, docs and OpenAPI.
+ - **FIX**(http): answer only CORS preflights in place of the endpoint.
+ - **FIX**(http): replace an isolate server worker after an uncaught error instead of stopping all.
+ - **FEAT**(auth,core,http): limit procedures by caller over every transport.
+ - **FEAT**(http): serve /metrics to Prometheus and protect it with basicAuth.
+ - **FEAT**(client): resume server streams over HTTP after a lost connection.
+
+#### `dart_orpc_logger` - `v0.1.0-dev.15`
+
+ - **FIX**(core,logger): keep and log why an internal error happened.
+ - **FEAT**(logger): retry batches an OTLP collector could not take for now.
+ - **FEAT**(logger): let public servers ignore an incoming traceparent.
+
+#### `dart_orpc_openapi` - `v0.1.0-dev.18`
+
+ - **FIX**(openapi): list null among the values of a nullable enum.
+
+#### `dart_orpc_websocket` - `v0.1.0-dev.26`
+
+ - **FIX**(websocket): log the client and upgrade request of each call.
+ - **FIX**: refuse request JSON nested deeper than 512 levels.
+ - **FEAT**(auth,core,http): limit procedures by caller over every transport.
+
+#### `rust_http` - `v0.1.0-dev.15`
+
+ - **FIX**(rust_http): check chunked trailers like a request head.
+ - **FIX**(rust_http): report https and HTTP/2 on requests.
+ - **FIX**(http): answer HEAD on health, metrics, docs and OpenAPI.
+ - **FEAT**(rust_http): Use the prebuilt native libraries from rust_http-native-0c8e430d070bcda6.
+
+
+## 2026-12-31
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
  - [`dart_orpc_core` - `v0.1.0-dev.16`](#dart_orpc_core---v010-dev16)
  - [`dart_orpc_generator` - `v0.1.0-dev.22`](#dart_orpc_generator---v010-dev22)
  - [`dart_orpc_http` - `v0.1.0-dev.24`](#dart_orpc_http---v010-dev24)

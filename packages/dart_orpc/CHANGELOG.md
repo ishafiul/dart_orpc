@@ -1,3 +1,7 @@
+## 0.1.0-dev.27
+
+ - **FIX**: keep the fallback of EnvReader.duration as it is.
+
 ## 0.1.0-dev.26
 
  - Update a dependency to the latest release.

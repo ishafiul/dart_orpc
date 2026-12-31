@@ -1,3 +1,10 @@
+## 0.1.0-dev.17
+
+ - **FIX**: refuse request JSON nested deeper than 512 levels.
+ - **FIX**(core,logger): keep and log why an internal error happened.
+ - **FEAT**(generator,core): let procedures return a list of DTOs or JSON values.
+ - **FEAT**(auth,core,http): limit procedures by caller over every transport.
+
 ## 0.1.0-dev.16
 
 > Note: This release has breaking changes.
