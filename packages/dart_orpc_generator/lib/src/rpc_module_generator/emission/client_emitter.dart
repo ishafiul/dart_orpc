@@ -230,10 +230,13 @@ String _clientDecodeExpression(_ResolvedProcedure procedure) {
         ? '(json) => json == null ? null : $decode'
         : '(json) => $decode';
   }
+  final nullCheck = procedure.outputTypeCode.endsWith('?')
+      ? 'json == null ? null : '
+      : '';
   if (procedure.outputMetadataDto case final type?) {
-    return '(json) => ${_jsonDecodeExpression(type, 'json', context: 'RPC response for "${procedure.rpcMethod}"')}';
+    return '(json) => $nullCheck${_jsonDecodeExpression(type, 'json', context: 'RPC response for "${procedure.rpcMethod}"')}';
   }
-  return '(json) => ${procedure.outputTypeCode}.fromJson(Map<String, dynamic>.from(expectJsonObject(json, context: \'RPC response for "${_escapeDartString(procedure.rpcMethod)}"\')))';
+  return '(json) => $nullCheck${_nonNullableTypeCode(procedure.outputTypeCode)}.fromJson(Map<String, dynamic>.from(expectJsonObject(json, context: \'RPC response for "${_escapeDartString(procedure.rpcMethod)}"\')))';
 }
 
 void _writeVoidClientProcedure(

@@ -92,6 +92,31 @@ RpcProcedureRegistry _$createShapeModuleProcedureRegistryFromContainer(
 
       handler: (context, input) => container.shapeController.catalog(),
     ),
+    RpcUnaryProcedure<Shape, Shape?>(
+      method: 'shape.match',
+      decodeInput: (rawInput) => decodeRpcInputWithLuthor<Shape>(
+        rawInput: rawInput,
+        method: 'shape.match',
+        validate: (json) => _$shapeModuleDtoValidators.validate(
+          'Shape',
+          json,
+          fromJson: (json) =>
+              Shape.fromJson(expectJsonObject(json, context: 'shape.match')),
+        ),
+      ),
+      encodeOutput: (output) => output == null
+          ? null
+          : encodeRpcOutputJsonWithLuthor<Shape>(
+              output: output,
+              method: 'shape.match',
+              toJson: (output) => output.toJson(),
+              validateJson: (json) =>
+                  _$shapeModuleDtoValidators.validateJson('Shape', json),
+            ),
+      metadata: metadataRegistry['shape.match']!,
+
+      handler: (context, input) => container.shapeController.match(input),
+    ),
     RpcUnaryProcedure<Null, Shape>(
       method: 'shape.broken',
       decodeInput: (rawInput) =>
@@ -225,6 +250,41 @@ RestRouteRegistry _$createShapeModuleRestRouteRegistryFromContainer(
       },
       metadata: metadataRegistry['shape.catalog']!,
     ),
+    RestUnaryRoute.withInput<Shape>(
+      method: 'POST',
+      path: '/shapes/match',
+      decodeInput: (request, pathParameters) {
+        final rawInput = decodeRestRpcInputBody(
+          request,
+          route: 'POST /shapes/match',
+          parameterName: 'shape',
+        );
+        final shape = ((rawInput) => decodeRpcInputWithLuthor<Shape>(
+          rawInput: rawInput,
+          method: 'shape.match',
+          validate: (json) => _$shapeModuleDtoValidators.validate(
+            'Shape',
+            json,
+            fromJson: (json) =>
+                Shape.fromJson(expectJsonObject(json, context: 'shape.match')),
+          ),
+        ))(rawInput);
+        return shape;
+      },
+      handler: (context, request, pathParameters, shape) async {
+        final output = await container.shapeController.match(shape);
+        return output == null
+            ? null
+            : encodeRpcOutputJsonWithLuthor<Shape>(
+                output: output,
+                method: 'shape.match',
+                toJson: (output) => output.toJson(),
+                validateJson: (json) =>
+                    _$shapeModuleDtoValidators.validateJson('Shape', json),
+              );
+      },
+      metadata: metadataRegistry['shape.match']!,
+    ),
   ]);
 }
 
@@ -281,6 +341,23 @@ final ProcedureMetadataRegistry _$shapeModuleProcedureMetadata =
         path: RestProcedureMetadata(method: 'GET', path: '/shapes'),
         outputTypeCode: 'CursorPage<Shape>',
         description: 'The first page of the shape catalog.',
+      ),
+      const ProcedureMetadata(
+        rpcMethod: 'shape.match',
+        controllerNamespace: 'shape',
+        methodName: 'match',
+        path: RestProcedureMetadata(method: 'POST', path: '/shapes/match'),
+        inputTypeCode: 'Shape',
+        outputTypeCode: 'Shape?',
+        description: 'The same shape from the catalog, or null.',
+        parameters: [
+          ProcedureParameterMetadata(
+            parameterName: 'shape',
+            wireName: 'shape',
+            source: ProcedureParameterSourceKind.body,
+            typeCode: 'Shape',
+          ),
+        ],
       ),
       const ProcedureMetadata(
         rpcMethod: 'shape.broken',
@@ -550,6 +627,19 @@ class ShapeClient {
           expectJsonObject(json, context: 'RPC response for "shape.catalog"'),
         ),
       ),
+    );
+  }
+
+  Future<Shape?> match(Shape shape) {
+    return RpcCaller(_transports.requireUnary('shape.match')).call<Shape?>(
+      method: 'shape.match',
+      input: shape.toJson(),
+      options: null,
+      decode: (json) => json == null
+          ? null
+          : Shape.fromJson(
+              expectJsonObject(json, context: 'RPC response for "shape.match"'),
+            ),
     );
   }
 

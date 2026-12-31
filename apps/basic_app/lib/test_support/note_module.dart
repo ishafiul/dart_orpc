@@ -4,6 +4,7 @@ import 'package:json_annotation/json_annotation.dart';
 part 'note_module.g.dart';
 
 const noteUserHeader = 'x-user';
+const noteUnknownOwner = 'nobody';
 const _notOwnerMessage = 'This note is not yours.';
 
 @luthor
@@ -43,6 +44,10 @@ final class NoteController {
 
   @RpcMethod(name: 'replace', path: RestMapping.post('/notes'))
   String replace(@RpcInput() NoteOwnerDto input) => _noteOf(input);
+
+  @RpcMethod(name: 'owner', path: RestMapping.post('/notes/owner'))
+  NoteOwnerDto? owner(@RpcInput() NoteOwnerDto input) =>
+      input.owner == noteUnknownOwner ? null : input;
 
   @RpcMethod(name: 'watch', path: RestMapping.sse('/notes/:owner/events'))
   Stream<String> watch(

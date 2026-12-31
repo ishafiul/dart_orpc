@@ -62,6 +62,14 @@ final class ShapeController {
     cursorOf: (shape) => '${shapeCatalog.indexOf(shape)}',
   );
 
+  @RpcMethod(
+    name: 'match',
+    path: RestMapping.post('/shapes/match'),
+    description: 'The same shape from the catalog, or null.',
+  )
+  Future<Shape?> match(@RpcInput() Shape shape) async =>
+      shapeCatalog.where((candidate) => candidate == shape).firstOrNull;
+
   @RpcMethod(name: 'broken', description: 'A shape that breaks its schema.')
   Shape broken() => const Shape.circle(radius: -1);
 }

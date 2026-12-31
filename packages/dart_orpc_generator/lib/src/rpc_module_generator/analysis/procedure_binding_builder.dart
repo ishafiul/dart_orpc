@@ -144,8 +144,21 @@ _ResolvedProcedure _buildMethodBinding(
       element: inputParameter,
       methodName: methodName,
     );
+    _validateDtoInput(
+      inputType,
+      element: inputParameter,
+      methodName: methodName,
+    );
   }
   for (final parameter in bodyParameters) {
+    if (parameter.type.isDartCoreList) {
+      throw InvalidGenerationSourceError(
+        'RPC method "$methodName" takes the list '
+        '"${parameter.type.getDisplayString()}" as @Body, which generated '
+        'code cannot validate. Take a DTO with a list field instead.',
+        element: parameter,
+      );
+    }
     _validateMetadataDtoInput(
       parameter.type,
       element: parameter,
@@ -240,6 +253,10 @@ _ResolvedProcedure _buildMethodBinding(
     methodName: methodName,
   );
   final outputCodecKind = _outputCodecKind(outputType);
+  // A nullable output is encoded and decoded as its type unless it is null.
+  final outputValueType = method.library.typeSystem.promoteToNonNull(
+    outputType,
+  );
   if (!isStream &&
       outputCodecKind == _OutputCodecKind.dto &&
       !_supportsGeneratedOutputCodec(outputType)) {
@@ -292,7 +309,7 @@ _ResolvedProcedure _buildMethodBinding(
     inputMetadataDto: inputType == null ? null : _metadataDtoType(inputType),
     takesInputStream: takesInputStream,
     outputType: outputType,
-    outputMetadataDto: _metadataDtoType(outputType),
+    outputMetadataDto: _metadataDtoType(outputValueType),
     outputTypeCode: generatedOutputType,
     outputTypeName:
         outputType.element?.displayName ?? outputType.getDisplayString(),
@@ -301,7 +318,7 @@ _ResolvedProcedure _buildMethodBinding(
     outputCodecKind: outputCodecKind,
     outputIsJsonBytes:
         outputCodecKind == _OutputCodecKind.dto &&
-        _rpcJsonBytesChecker.isAssignableFromType(outputType),
+        _rpcJsonBytesChecker.isAssignableFromType(outputValueType),
     returnsFuture: _isFutureType(declaredReturnType),
     isStream: isStream,
     supportsRpcGeneration: invocationDetails.supportsRpcGeneration,
@@ -328,6 +345,7 @@ String? _readResumeCursorKey(
   if (eventType == null) fail('needs a method that returns Stream<T>.');
   final eventElement = eventType.element;
   if (eventType is! InterfaceType ||
+      eventType.nullabilitySuffix != NullabilitySuffix.none ||
       eventElement is! ClassElement ||
       _isJsonValueType(eventType)) {
     fail('needs DTO stream events, not "${eventType.getDisplayString()}".');
@@ -847,6 +865,27 @@ void _validateInputStream(
       'fromJson constructor or static method and an instance toJson method.',
     );
   }
+}
+
+/// Fails for `@RpcInput` types that generated code cannot send and decode:
+/// everything but a non-nullable DTO.
+void _validateDtoInput(
+  DartType type, {
+  required Element element,
+  required String methodName,
+}) {
+  if (type.nullabilitySuffix == NullabilitySuffix.none &&
+      !_isJsonValueType(type) &&
+      _supportsGeneratedOutputCodec(type)) {
+    return;
+  }
+  throw InvalidGenerationSourceError(
+    'RPC method "$methodName" has unsupported @RpcInput type '
+    '"${type.getDisplayString()}". Inputs must be non-nullable DTOs with a '
+    'fromJson constructor or static method and an instance toJson method. '
+    'Put lists and optional values in fields of a DTO.',
+    element: element,
+  );
 }
 
 /// Fails for input types that generated code cannot validate from their
