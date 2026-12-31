@@ -43,6 +43,25 @@ final class TodoService {
 
 Every provider class declares its role: `@Service()` for business logic, `@Repository()` for persistence, and guards by implementing `RpcGuard`. Third-party and infrastructure types, such as a database client, come in through `bindings`. The marker costs nothing at runtime: the generator emits the same code, and [`dart_orpc_lints`](/dart-orpc/guides/strict-linting#provider-roles) uses it to enforce registration and layering.
 
+### Optional dependencies
+
+An optional parameter, named or positional, receives its dependency when the module can see one, and keeps its default otherwise:
+
+```dart
+@Service()
+final class SearchService {
+  SearchService(this.repository, {this.cache});
+  final SearchRepository repository;
+  final SearchCache? cache;
+}
+```
+
+When the module provides `SearchCache`, the generator builds it before `SearchService` and passes it in, in whatever order `providers` lists them. When nothing provides it, `cache` is `null` and generation succeeds.
+
+An optional dependency never causes a cycle error. If building optional dependencies first would form a cycle, the module orders its providers by their required dependencies alone, and leaves out an optional one that is not built yet.
+
+Earlier versions left out an optional dependency that was listed after its consumer. After an upgrade, regenerate and check the generated constructor calls: such a provider now receives the dependency.
+
 No service locator is used. Keep construction synchronous. When dependencies need async startup, initialize them explicitly through an application-controlled startup path before accepting traffic.
 
 ## Interface bindings
