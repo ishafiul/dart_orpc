@@ -37,6 +37,7 @@ final class RpcLogger implements RpcObserver {
     this.accessLog = true,
     this.traces = true,
     this.traceSampleRatio = 1.0,
+    this.trustIncomingTrace,
     this.maxQueuedRecords = 2048,
     this.maxBatchSize = 512,
     this.flushInterval = const Duration(seconds: 1),
@@ -76,6 +77,15 @@ final class RpcLogger implements RpcObserver {
 
   /// The share of calls without an incoming sampling decision that are traced.
   final double traceSampleRatio;
+
+  /// Whether a call may join the trace its `traceparent` header names and
+  /// follow its sampling decision. `null` trusts every caller.
+  ///
+  /// On a public server any client can send that header: to be traced
+  /// whatever [traceSampleRatio] says, to stay out of the traces, or to join a
+  /// trace of its choice. Return false for callers outside your services, and
+  /// the call starts a trace of its own with [traceSampleRatio].
+  final bool Function(RpcObservedCallStart call)? trustIncomingTrace;
   final int maxQueuedRecords;
   final int maxBatchSize;
   final Duration flushInterval;
@@ -116,9 +126,12 @@ final class RpcLogger implements RpcObserver {
 
   @override
   RpcCallObservation startCall(RpcObservedCallStart start) {
-    final parent = RpcTraceContext.fromTraceparent(
+    final incoming = RpcTraceContext.fromTraceparent(
       start.header(RpcTraceContext.headerName),
     );
+    final trusts =
+        incoming != null && (trustIncomingTrace?.call(start) ?? true);
+    final parent = trusts ? incoming : null;
     final sampled =
         traces && (parent?.sampled ?? _ids.sample(traceSampleRatio));
     return _CallObservation(

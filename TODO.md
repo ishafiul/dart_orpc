@@ -390,6 +390,9 @@ Reported as private security advisories and fixed together on 2026-12-31:
   the TypeScript client's `reconnect` continue a server stream after a lost
   connection. Streams over `POST /rpc` carry their event ids now, which
   resuming needs (#269).
+- [x] **OBS-006 · P2 · Feature:** `RpcLogger(trustIncomingTrace:)` decides
+  which callers may set the trace and its sampling with `traceparent`. Other
+  calls start their own trace with the local ratio (#279).
 
 ## Backlog
 

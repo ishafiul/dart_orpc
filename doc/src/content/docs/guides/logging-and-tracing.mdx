@@ -104,6 +104,17 @@ RpcLogger(
 
 It posts to `{endpoint}/v1/logs` and `{endpoint}/v1/traces`. Incoming W3C `traceparent` headers are honoured, so a call joins the caller's trace, and an unsampled parent turns tracing off for that call while access records remain.
 
+On a public server any client can send that header. It can force tracing whatever `traceSampleRatio` says, keep its calls out of the traces, or join a trace it chose. Pass `trustIncomingTrace` to accept the header only from your own services. Every other call starts its own trace, sampled with `traceSampleRatio`:
+
+```dart
+RpcLogger(
+  traceSampleRatio: 0.1,
+  trustIncomingTrace: (call) => false, // or check who calls
+)
+```
+
+Whatever the function checks must be something a client cannot forge, such as a header that your proxy sets and strips from outside requests.
+
 Read the endpoint from configuration with `EnvReader.optionalUri('OTEL_EXPORTER_OTLP_ENDPOINT')` and add the exporter only when it is set.
 
 ### Sentry
@@ -143,7 +154,8 @@ Closing the app flushes the queue and shuts the exporters down. Records still qu
 | `resource` | `serviceName: 'dart_orpc'` | Service name, version, environment, extra attributes |
 | `accessLog` | `true` | One access record per call |
 | `traces` | `true` | One span per sampled call |
-| `traceSampleRatio` | `1.0` | Share of calls traced when the caller sent no sampling decision |
+| `traceSampleRatio` | `1.0` | Share of calls traced when no trusted caller sent a sampling decision |
+| `trustIncomingTrace` | trusts all | Which calls may join the trace in their `traceparent` header |
 | `maxQueuedRecords` | `2048` | Queue bound before the oldest records are dropped |
 | `maxBatchSize` | `512` | Records per export call |
 | `flushInterval` | `1s` | Longest time a record waits before export |
