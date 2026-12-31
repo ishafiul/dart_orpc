@@ -312,6 +312,20 @@ void runHttpServerContract({
         expect(await readAll(response), isEmpty);
       });
 
+      test('send the declared length for HEAD without a body', () async {
+        handler = (request) {
+          request.response.contentLength = 9;
+          unawaited(request.response.close());
+        };
+
+        for (var i = 0; i < 2; i++) {
+          final response = await send('HEAD', '/');
+
+          expect(response.headers.value('content-length'), '9');
+          expect(await readAll(response), isEmpty);
+        }
+      });
+
       test('send no body for 204 and keep the connection', () async {
         handler = (request) {
           request.response

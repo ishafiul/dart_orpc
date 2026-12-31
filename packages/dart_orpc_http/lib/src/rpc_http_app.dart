@@ -131,11 +131,11 @@ final class RpcHttpApp {
     );
   }
 
-  /// Whether [request] is a `GET` without a body of one of the [health] paths.
+  /// Whether [request] is a `GET` or `HEAD` without a body of one of the [health] paths.
   bool _isHealthProbe(HttpRequest request) {
     final health = this.health;
     if (health == null ||
-        request.method != 'GET' ||
+        (request.method != 'GET' && request.method != 'HEAD') ||
         RequestReader.hasBody(request)) {
       return false;
     }

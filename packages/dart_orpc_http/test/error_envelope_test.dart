@@ -24,10 +24,7 @@ void main() {
     openApiDocument: openApiDocument,
     docsHtml: docsHtml,
     staticAssets: staticAssets
-        ? RpcHttpStaticOptions(
-            path: '/assets',
-            directory: staticDirectory.path,
-          )
+        ? RpcHttpStaticOptions(path: '/assets', directory: staticDirectory.path)
         : null,
     health: const RpcHttpHealthOptions(),
     metrics: const RpcHttpMetricsOptions(),
@@ -38,9 +35,7 @@ void main() {
     String method,
     String path,
   ) async {
-    final response = await handler(
-      RpcHttpRequest(method: method, path: path),
-    );
+    final response = await handler(RpcHttpRequest(method: method, path: path));
     final body = response.body;
     return (
       response,
@@ -49,18 +44,21 @@ void main() {
   }
 
   group('Given a path nothing serves', () {
-    test('When it is requested Then the answer is a NOT_FOUND envelope', () async {
-      final (response, body) = await send(handlerWith(), 'GET', '/missing');
+    test(
+      'When it is requested Then the answer is a NOT_FOUND envelope',
+      () async {
+        final (response, body) = await send(handlerWith(), 'GET', '/missing');
 
-      expect(response.statusCode, HttpStatus.notFound);
-      expect(response.headers['content-type'], contains('application/json'));
-      expect(body, {
-        'error': {
-          'code': 'NOT_FOUND',
-          'message': 'No endpoint matches this path.',
-        },
-      });
-    });
+        expect(response.statusCode, HttpStatus.notFound);
+        expect(response.headers['content-type'], contains('application/json'));
+        expect(body, {
+          'error': {
+            'code': 'NOT_FOUND',
+            'message': 'No endpoint matches this path.',
+          },
+        });
+      },
+    );
 
     test(
       'When OpenAPI and docs are not configured Then their paths are NOT_FOUND',
@@ -88,10 +86,7 @@ void main() {
       );
 
       expect(response.statusCode, HttpStatus.notFound);
-      expect(
-        (body! as JsonObject)['error'],
-        containsPair('code', 'NOT_FOUND'),
-      );
+      expect((body! as JsonObject)['error'], containsPair('code', 'NOT_FOUND'));
     });
   });
 
@@ -111,16 +106,26 @@ void main() {
       (
         'POST',
         '/openapi.json',
-        'GET',
-        'OpenAPI endpoint only accepts GET requests.',
+        'GET, HEAD',
+        'OpenAPI endpoint only accepts GET and HEAD requests.',
       ),
-      ('POST', '/docs', 'GET', 'Docs endpoint only accepts GET requests.'),
-      ('POST', '/health', 'GET', 'Health endpoint only accepts GET requests.'),
+      (
+        'POST',
+        '/docs',
+        'GET, HEAD',
+        'Docs endpoint only accepts GET and HEAD requests.',
+      ),
+      (
+        'POST',
+        '/health',
+        'GET, HEAD',
+        'Health endpoint only accepts GET and HEAD requests.',
+      ),
       (
         'POST',
         '/metrics',
-        'GET',
-        'Metrics endpoint only accepts GET requests.',
+        'GET, HEAD',
+        'Metrics endpoint only accepts GET and HEAD requests.',
       ),
       (
         'POST',

@@ -22,10 +22,10 @@ final class MetricsEndpoint {
   /// Answers a request at the metrics path, or returns null.
   RpcHttpResponse? handle(RpcHttpRequest request, {required String path}) {
     if (path != _path) return null;
-    if (request.method != 'GET') {
+    if (!isReadRequest(request)) {
       return methodNotAllowedResponse(
-        'Metrics endpoint only accepts GET requests.',
-        allow: 'GET',
+        'Metrics endpoint only accepts GET and HEAD requests.',
+        allow: 'GET, HEAD',
       );
     }
 

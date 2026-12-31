@@ -23,7 +23,7 @@ final class StaticEndpoint {
       : null;
 
   Future<RpcHttpResponse> _answer(RpcHttpRequest request, String path) async {
-    if (request.method != 'GET' && request.method != 'HEAD') {
+    if (!isReadRequest(request)) {
       return methodNotAllowedResponse(
         'Static assets only accept GET or HEAD requests.',
         allow: 'GET, HEAD',

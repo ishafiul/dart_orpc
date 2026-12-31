@@ -33,11 +33,11 @@ final class ResponseWriter {
     final cors = _cors;
     if (cors != null) response = cors.applyResponse(request, response);
     if (_compress) response = compressResponse(request, response);
+    final isHead = exchange.native.method == 'HEAD';
     final hasBody =
-        exchange.native.method != 'HEAD' &&
         response.statusCode != HttpStatus.noContent &&
         response.statusCode != HttpStatus.notModified;
-    if (hasBody && response.content is RpcStreamingHttpBody) {
+    if (hasBody && !isHead && response.content is RpcStreamingHttpBody) {
       // The handler has answered; what stays open is a stream.
       exchange.admitted
         ?..takeStreamSlot()
@@ -48,13 +48,17 @@ final class ResponseWriter {
     _writeHead(output, response, requestId: request.requestId);
     if (!hasBody) return _finish(output, exchange);
     switch (response.content) {
+      case RpcStreamingHttpBody() || RpcBufferedHttpBody(value: null)
+          when isHead:
+        return _writeHeadOnly(output, exchange);
       case RpcBufferedHttpBody(:final value):
         if (value != null) {
           final bytes = value is List<int>
               ? value
               : utf8.encode(value.toString());
           exchange.startedWriting = true;
-          exchange.sentBytes += bytes.length;
+          if (!isHead) exchange.sentBytes += bytes.length;
+          // For HEAD, the server only sends its length.
           output.add(bytes);
         }
         return _finish(output, exchange);
@@ -94,6 +98,17 @@ final class ResponseWriter {
       return null;
     }
     return output.close();
+  }
+
+  /// Answers `HEAD` without the body at hand, so its length is only known when
+  /// the headers have it. The flush keeps it from being taken for empty.
+  Future<void> _writeHeadOnly(
+    HttpResponse output,
+    HttpExchange exchange,
+  ) async {
+    exchange.startedWriting = true;
+    if (output.headers.contentLength < 0) await output.flush();
+    await _finish(output, exchange);
   }
 
   Future<void> _writeStream(

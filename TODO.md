@@ -354,6 +354,9 @@ Reported as private security advisories and fixed together on 2026-12-31:
   the cause now; clients still get the generic message (#270).
 - [x] **HTTP-010 · P2 · Bug:** With CORS on, every `OPTIONS` request got 204.
   Only preflights do now; the others reach the endpoint (#271).
+- [x] **HTTP-020 · P2 · Bug:** `HEAD` on health, metrics, docs and OpenAPI got
+  405, and on static files said `content-length: 0`. It answers with the
+  headers of `GET` now (#272).
 
 ## Backlog
 

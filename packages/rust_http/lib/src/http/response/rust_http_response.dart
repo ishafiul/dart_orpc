@@ -199,6 +199,11 @@ final class RustHttpResponse implements HttpResponse, AnswerSource {
   /// [done].
   void end() {
     if (_closed) return;
+    final isHead = _request.isHead;
+    if (isHead && _body.isEmpty && headers.contentLength > 0) {
+      // A whole answer gets the length of its body, which was left out here.
+      _startStream();
+    }
     final stream = _stream;
     if (stream == null) {
       _checkCookies();
@@ -209,7 +214,7 @@ final class RustHttpResponse implements HttpResponse, AnswerSource {
       if (done != null && !done.isCompleted) done.complete(this);
       return;
     }
-    if (stream.isShort) {
+    if (stream.isShort && !isHead) {
       // Like dart:io: fewer bytes than declared is an error. The engine
       // cuts the connection, so the client sees it.
       _finish(complete: false);
@@ -322,6 +327,9 @@ final class RustHttpResponse implements HttpResponse, AnswerSource {
 
 /// What a response asks of its request.
 abstract interface class ResponseRequest {
+  /// Whether this is a `HEAD` request, whose answer has no body.
+  bool get isHead;
+
   /// The request's `accept-encoding`.
   String? get acceptEncoding;
 

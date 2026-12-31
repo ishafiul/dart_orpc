@@ -77,6 +77,9 @@ final class RustHttpRequest extends Stream<Uint8List>
       _response ??= RustHttpResponse(_channel, this, requestId: id);
 
   @override
+  bool get isHead => method == 'HEAD';
+
+  @override
   String? get acceptEncoding => headers.value(HttpHeaders.acceptEncodingHeader);
 
   /// Whether the response was sent or upgraded.

@@ -66,7 +66,7 @@ final class DocsEndpoint {
   }
 }
 
-/// Answers `GET` with [body], and `404` when there is none.
+/// Answers `GET` and `HEAD` with [body], and `404` when there is none.
 RpcHttpResponse _document(
   RpcHttpRequest request, {
   required String name,
@@ -74,10 +74,10 @@ RpcHttpResponse _document(
   required Object? body,
 }) {
   if (body == null) return notFoundResponse;
-  if (request.method != 'GET') {
+  if (!isReadRequest(request)) {
     return methodNotAllowedResponse(
-      '$name endpoint only accepts GET requests.',
-      allow: 'GET',
+      '$name endpoint only accepts GET and HEAD requests.',
+      allow: 'GET, HEAD',
     );
   }
   return RpcHttpResponse(

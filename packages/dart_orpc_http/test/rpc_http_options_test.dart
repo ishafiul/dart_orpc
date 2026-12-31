@@ -60,9 +60,9 @@ void main() {
         );
 
         expect(health.statusCode, HttpStatus.methodNotAllowed);
-        expect(health.headers['allow'], 'GET');
+        expect(health.headers['allow'], 'GET, HEAD');
         expect(metrics.statusCode, HttpStatus.methodNotAllowed);
-        expect(metrics.headers['allow'], 'GET');
+        expect(metrics.headers['allow'], 'GET, HEAD');
       },
     );
 
