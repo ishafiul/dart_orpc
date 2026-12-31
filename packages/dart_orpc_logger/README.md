@@ -49,7 +49,9 @@ code in `telemetry.run(...)`, or use `telemetry.logger('startup')`.
   another isolate (for example one given an open `IOSink`) run in the serving
   isolate instead; `backgroundExport: false` forces that.
 - A slow exporter times out after `exportTimeout`; a failing one is counted in
-  `exportFailures` and reported to `onExportError`. Batches are not retried.
+  `exportFailures` and reported to `onExportError`.
+- A batch that an OTLP collector cannot take for now is tried again with
+  `exportRetry`, while the other exporters go on.
 - A throwing observer is counted as a hook error and the request is served
   normally.
 

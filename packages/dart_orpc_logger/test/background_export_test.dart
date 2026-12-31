@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:dart_orpc_core/dart_orpc_core.dart';
 import 'package:dart_orpc_logger/dart_orpc_logger.dart';
 import 'package:test/test.dart';
 
@@ -65,6 +66,41 @@ void main() {
         expect('${failures.single}', contains('502'));
       },
     );
+
+    test('When the collector is down for a moment then the batch arrives '
+        'later and other exports are not held up', () async {
+      status = HttpStatus.serviceUnavailable;
+      final healthy = MemoryExporter();
+      for (final background in [true, false]) {
+        paths.clear();
+        final logger = RpcLogger(
+          backgroundExport: background,
+          exportRetry: const RetryPolicy(
+            initialDelay: Duration(milliseconds: 50),
+          ),
+          exporters: [
+            RpcOtlpHttpExporter(
+              endpoint: Uri.parse('http://127.0.0.1:${collector.port}'),
+            ),
+            if (!background) healthy,
+          ],
+        );
+        status = HttpStatus.serviceUnavailable;
+        logger.logger('job').info('job.done');
+        await logger.flush();
+        expect(paths, ['/v1/logs']);
+        expect(healthy.logs, hasLength(background ? 0 : 1));
+
+        status = HttpStatus.ok;
+        while (paths.length < 2) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+        await logger.close();
+
+        expect(paths, hasLength(2));
+        expect(logger.exportFailures, 0);
+      }
+    });
 
     test('When a record holds values other isolates cannot receive then it is still exported', () async {
       final background = logger();

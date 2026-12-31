@@ -393,6 +393,10 @@ Reported as private security advisories and fixed together on 2026-12-31:
 - [x] **OBS-006 · P2 · Feature:** `RpcLogger(trustIncomingTrace:)` decides
   which callers may set the trace and its sampling with `traceparent`. Other
   calls start their own trace with the local ratio (#279).
+- [x] **OBS-007 · P2 · Feature:** The logger tries OTLP batches again that a
+  collector could not take for now, with backoff and `Retry-After`, in a
+  bounded queue per exporter. `RpcOtlpHttpExporter(compress: true)` sends gzip
+  (#280).
 
 ## Backlog
 

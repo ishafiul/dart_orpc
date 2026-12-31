@@ -115,6 +115,8 @@ RpcLogger(
 
 Whatever the function checks must be something a client cannot forge, such as a header that your proxy sets and strips from outside requests.
 
+Pass `compress: true` to send the bodies with gzip.
+
 Read the endpoint from configuration with `EnvReader.optionalUri('OTEL_EXPORTER_OTLP_ENDPOINT')` and add the exporter only when it is set.
 
 ### Sentry
@@ -136,14 +138,15 @@ Sentry describes OTLP ingestion as beta and accepts traces and logs only. Sentry
 
 - Recording appends to a bounded in-memory queue. When it is full the oldest records are dropped and counted in `droppedRecords`; nothing waits.
 - Exporters run in batches in a background isolate, so formatting and I/O take no CPU time from serving requests.
-- A slow exporter times out after `exportTimeout`; a failing one is counted in `exportFailures` and reported to `onExportError`. Batches are not retried.
+- A slow exporter times out after `exportTimeout`; a failing one is counted in `exportFailures` and reported to `onExportError`.
+- When an OTLP collector restarts, or answers 429, 502, 503 or 504, its batches are tried again with `exportRetry`, after at least the collector's `Retry-After`. The other exporters go on meanwhile. Up to `maxQueuedRecords` records wait; past that the oldest are dropped and reported to `onExportError`. A collector that lost the connection after it took a batch can get that batch twice.
 - A throwing observer is counted as a hook error and the request is served normally.
 
 Measured with a no-op handler under load: about 93k req/s without the logger and 71k with it, about 3 µs of CPU per call for two log records and a span. Exporting on the serving isolate instead gave about 51k req/s, which is why background export is the default. With real handler work the cost is negligible.
 
 An exporter that cannot move to another isolate, such as `RpcConsoleExporter(sink: someOpenIOSink)`, runs in the serving isolate automatically; `backgroundExport: false` forces that.
 
-Closing the app flushes the queue and shuts the exporters down. Records still queued when a process crashes are lost.
+Closing the app flushes the queue and shuts the exporters down. Batches that wait for a retry are tried once more at once, then given up. Records still queued when a process crashes are lost.
 
 ## Options
 
@@ -160,10 +163,11 @@ Closing the app flushes the queue and shuts the exporters down. Records still qu
 | `maxBatchSize` | `512` | Records per export call |
 | `flushInterval` | `1s` | Longest time a record waits before export |
 | `exportTimeout` | `10s` | Longest time one export call may take |
+| `exportRetry` | 5 attempts, 1s to 30s | Backoff for batches a collector cannot take for now; `RetryPolicy(maxAttempts: 1)` turns it off |
 | `backgroundExport` | `true` | Export from a background isolate |
 
 Lower the per-call cost with `accessLog: false`, a `traceSampleRatio` below 1, or a higher `minSeverity`.
 
 ## Write an exporter
 
-Implement `RpcTelemetryExporter` with `export(RpcTelemetryBatch)` and `shutdown()`. Keep its fields plain data, and create sinks or clients on first use, so the logger can move it to the export isolate. Records arriving there carry errors as text, with the original type in the `exception.type` attribute.
+Implement `RpcTelemetryExporter` with `export(RpcTelemetryBatch)` and `shutdown()`. Keep its fields plain data, and create sinks or clients on first use, so the logger can move it to the export isolate. Throw `RpcRetryableExportException` for a failure that can pass, with the records that are left in `remaining`; any other failure drops the batch. Records arriving there carry errors as text, with the original type in the `exception.type` attribute.

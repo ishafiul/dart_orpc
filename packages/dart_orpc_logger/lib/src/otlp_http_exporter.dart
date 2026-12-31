@@ -7,16 +7,24 @@ const _logsPath = 'v1/logs';
 const _tracesPath = 'v1/traces';
 const _serverSpanKind = 2;
 
+/// The answers the OTLP specification asks clients to retry.
+const _retryableStatuses = {429, 502, 503, 504};
+
 /// Sends logs and spans to an OpenTelemetry collector with OTLP/HTTP, JSON
 /// encoding: `POST {endpoint}/v1/logs` and `POST {endpoint}/v1/traces`.
 ///
 /// Point [endpoint] at a collector or a backend that accepts OTLP, such as
 /// `http://localhost:4318`. [headers] carry authentication, such as an API key.
+///
+/// A failed connection and the answers 429, 502, 503 and 504 throw
+/// [RpcRetryableExportException], so the logger tries again. A collector that
+/// lost the connection after it took a batch gets that batch twice.
 final class RpcOtlpHttpExporter implements RpcTelemetryExporter {
   RpcOtlpHttpExporter({
     required this.endpoint,
     this.headers = const {},
     this.scopeName = 'dart_orpc_logger',
+    this.compress = false,
     HttpClient? client,
   }) : _injectedClient = client;
 
@@ -25,6 +33,9 @@ final class RpcOtlpHttpExporter implements RpcTelemetryExporter {
 
   /// The instrumentation scope of exported spans.
   final String scopeName;
+
+  /// Whether request bodies are sent with gzip.
+  final bool compress;
   final HttpClient? _injectedClient;
   HttpClient? _ownClient;
 
@@ -32,27 +43,70 @@ final class RpcOtlpHttpExporter implements RpcTelemetryExporter {
 
   @override
   Future<void> export(RpcTelemetryBatch batch) async {
-    await Future.wait([
-      if (batch.logs.isNotEmpty) _post(_logsPath, encodeOtlpLogs(batch)),
-      if (batch.spans.isNotEmpty)
+    final [logs, spans] = await Future.wait([
+      if (batch.logs.isEmpty)
+        Future.value()
+      else
+        _post(_logsPath, encodeOtlpLogs(batch)),
+      if (batch.spans.isEmpty)
+        Future.value()
+      else
         _post(_tracesPath, encodeOtlpSpans(batch, scopeName: scopeName)),
     ]);
+    final failures = [?logs, ?spans];
+    if (failures.isEmpty) return;
+    final message = failures.map((failure) => failure.message).join(' ');
+    if (!failures.any((failure) => failure.retryable)) {
+      throw HttpException(message, uri: endpoint);
+    }
+    Duration? longestWait;
+    for (final _PostFailure(:retryAfter) in failures) {
+      if (retryAfter != null &&
+          (longestWait == null || retryAfter > longestWait)) {
+        longestWait = retryAfter;
+      }
+    }
+    throw RpcRetryableExportException(
+      message,
+      retryAfter: longestWait,
+      remaining: RpcTelemetryBatch(
+        resource: batch.resource,
+        logs: logs == null ? const [] : batch.logs,
+        spans: spans == null ? const [] : batch.spans,
+      ),
+    );
   }
 
   @override
   Future<void> shutdown() async => _ownClient?.close();
 
-  Future<void> _post(String path, Map<String, Object?> body) async {
-    final request = await _client.postUrl(_resolve(path));
-    request.headers.contentType = ContentType.json;
-    headers.forEach(request.headers.set);
-    request.add(utf8.encode(jsonEncode(body)));
-    final response = await request.close();
-    await response.drain<void>();
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw HttpException(
-        'OTLP export to ${request.uri} failed with ${response.statusCode}.',
-        uri: request.uri,
+  /// Posts [body] and returns what went wrong, if anything.
+  Future<_PostFailure?> _post(String path, Map<String, Object?> body) async {
+    final uri = _resolve(path);
+    final json = utf8.encode(jsonEncode(body));
+    try {
+      final request = await _client.postUrl(uri);
+      request.headers.contentType = ContentType.json;
+      if (compress) {
+        request.headers.set(HttpHeaders.contentEncodingHeader, 'gzip');
+      }
+      headers.forEach(request.headers.set);
+      request.add(compress ? gzip.encode(json) : json);
+      final response = await request.close();
+      await response.drain<void>();
+      final status = response.statusCode;
+      if (status >= 200 && status < 300) return null;
+      return _PostFailure(
+        'OTLP export to $uri failed with $status.',
+        retryable: _retryableStatuses.contains(status),
+        retryAfter: _retryAfter(
+          response.headers.value(HttpHeaders.retryAfterHeader),
+        ),
+      );
+    } on IOException catch (error) {
+      return _PostFailure(
+        'OTLP export to $uri failed: $error.',
+        retryable: true,
       );
     }
   }
@@ -62,6 +116,27 @@ final class RpcOtlpHttpExporter implements RpcTelemetryExporter {
         ? endpoint
         : endpoint.replace(path: '${endpoint.path}/');
     return base.resolve(path);
+  }
+}
+
+final class _PostFailure {
+  const _PostFailure(this.message, {required this.retryable, this.retryAfter});
+
+  final String message;
+  final bool retryable;
+  final Duration? retryAfter;
+}
+
+/// Reads a `Retry-After` header: seconds, or an HTTP date.
+Duration? _retryAfter(String? header) {
+  if (header == null) return null;
+  if (int.tryParse(header.trim()) case final seconds?) {
+    return Duration(seconds: seconds);
+  }
+  try {
+    return HttpDate.parse(header).difference(DateTime.now());
+  } on HttpException {
+    return null;
   }
 }
 

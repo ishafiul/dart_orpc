@@ -9,7 +9,7 @@ The facade exports it, so apps import `package:dart_orpc/dart_orpc.dart`. Pass `
 | --- | --- |
 | Logger | `RpcLogger` (implements `RpcObserver`), `Logger`, `RpcLogSeverity` |
 | Data model | `RpcLogRecord`, `RpcSpanRecord`, `RpcSpanEvent`, `RpcSpanStatus`, `RpcTelemetryResource`, `RpcTelemetryBatch`, `RpcAttributes` |
-| Export | `RpcTelemetryExporter`, `RpcConsoleExporter` (`pretty`, `json`), `RpcOtlpHttpExporter`, `RpcExportFailure` |
+| Export | `RpcTelemetryExporter`, `RpcConsoleExporter` (`pretty`, `json`), `RpcOtlpHttpExporter`, `RpcExportFailure`, `RpcRetryableExportException` |
 | Formatting and ids | `RpcPrettyFormat`, `RpcTraceContext`, `RpcTraceIds` |
 | OTLP encoding | `encodeOtlpLogs`, `encodeOtlpSpans` |
 
