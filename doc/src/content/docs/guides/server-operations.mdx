@@ -145,3 +145,21 @@ For production, generate first, analyze/test, build the server with `dart build 
 ## Multiple isolates
 
 `RpcHttpIsolateServer.start(createApp:, port:, workers:)` starts independent apps sharing a listening port. Use a top-level sendable app factory; initialize resources inside each worker. Providers, rate limits, metrics, memory stores, and stream buses are worker-local. Use shared external persistence/event infrastructure when multiple workers must observe the same data. Observe `server.done` and call `close()` during shutdown.
+
+An uncaught async error in a worker, such as a forgotten future that throws, doesn't stop the server. The error goes to `onWorkerError`, or to stderr without it. A new worker takes over, and the old one gets 30 seconds to finish its active requests. State kept in the old worker's memory is lost.
+
+`restart` sets the limits. By default, five restarts of all workers together are allowed within a minute. After one more error the server finishes its active requests, stops, and `done` completes with the error, so your process manager can start it again. The same happens when a worker isolate dies, for example through `Isolate.exit`.
+
+```dart
+final server = await RpcHttpIsolateServer.start(
+  createApp: createApp,
+  port: 3000,
+  workers: 4,
+  restart: const RpcHttpWorkerRestartOptions(
+    maxRestarts: 10, // 0 stops the server at the first error
+    window: Duration(minutes: 5),
+    drainPeriod: Duration(seconds: 10),
+  ),
+  onWorkerError: (error, stackTrace) => log.severe('worker', error, stackTrace),
+);
+```

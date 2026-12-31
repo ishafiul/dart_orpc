@@ -13,6 +13,8 @@ void main() {
     int workers = 2,
     int port = 0,
     FutureOr<void> Function(RpcHttpApp)? disposeApp,
+    RpcHttpWorkerRestartOptions restart = const RpcHttpWorkerRestartOptions(),
+    RpcHttpWorkerErrorHandler? onWorkerError,
   }) async {
     final server = await RpcHttpIsolateServer.start(
       createApp: createApp,
@@ -20,6 +22,8 @@ void main() {
       hostname: '127.0.0.1',
       port: port,
       disposeApp: disposeApp,
+      restart: restart,
+      onWorkerError: onWorkerError,
     );
     addTearDown(() => server.close(force: true).catchError((Object _) {}));
     return server;
@@ -168,22 +172,164 @@ void main() {
     );
   });
 
-  test('worker crash fails done and closes remaining workers', () async {
-    final server = await start();
+  Future<(int, Object?)> get(RpcHttpIsolateServer server, String path) async {
+    final http = HttpClient();
+    try {
+      final request = await http.getUrl(
+        Uri.parse('http://127.0.0.1:${server.port}$path'),
+      );
+      final response = await request.close();
+      final body = jsonDecode(await utf8.decodeStream(response));
+      return (response.statusCode, body);
+    } finally {
+      http.close(force: true);
+    }
+  }
+
+  group('Given a worker with an uncaught async error', () {
+    test('When restarts are allowed Then it is replaced, its active request '
+        'finishes and the server keeps serving', () async {
+      final events = ReceivePort();
+      addTearDown(events.close);
+      final messages = StreamIterator(events);
+      final errors = <Object>[];
+      final server = await start(
+        createApp: _crashingFactory(events.sendPort),
+        workers: 1,
+        disposeApp: _disposer(events.sendPort),
+        onWorkerError: (error, _) => errors.add(error),
+      );
+      await messages.moveNext();
+      expect(messages.current, 'created');
+
+      final active = get(server, '/wait');
+      await messages.moveNext();
+      final release = messages.current as SendPort;
+      expect((await get(server, '/crash')).$1, 200);
+
+      await messages.moveNext();
+      expect(messages.current, 'created', reason: 'a replacement started');
+      release.send(null);
+      expect(await active, (200, 'finished'));
+      await messages.moveNext();
+      expect(messages.current, 'disposed', reason: 'the old worker is gone');
+      expect((await get(server, '/ok')).$1, 200);
+      expect(errors.single.toString(), contains('forgotten future'));
+      expect(server.workerCount, 1);
+      await server.close();
+      await server.done;
+    });
+
+    test('When the limit is reached Then the server drains, stops and fails '
+        'done', () async {
+      final events = ReceivePort();
+      addTearDown(events.close);
+      final messages = _events(events);
+      final entered = messages.firstWhere((event) => event is SendPort);
+      final server = await start(
+        createApp: _crashingFactory(events.sendPort),
+        restart: const RpcHttpWorkerRestartOptions(maxRestarts: 0),
+        onWorkerError: (_, _) {},
+      );
+      final failed = expectLater(server.done, throwsA(isA<RemoteError>()));
+      final active = get(server, '/wait');
+      final release = await entered as SendPort;
+
+      expect((await get(server, '/crash')).$1, 200);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      release.send(null);
+
+      expect(await active, (200, 'finished'));
+      await failed;
+      final rebound = await ServerSocket.bind('127.0.0.1', server.port);
+      await rebound.close();
+    });
+
+    test('When the replacement cannot start Then the old worker serves until '
+        'the restarts run out', () async {
+      final marker = File(
+        '${(await Directory.systemTemp.createTemp('orpc_iso_')).path}/started',
+      );
+      addTearDown(() => marker.parent.delete(recursive: true));
+      final errors = <String>[];
+      final firstRetry = Completer<void>();
+      final server = await start(
+        createApp: _startsOnceFactory(marker.path),
+        workers: 1,
+        restart: const RpcHttpWorkerRestartOptions(maxRestarts: 2),
+        onWorkerError: (error, _) {
+          errors.add('$error');
+          if (errors.length == 2) firstRetry.complete();
+        },
+      );
+      final failed = expectLater(
+        server.done,
+        throwsA(
+          isA<RemoteError>().having(
+            (error) => '$error',
+            'message',
+            contains('cannot start again'),
+          ),
+        ),
+      );
+
+      await get(server, '/crash');
+      await firstRetry.future;
+      expect((await get(server, '/ok')).$1, 200);
+      await failed;
+      expect(errors, hasLength(3));
+    });
+
+    test('When the server closes while a replacement starts Then close does '
+        'not wait for it', () async {
+      final marker = File(
+        '${(await Directory.systemTemp.createTemp('orpc_iso_')).path}/started',
+      );
+      addTearDown(() => marker.parent.delete(recursive: true));
+      final reported = Completer<void>();
+      final server = await start(
+        createApp: _hangsLaterFactory(marker.path),
+        workers: 1,
+        onWorkerError: (_, _) => reported.complete(),
+      );
+      await get(server, '/crash');
+      await reported.future;
+
+      await server.close().timeout(const Duration(seconds: 10));
+      await server.done;
+    });
+
+    test('When the server is forced to close while a replaced worker drains '
+        'Then the worker is ended', () async {
+      final events = ReceivePort();
+      addTearDown(events.close);
+      final messages = StreamIterator(events);
+      final server = await start(
+        createApp: _crashingFactory(events.sendPort),
+        workers: 1,
+        onWorkerError: (_, _) {},
+      );
+      await messages.moveNext();
+      final active = get(server, '/wait').then<void>((_) {}, onError: (_) {});
+      await messages.moveNext();
+      await get(server, '/crash');
+      await messages.moveNext();
+      expect(messages.current, 'created');
+      // The replacement serves once a new connection reaches it.
+      expect((await get(server, '/ok')).$1, 200);
+
+      await server.close(force: true).timeout(const Duration(seconds: 10));
+      await server.done;
+      await active;
+    });
+  });
+
+  test('Given a worker isolate that dies When it served Then the server stops '
+      'and fails done', () async {
+    final server = await start(onWorkerError: (_, _) {});
     final failed = expectLater(server.done, throwsA(isA<RemoteError>()));
-    final http = client();
-    final request = await http.getUrl(
-      Uri.parse('http://127.0.0.1:${server.port}/crash'),
-    );
-    final response = request.close().then<void>(
-      (response) => response.drain<void>(),
-      onError: (Object _) {},
-    );
-    await failed.timeout(const Duration(seconds: 5));
-    http.close(force: true);
-    await response;
-    final rebound = await ServerSocket.bind('127.0.0.1', server.port);
-    await rebound.close();
+    unawaited(get(server, '/exit').then((_) {}, onError: (_) {}));
+    await failed.timeout(const Duration(seconds: 10));
   });
 
   test('shutdown drains request before disposing app in each worker', () async {
@@ -318,6 +464,16 @@ void main() {
     },
   );
 
+  test('invalid restart options fail before spawning', () async {
+    for (final restart in const [
+      RpcHttpWorkerRestartOptions(maxRestarts: -1),
+      RpcHttpWorkerRestartOptions(window: Duration.zero),
+      RpcHttpWorkerRestartOptions(drainPeriod: Duration(seconds: -1)),
+    ]) {
+      await expectLater(start(restart: restart), throwsArgumentError);
+    }
+  });
+
   test('shared binding remains opt-in for ordinary apps', () async {
     final first = await _createApp().listen(0, hostname: '127.0.0.1');
     addTearDown(() => first.close(force: true));
@@ -359,12 +515,61 @@ RpcHttpApp _createApp() => RpcHttpApp(
       method: 'GET',
       path: '/crash',
       handler: (_, _, _) {
-        Timer.run(() => throw StateError('uncaught worker failure'));
-        return Completer<Object?>().future;
+        Timer.run(() => throw StateError('forgotten future'));
+        return 'crashed';
       },
+    ),
+    RestUnaryRoute(method: 'GET', path: '/ok', handler: (_, _, _) => 'ok'),
+    RestUnaryRoute(
+      method: 'GET',
+      path: '/exit',
+      handler: (_, _, _) => Isolate.exit(),
     ),
   ]),
 );
+
+/// Sends 'created' for each app, and a port that lets `/wait` finish.
+RpcHttpApp Function() _crashingFactory(SendPort events) => () {
+  events.send('created');
+  return RpcHttpApp(
+    procedures: RpcProcedureRegistry(const []),
+    restRoutes: RestRouteRegistry([
+      RestUnaryRoute(method: 'GET', path: '/ok', handler: (_, _, _) => 'ok'),
+      RestUnaryRoute(
+        method: 'GET',
+        path: '/crash',
+        handler: (_, _, _) {
+          Timer.run(() => throw StateError('forgotten future'));
+          return 'crashed';
+        },
+      ),
+      RestUnaryRoute(
+        method: 'GET',
+        path: '/wait',
+        handler: (_, _, _) async {
+          final release = ReceivePort();
+          events.send(release.sendPort);
+          await release.first;
+          return 'finished';
+        },
+      ),
+    ]),
+  );
+};
+
+RpcHttpApp Function() _startsOnceFactory(String marker) => () {
+  final file = File(marker);
+  if (file.existsSync()) throw StateError('cannot start again');
+  file.createSync();
+  return _createApp();
+};
+
+FutureOr<RpcHttpApp> Function() _hangsLaterFactory(String marker) => () {
+  final file = File(marker);
+  if (file.existsSync()) return Completer<RpcHttpApp>().future;
+  file.createSync();
+  return _createApp();
+};
 
 Future<RpcHttpApp> _stuckFactory() => Completer<RpcHttpApp>().future;
 

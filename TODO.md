@@ -337,6 +337,10 @@ Reported as private security advisories and fixed together on 2026-12-31:
   a WebSocket whose listener is paused, into memory. It now stops reading at
   256 KiB until the listener catches up (GHSA-55rm-r9wx-x472).
 
+- [x] **BUG-015 · P1 · Bug:** One uncaught async error in a worker of
+  `RpcHttpIsolateServer` stopped all of them. The worker is now replaced and
+  drained, with a limit on restarts (#277).
+
 ## Backlog
 
 - [x] **GEN-007 · P2 · DX:** Generated `.orpc.dart` libraries import a
