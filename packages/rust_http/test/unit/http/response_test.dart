@@ -46,6 +46,14 @@ void main() {
     expect(channel.events, ['start 7 head', 'part 1 tail', 'end 1 complete']);
   });
 
+  test('a HEAD answer keeps the declared length without a body', () async {
+    response = RustHttpResponse(channel, _Request(isHead: true), requestId: 7)
+      ..contentLength = 9;
+    await response.close();
+
+    expect(channel.events, ['start 7 ', 'end 1 complete']);
+  });
+
   test('a deadline cuts the response', () async {
     response
       ..bufferOutput = false
@@ -107,6 +115,9 @@ final class _RecordingChannel implements AnswerChannel {
   bool get isUnixSocket => false;
 
   @override
+  bool get isSecure => false;
+
+  @override
   bool get isOpen => true;
 
   @override
@@ -136,6 +147,11 @@ final class _RecordingChannel implements AnswerChannel {
 }
 
 final class _Request implements ResponseRequest {
+  _Request({this.isHead = false});
+
+  @override
+  final bool isHead;
+
   @override
   String? get acceptEncoding => null;
 

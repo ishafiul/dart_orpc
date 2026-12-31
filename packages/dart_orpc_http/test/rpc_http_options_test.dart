@@ -36,7 +36,10 @@ void main() {
         expect(healthyResponse.statusCode, HttpStatus.ok);
         expect(
           jsonDecode(healthyResponse.body! as String),
-          containsPair('status', 'up'),
+          allOf(
+            containsPair('status', 'up'),
+            containsPair('timestamp', endsWith('Z')),
+          ),
         );
         expect(unhealthyResponse.statusCode, HttpStatus.serviceUnavailable);
         expect(throwingResponse.statusCode, HttpStatus.serviceUnavailable);
@@ -60,9 +63,9 @@ void main() {
         );
 
         expect(health.statusCode, HttpStatus.methodNotAllowed);
-        expect(health.headers['allow'], 'GET');
+        expect(health.headers['allow'], 'GET, HEAD');
         expect(metrics.statusCode, HttpStatus.methodNotAllowed);
-        expect(metrics.headers['allow'], 'GET');
+        expect(metrics.headers['allow'], 'GET, HEAD');
       },
     );
 
@@ -267,7 +270,7 @@ void main() {
           );
         }
         final indexResponse = await handler(
-          const RpcHttpRequest(method: 'GET', path: '/assets/nested'),
+          const RpcHttpRequest(method: 'GET', path: '/assets/nested/'),
         );
         expect(indexResponse.statusCode, HttpStatus.ok);
         expect(

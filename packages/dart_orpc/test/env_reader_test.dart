@@ -22,6 +22,19 @@ void main() {
     expect(env.port('PORT', fallback: 3000), 4000);
   });
 
+  test('When a duration is not set then its fallback is returned as it is', () {
+    final env = EnvReader.fromMap({'BLANK': ' '});
+
+    for (final fallback in const [
+      Duration.zero,
+      Duration(milliseconds: 500),
+      Duration(milliseconds: 1500),
+    ]) {
+      expect(env.duration('MISSING', fallback: fallback), fallback);
+      expect(env.duration('BLANK', fallback: fallback), fallback);
+    }
+  });
+
   test(
     'When values are missing or invalid then descriptive errors surface',
     () {

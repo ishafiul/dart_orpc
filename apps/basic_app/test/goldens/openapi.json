@@ -476,6 +476,26 @@
             },
             "description": "BAD_REQUEST"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcErrorResponse"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcErrorResponse"
+                }
+              }
+            },
+            "description": "FORBIDDEN"
+          },
           "413": {
             "content": {
               "application/json": {
@@ -495,6 +515,16 @@
               }
             },
             "description": "UNSUPPORTED_MEDIA_TYPE"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcErrorResponse"
+                }
+              }
+            },
+            "description": "RESOURCE_EXHAUSTED"
           },
           "500": {
             "content": {
@@ -1065,6 +1095,75 @@
               }
             },
             "description": "BAD_REQUEST"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcErrorResponse"
+                }
+              }
+            },
+            "description": "UNAUTHORIZED"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcErrorResponse"
+                }
+              }
+            },
+            "description": "FORBIDDEN"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcErrorResponse"
+                }
+              }
+            },
+            "description": "INTERNAL_ERROR"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcErrorResponse"
+                }
+              }
+            },
+            "description": "Error response. A path the server does not serve answers 404 `NOT_FOUND`, and a path asked with a method it does not accept answers 405 `METHOD_NOT_ALLOWED` with an `Allow` header listing the methods it does."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "todo"
+        ]
+      }
+    },
+    "/todos/recent": {
+      "get": {
+        "description": "List the last todos created, newest first.",
+        "operationId": "todo.recent",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TodoResponseDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful response."
           },
           "401": {
             "content": {

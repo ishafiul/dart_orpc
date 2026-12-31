@@ -57,6 +57,8 @@ curl -i -X OPTIONS http://127.0.0.1:3000/rpc \
   -H 'Access-Control-Request-Headers: content-type,authorization'
 ```
 
+Only an `OPTIONS` request with both `Origin` and `Access-Control-Request-Method` is a preflight. Any other one goes to your routes and endpoints, as it does without CORS.
+
 Expect a successful preflight, normally 204, with an Access-Control-Allow-Origin value matching the accepted origin and allowed methods/headers. Repeat with an unwanted origin or undeclared custom header to verify rejection. A rejected preflight returns 403 in this implementation.
 
 Curl does not enforce browser CORS; it shows the HTTP policy response. Use a browser test as well when integrating a real frontend.
@@ -122,6 +124,8 @@ The rejection is the normal error envelope, with CORS headers, the request id, `
 The origin check lives in `RpcHttpApp`. A handler built with `createRpcHttpHandler` alone, outside the app, gets the content-type rules but no origin check.
 
 ## Read response headers from JavaScript
+
+A client in a browser that resumes streams over HTTP sends `Last-Event-ID`; add it to `allowHeaders` when the API is on another origin.
 
 `allowHeaders` permits request headers the browser sends. `exposeHeaders` permits JavaScript to read selected response headers. They solve different problems. If your middleware adds X-App-Name and the frontend needs to read it, expose it; if your request sends X-Tenant-ID, allow that request header and still validate tenant access.
 

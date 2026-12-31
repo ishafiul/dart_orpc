@@ -29,4 +29,4 @@ data: {"type":"created","todo":{"id":1,"title":"Read docs","completed":false,"cr
 
 The exact todo fields come from its current response DTO. `/todos/events` emits a finite snapshot followed by `dart-orpc-complete`. Late stream failures use `dart-orpc-error`. See [REST and SSE](/dart-orpc/guides/rest-and-sse) for browser handling and authentication constraints.
 
-Live events are not a durable queue. Reconnect/replay is not implemented; app code must define recovery and snapshot reconciliation when needed.
+Live events are not a durable queue. This procedure is a `@ResumableStream`: each event has an `id:`, and a request with that id as `Last-Event-ID` gets the changes after it. Basic App keeps its last 256 changes in memory and answers `CONFLICT` for an older id, so the client knows to reload.

@@ -15,6 +15,7 @@ import 'package:basic_app/modules/auth/auth_controller.dart';
 import 'package:basic_app/modules/auth/auth_dtos.dart';
 import 'package:basic_app/modules/auth/auth_module.dart';
 import 'package:basic_app/modules/auth/auth_service.dart';
+import 'package:dart_orpc/dart_orpc.dart' show RateLimitGuard;
 import 'package:dart_orpc/dart_orpc.dart';
 
 /// Replacements for the providers of an app built from
@@ -24,15 +25,17 @@ import 'package:dart_orpc/dart_orpc.dart';
 /// that depends on it. The app does not build, initialize or
 /// dispose a replacement: whoever passes it owns it.
 final class AuthModuleOverrides {
-  const AuthModuleOverrides({this.authService});
+  const AuthModuleOverrides({this.authService, this.rateLimitGuard});
 
   final AuthService? authService;
+  final RateLimitGuard? rateLimitGuard;
 }
 
 class _$AuthModuleContainer {
   _$AuthModuleContainer(
     this._scope, {
     required this.authService,
+    required this.rateLimitGuard,
     required this.appDatabase,
     required this.authController,
   });
@@ -40,6 +43,8 @@ class _$AuthModuleContainer {
   final RpcProviderScope _scope;
 
   final AuthService authService;
+
+  final RateLimitGuard rateLimitGuard;
 
   final AppDatabase appDatabase;
 
@@ -55,10 +60,13 @@ Future<_$AuthModuleContainer> _$createAuthModuleContainer({
 }) => RpcProviderScope.build((scope) async {
   final authService =
       overrides.authService ?? await scope.own(AuthService(appDatabase));
+  final rateLimitGuard =
+      overrides.rateLimitGuard ?? await scope.own(RateLimitGuard());
   final authController = await scope.own(AuthController(authService));
   return _$AuthModuleContainer(
     scope,
     authService: authService,
+    rateLimitGuard: rateLimitGuard,
     appDatabase: appDatabase,
     authController: authController,
   );
@@ -101,6 +109,7 @@ RpcProcedureRegistry _$createAuthModuleProcedureRegistryFromContainer(
         validateJson: $AuthResponseDtoSchema.validate,
       ),
       metadata: metadataRegistry['auth.login']!,
+      guards: [container.rateLimitGuard],
 
       handler: (context, input) =>
           container.authController.login(context, input),
@@ -220,6 +229,7 @@ RestRouteRegistry _$createAuthModuleRestRouteRegistryFromContainer(
         );
       },
       metadata: metadataRegistry['auth.login']!,
+      guards: [container.rateLimitGuard],
     ),
   ]);
 }
@@ -273,6 +283,14 @@ final ProcedureMetadataRegistry _$authModuleProcedureMetadata =
         outputTypeCode: 'AuthResponseDto',
         description: 'Authenticate with email and password.',
         tags: ['auth'],
+        guardTypes: ['RateLimitGuard'],
+        errors: [ProcedureErrorMetadata(RpcErrorCode.resourceExhausted)],
+        customMetadata: [
+          ProcedureCustomMetadata(
+            key: 'rateLimit',
+            value: {'maxCalls': 10, 'windowSeconds': 60},
+          ),
+        ],
         parameters: [
           ProcedureParameterMetadata(
             parameterName: 'input',

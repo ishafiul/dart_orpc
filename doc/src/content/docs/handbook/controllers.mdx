@@ -98,9 +98,9 @@ Separate PathParam, QueryParam, and Body controller parameters support REST-only
 
 ## Returns and streams
 
-Use explicit response DTOs with toJson/fromJson so server serialization and client decoding stay typed. A value/Future is unary. A non-nullable `Stream<T>` is server streaming; return it directly rather than `Future<Stream<T>>`.
+Use explicit response DTOs with toJson/fromJson so server serialization and client decoding stay typed. A value/Future is unary. A non-nullable `Stream<T>` is server streaming; return it directly rather than `Future<Stream<T>>`. An `@RpcInput` parameter that is a `Stream<T>` makes it a client stream, or a bidirectional one when it also returns a stream.
 
-POST /rpc is unary. Stream procedures require enabled WebSocket RPC or an explicit RestMapping.sse HTTP view. An ordinary RestMapping.get is not an SSE mapping. Client-to-server and bidirectional application streams are not implemented.
+A server stream needs no mapping: `POST /rpc` answers it with `accept: text/event-stream`, and so does WebSocket RPC when it is enabled. `RestMapping.sse` adds a `GET` route for it; an ordinary RestMapping.get is not an SSE mapping. Client and bidirectional streams need WebSocket RPC. See [WebSocket and streaming](/dart-orpc/guides/websocket-streaming).
 
 ## Good controller habits
 

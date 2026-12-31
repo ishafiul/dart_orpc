@@ -87,7 +87,7 @@ throw const RpcException(
 | `UNAVAILABLE` | 503 |
 | `DEADLINE_EXCEEDED` | 504 |
 
-The HTTP adapter answers with the same envelope before a request reaches a procedure. A path nothing serves answers 404 `NOT_FOUND`, also when OpenAPI or docs are turned off or a static asset is missing. A known path asked with a method it does not accept answers 405 `METHOD_NOT_ALLOWED`, with an `Allow` header listing the methods it does accept: `POST` for `/rpc`, `GET` for OpenAPI, docs, health and metrics, `GET, HEAD` for static assets, and the route's methods for REST, plus `HEAD` with `GET` and `OPTIONS`. `OPTIONS` on a REST path answers 204 with the same `Allow` header (RFC 9110, section 9.3.7), unless a route takes `OPTIONS` itself; with CORS enabled, a preflight is answered by the CORS policy first. A generated client pointed at the wrong base URL therefore gets an `RpcException` with `NOT_FOUND`, not a transport error.
+The HTTP adapter answers with the same envelope before a request reaches a procedure. A path nothing serves answers 404 `NOT_FOUND`, also when OpenAPI or docs are turned off or a static asset is missing. A known path asked with a method it does not accept answers 405 `METHOD_NOT_ALLOWED`, with an `Allow` header listing the methods it does accept: `POST` for `/rpc`, `GET, HEAD` for OpenAPI, docs, health, metrics and static assets, and the route's methods for REST, plus `HEAD` with `GET` and `OPTIONS`. `OPTIONS` on a REST path answers 204 with the same `Allow` header (RFC 9110, section 9.3.7), unless a route takes `OPTIONS` itself; with CORS enabled, a preflight is answered by the CORS policy first. A generated client pointed at the wrong base URL therefore gets an `RpcException` with `NOT_FOUND`, not a transport error.
 
 Client code can compare `error.code == RpcErrorCode.notFound` and inspect `error.message`. Codes are equal when their wire names are. Unexpected transport/protocol failures use `RpcClientException`. Log original server exceptions through [`serverOptions.onError`](#observing-errors-with-onerror); keep exception text, credentials, and internals out of public errors.
 
@@ -212,6 +212,8 @@ throw RpcException.conflict(
 );
 ```
 
+`RpcException.resourceExhausted(message, retryAfter: ...)` tells the client when to try again: `retryAfterSeconds` in the details on every transport, and `Retry-After` over HTTP.
+
 Every factory accepts `details:` except `cancelled` and `internalError`, whose message is an optional positional argument. For those, use the constructor:
 
 ```dart
@@ -270,7 +272,7 @@ Each issue has:
 Issues are sent for:
 
 - **luthor input validation** over RPC, REST and WebSocket: every issue, in validator order, with no cap, including several issues on one field.
-- **REST decoding** before validation: one issue. A path, query or header value uses its DTO field's JSON key as the path, even when the URL name differs; a standalone parameter uses its own name. Missing values are `required`, unconvertible values, wrong JSON types, and a repeated query parameter that takes one value are `invalidType`, a malformed body is `invalidJson`, and other body decoding failures are `invalidBody`; body failures use `[]`.
+- **REST decoding** before validation: one issue. A path, query or header value uses its DTO field's JSON key as the path, even when the URL name differs; a standalone parameter uses its own name. Missing values are `required`, unconvertible values, wrong JSON types, and a repeated query parameter that takes one value are `invalidType`, a malformed body is `invalidJson`, one nested deeper than 512 levels is `nestedTooDeep`, and other body decoding failures are `invalidBody`; body failures use `[]`.
 
 So `GET /todos/abc` and RPC `todo.getById` with `{"id": "abc"}` both report `{"path": ["id"], "code": "invalidType"}`. Errors from the RPC envelope itself, and input that isn't a JSON object, carry no issues.
 
@@ -302,7 +304,7 @@ Output validation failures are different: they are the server's bug, so clients 
 | `rpcMethod` | The failed call's RPC method, when known (WebSocket) |
 | `callId` | The WebSocket call id, when known |
 
-When procedure output fails validation, `error` is the generic `INTERNAL_ERROR` `RpcException` the client received, and its server-only `diagnostic` is an `RpcOutputValidationDiagnostic` with the procedure's `method` and the validation `issues`, but not the output itself. It is reported on HTTP RPC, REST, SSE and WebSocket, and `error.toString()` includes it for logs.
+When procedure output fails validation, `error` is the generic `INTERNAL_ERROR` `RpcException` the client received, and its server-only `diagnostic` is an `RpcOutputValidationDiagnostic` with the procedure's `method` and the validation `issues`, but not the output itself. It is reported on HTTP RPC, REST, SSE and WebSocket, and `error.toString()` includes it for logs. When an output can't be turned into JSON at all, because its `toJson` throws, `diagnostic` is the original error and `stackTrace` is where it was thrown.
 
 ```dart
 final app = await const AppModule().buildRpcApp(

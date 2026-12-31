@@ -315,8 +315,16 @@ void main() {
       await get(server, '/crash');
       await messages.moveNext();
       expect(messages.current, 'created');
-      // The replacement serves once a new connection reaches it.
-      expect((await get(server, '/ok')).$1, 200);
+      // A connection that reaches the old worker as it stops is closed.
+      (int, Object?)? answer;
+      while (answer == null) {
+        try {
+          answer = await get(server, '/ok');
+        } on HttpException {
+          continue;
+        }
+      }
+      expect(answer, (200, 'ok'));
 
       await server.close(force: true).timeout(const Duration(seconds: 10));
       await server.done;

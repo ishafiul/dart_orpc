@@ -16,6 +16,9 @@ abstract interface class AnswerChannel {
   /// no address.
   bool get isUnixSocket;
 
+  /// Whether clients connect over TLS.
+  bool get isSecure;
+
   /// Whether the server still talks to the engine.
   bool get isOpen;
 

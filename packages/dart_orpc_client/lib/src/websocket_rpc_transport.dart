@@ -13,8 +13,11 @@ import 'websocket/rpc_websocket_channel.dart';
 /// How a [WebSocketRpcTransport] reconnects after it loses its connection.
 ///
 /// Before reconnect attempt `n` the transport waits `retry.backoff(n)`, and
-/// it gives up after `retry.maxAttempts` failed attempts. While it
-/// reconnects, new calls wait for the new connection. On loss:
+/// it gives up after `retry.maxAttempts` failed attempts. A connection that
+/// drops before the server answered anything and before [stableAfter] is a
+/// failed attempt too; when the server closed it with 1008 (policy
+/// violation), the transport gives up at once. While it reconnects, new
+/// calls wait for the new connection. On loss:
 ///
 /// * Unary calls already sent fail with a connection error, since the server
 ///   may have run them; replaying them is the caller's decision.
@@ -29,11 +32,16 @@ final class WebSocketReconnectPolicy {
       initialDelay: Duration(milliseconds: 250),
       maxDelay: Duration(seconds: 30),
     ),
+    this.stableAfter = const Duration(seconds: 10),
     this.delay = const SystemDelay(),
     this.random,
   });
 
   final RetryPolicy retry;
+
+  /// How long a connection on which the server answers nothing must stay up
+  /// to count as working, which starts the attempts over.
+  final Duration stableAfter;
 
   /// Waits out each backoff; tests pass a `RecordingDelay`.
   final Delay delay;
@@ -62,7 +70,11 @@ final class WebSocketRpcTransport
     required RpcWebSocketChannel socket,
     required RpcWebSocketFrameCodec codec,
     required WebSocketReconnectPolicy? reconnect,
+    required Duration? connectTimeout,
+    required Duration? pingInterval,
   }) : _uri = uri,
+       _connectTimeout = connectTimeout,
+       _pingInterval = pingInterval,
        _headers = headers,
        _bearerTokenProvider = bearerTokenProvider,
        _codec = codec,
@@ -80,16 +92,28 @@ final class WebSocketRpcTransport
   /// on each connection, and again by [refreshBearerToken]; `null` sends no
   /// token. The server must set
   /// `RpcWebSocketServerOptions(acceptBearerTokens: true)`.
+  ///
+  /// A connection that is not open after [connectTimeout] fails with a
+  /// connection error, on each reconnect attempt too; `null` waits as long as
+  /// the platform does.
+  ///
+  /// On the Dart VM the client pings the server every [pingInterval], and
+  /// treats a connection on which no answer comes within another interval as
+  /// lost. That finds one that died silently, for example because the network
+  /// changed; `null` turns it off. Browsers do not let a page send pings, so
+  /// it does nothing there.
   static Future<WebSocketRpcTransport> connect(
     Uri uri, {
     int maxFrameBytes = 1024 * 1024,
     Map<String, Object?> headers = const {},
     RpcBearerTokenProvider? bearerTokenProvider,
     WebSocketReconnectPolicy? reconnect,
+    Duration? connectTimeout = const Duration(seconds: 10),
+    Duration? pingInterval = const Duration(seconds: 30),
   }) async {
     final codec = RpcWebSocketFrameCodec(maxFrameBytes: maxFrameBytes);
     final token = await bearerTokenProvider?.call();
-    final socket = await _open(uri, headers);
+    final socket = await _open(uri, headers, connectTimeout, pingInterval);
     if (token != null) await _authenticate(socket, codec, token);
     return WebSocketRpcTransport._(
       uri: uri,
@@ -98,6 +122,8 @@ final class WebSocketRpcTransport
       socket: socket,
       codec: codec,
       reconnect: reconnect,
+      connectTimeout: connectTimeout,
+      pingInterval: pingInterval,
     );
   }
 
@@ -106,6 +132,8 @@ final class WebSocketRpcTransport
   final RpcBearerTokenProvider? _bearerTokenProvider;
   final RpcWebSocketFrameCodec _codec;
   final WebSocketReconnectPolicy? _reconnect;
+  final Duration? _connectTimeout;
+  final Duration? _pingInterval;
   final Map<String, _PendingClientCall> _pending = {};
   final _states = StreamController<WebSocketConnectionState>.broadcast();
   final _closeSource = RpcCancellationSource();
@@ -114,6 +142,13 @@ final class WebSocketRpcTransport
   var _state = WebSocketConnectionState.connected;
   var _nextId = 0;
   var _tokenRefreshes = 0;
+
+  /// Reconnect attempts since the last connection that worked.
+  var _attempts = 0;
+
+  /// Whether the server sent anything on the current connection.
+  var _answered = false;
+  final _uptime = Stopwatch();
   Future<void>? _closing;
 
   int get pendingCalls => _pending.length;
@@ -346,6 +381,10 @@ final class WebSocketRpcTransport
 
   void _attach(RpcWebSocketChannel socket) {
     _socket = socket;
+    _answered = false;
+    _uptime
+      ..reset()
+      ..start();
     _incoming = socket.messages.listen(
       _onMessage,
       onError: (Object error, StackTrace stackTrace) => _onConnectionLost(
@@ -356,20 +395,41 @@ final class WebSocketRpcTransport
         ),
       ),
       onDone: () => _onConnectionLost(
-        const RpcClientException(
-          'WebSocket connection closed.',
+        RpcClientException(
+          _closeMessage(socket),
           kind: RpcClientErrorKind.connection,
         ),
+        closeCode: socket.closeCode,
       ),
       cancelOnError: true,
     );
   }
 
-  void _onConnectionLost(RpcClientException error) {
+  static String _closeMessage(RpcWebSocketChannel socket) {
+    final code = socket.closeCode;
+    if (code == null || code == rpcWebSocketNoStatus) {
+      return 'WebSocket connection closed.';
+    }
+    final reason = socket.closeReason ?? '';
+    return reason.isEmpty
+        ? 'WebSocket connection closed with code $code.'
+        : 'WebSocket connection closed with code $code: $reason';
+  }
+
+  void _onConnectionLost(RpcClientException error, {int? closeCode}) {
     if (_closed || _socket == null) return;
     _socket = null;
     _incoming = null;
-    if (_reconnect == null) {
+    final reconnect = _reconnect;
+    final worked =
+        _answered ||
+        (reconnect != null && _uptime.elapsed >= reconnect.stableAfter);
+    if (worked) _attempts = 0;
+    // A server that refuses the client does so again. One that closes a
+    // working connection with 1008, because the client read too slowly, will
+    // take it back.
+    if (reconnect == null ||
+        (!worked && closeCode == rpcWebSocketPolicyViolation)) {
       _setState(WebSocketConnectionState.closed);
       _failAll(error);
       return;
@@ -391,7 +451,7 @@ final class WebSocketRpcTransport
       call.sent = false;
     }
     _setState(WebSocketConnectionState.reconnecting);
-    unawaited(_reconnectLoop(_reconnect, error));
+    unawaited(_reconnectLoop(reconnect, error));
   }
 
   Future<void> _reconnectLoop(
@@ -400,16 +460,22 @@ final class WebSocketRpcTransport
   ) async {
     Object failure = lost;
     final cancellation = _closeSource.signal;
-    for (var attempt = 1; attempt <= policy.retry.maxAttempts; attempt++) {
+    while (_attempts < policy.retry.maxAttempts) {
+      _attempts++;
       try {
         await policy.delay.wait(
-          policy.retry.backoff(attempt, random: policy.random),
+          policy.retry.backoff(_attempts, random: policy.random),
           cancellation: cancellation,
         );
         var refresh = _tokenRefreshes;
         var token = await _tokenForReconnect();
         if (_closed) return;
-        final socket = await _open(_uri, _headers);
+        final socket = await _open(
+          _uri,
+          _headers,
+          _connectTimeout,
+          _pingInterval,
+        );
         // A refresh meanwhile found no connection to give its token to.
         while (!_closed && refresh != _tokenRefreshes) {
           refresh = _tokenRefreshes;
@@ -472,6 +538,7 @@ final class WebSocketRpcTransport
       );
       return;
     }
+    _answered = true;
 
     switch (frame) {
       case RpcWebSocketResultFrame(:final id) ||
@@ -615,6 +682,8 @@ final class WebSocketRpcTransport
   static Future<RpcWebSocketChannel> _open(
     Uri uri,
     Map<String, Object?> headers,
+    Duration? timeout,
+    Duration? pingInterval,
   ) async {
     final RpcWebSocketChannel socket;
     try {
@@ -622,9 +691,18 @@ final class WebSocketRpcTransport
         uri,
         protocols: const [rpcWebSocketSubprotocol],
         headers: headers,
+        timeout: timeout,
+        pingInterval: pingInterval,
       );
     } on ArgumentError {
       rethrow;
+    } on TimeoutException catch (error) {
+      throw RpcClientException(
+        'Failed to connect WebSocket RPC transport to $uri: no answer within '
+        '${timeout?.inMilliseconds} ms.',
+        kind: RpcClientErrorKind.connection,
+        cause: error,
+      );
     } on Object catch (error) {
       throw RpcClientException(
         'Failed to connect WebSocket RPC transport to $uri: $error',

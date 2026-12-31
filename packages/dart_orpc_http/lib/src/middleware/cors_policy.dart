@@ -39,6 +39,8 @@ final class CompiledCorsPolicy {
   final Set<String> _headers;
   final Map<String, String> _staticHeaders;
 
+  /// The answer to a CORS preflight, an `OPTIONS` request with `Origin` and
+  /// `Access-Control-Request-Method`, or null for any other request.
   RpcHttpResponse? preflightResponse(RpcHttpRequest request) {
     if (request.method.toUpperCase() != 'OPTIONS') return null;
     final origin = lookupRestHeader(request.headers, 'origin');
@@ -50,19 +52,20 @@ final class CompiledCorsPolicy {
       request.headers,
       'access-control-request-headers',
     );
-    if (origin != null && method != null) {
-      final denied =
-          !_allowsOrigin(origin) ||
-          !_allows(_methods, method.toUpperCase()) ||
-          (requestedHeaders != null &&
-              requestedHeaders
-                  .split(',')
-                  .map((value) => value.trim().toLowerCase())
-                  .any((name) => name.isNotEmpty && !_allows(_headers, name)));
-      if (denied)
-        return rpcHttpErrorResponse(
-          RpcException.forbidden('CORS preflight rejected.'),
-        );
+    // Any other OPTIONS request is the app's to answer.
+    if (origin == null || method == null) return null;
+    final denied =
+        !_allowsOrigin(origin) ||
+        !_allows(_methods, method.toUpperCase()) ||
+        (requestedHeaders != null &&
+            requestedHeaders
+                .split(',')
+                .map((value) => value.trim().toLowerCase())
+                .any((name) => name.isNotEmpty && !_allows(_headers, name)));
+    if (denied) {
+      return rpcHttpErrorResponse(
+        RpcException.forbidden('CORS preflight rejected.'),
+      );
     }
     return const RpcHttpResponse(statusCode: HttpStatus.noContent);
   }

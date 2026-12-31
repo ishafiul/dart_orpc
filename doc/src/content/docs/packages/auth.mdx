@@ -8,6 +8,7 @@ Server-only. The `dart_orpc` facade exports it, so apps import `package:dart_orp
 | Area | Public types |
 | --- | --- |
 | Guards | `JwtAuthGuard<P>`, `ApiKeyAuthGuard<P>` |
+| Rate limits | `RateLimit`, `RateLimitGuard`; see [Limit one procedure](/dart-orpc/handbook/rate-limiting#limit-one-procedure) |
 | Credentials | `RpcCredentialSource`, `BearerTokenSource`, `HeaderCredentialSource` |
 | JWT verification | `JwtVerifier`, `VerifiedJwt`, `JwtVerificationException`, `JwtFailure` |
 | JWT signing | `JwtSigner` |

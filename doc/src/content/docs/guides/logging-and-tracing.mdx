@@ -59,7 +59,9 @@ Every HTTP exchange (RPC, REST, SSE) and every WebSocket call produces:
 
 Expected client errors such as `RpcException.notFound` raise no error record; they show as a WARN access line with `error.type`. Durations above 100 ms are yellow and above 1 s red. The short id at the end of a line is the first 8 characters of the trace id.
 
-Attributes follow OpenTelemetry semantic conventions: `rpc.method`, `http.route`, `http.request.method`, `url.path`, `http.response.status_code`, `http.server.request.duration`, `http.request.id`, `network.transport`, `error.type`.
+Attributes follow OpenTelemetry semantic conventions: `rpc.method`, `http.route`, `http.request.method`, `url.path`, `http.response.status_code`, `http.server.request.duration`, `http.request.id`, `client.address`, `network.transport`, `error.type`. A call over WebSocket has the client address and the request id of the upgrade that opened its connection, so all calls of a connection share one id.
+
+Error records and the span's `exception` event have `exception.type` and `exception.message`. When the error is an `RpcException` with a server-only `diagnostic`, they also have it as `rpc.error.diagnostic`: the output field that failed validation, for example, or the error a DTO's `toJson` threw. Clients never get it.
 
 ## Log from your code
 
@@ -102,6 +104,19 @@ RpcLogger(
 
 It posts to `{endpoint}/v1/logs` and `{endpoint}/v1/traces`. Incoming W3C `traceparent` headers are honoured, so a call joins the caller's trace, and an unsampled parent turns tracing off for that call while access records remain.
 
+On a public server any client can send that header. It can force tracing whatever `traceSampleRatio` says, keep its calls out of the traces, or join a trace it chose. Pass `trustIncomingTrace` to accept the header only from your own services. Every other call starts its own trace, sampled with `traceSampleRatio`:
+
+```dart
+RpcLogger(
+  traceSampleRatio: 0.1,
+  trustIncomingTrace: (call) => false, // or check who calls
+)
+```
+
+Whatever the function checks must be something a client cannot forge, such as a header that your proxy sets and strips from outside requests.
+
+Pass `compress: true` to send the bodies with gzip.
+
 Read the endpoint from configuration with `EnvReader.optionalUri('OTEL_EXPORTER_OTLP_ENDPOINT')` and add the exporter only when it is set.
 
 ### Sentry
@@ -123,14 +138,15 @@ Sentry describes OTLP ingestion as beta and accepts traces and logs only. Sentry
 
 - Recording appends to a bounded in-memory queue. When it is full the oldest records are dropped and counted in `droppedRecords`; nothing waits.
 - Exporters run in batches in a background isolate, so formatting and I/O take no CPU time from serving requests.
-- A slow exporter times out after `exportTimeout`; a failing one is counted in `exportFailures` and reported to `onExportError`. Batches are not retried.
+- A slow exporter times out after `exportTimeout`; a failing one is counted in `exportFailures` and reported to `onExportError`.
+- When an OTLP collector restarts, or answers 429, 502, 503 or 504, its batches are tried again with `exportRetry`, after at least the collector's `Retry-After`. The other exporters go on meanwhile. Up to `maxQueuedRecords` records wait; past that the oldest are dropped and reported to `onExportError`. A collector that lost the connection after it took a batch can get that batch twice.
 - A throwing observer is counted as a hook error and the request is served normally.
 
 Measured with a no-op handler under load: about 93k req/s without the logger and 71k with it, about 3 µs of CPU per call for two log records and a span. Exporting on the serving isolate instead gave about 51k req/s, which is why background export is the default. With real handler work the cost is negligible.
 
 An exporter that cannot move to another isolate, such as `RpcConsoleExporter(sink: someOpenIOSink)`, runs in the serving isolate automatically; `backgroundExport: false` forces that.
 
-Closing the app flushes the queue and shuts the exporters down. Records still queued when a process crashes are lost.
+Closing the app flushes the queue and shuts the exporters down. Batches that wait for a retry are tried once more at once, then given up. Records still queued when a process crashes are lost.
 
 ## Options
 
@@ -141,15 +157,17 @@ Closing the app flushes the queue and shuts the exporters down. Records still qu
 | `resource` | `serviceName: 'dart_orpc'` | Service name, version, environment, extra attributes |
 | `accessLog` | `true` | One access record per call |
 | `traces` | `true` | One span per sampled call |
-| `traceSampleRatio` | `1.0` | Share of calls traced when the caller sent no sampling decision |
+| `traceSampleRatio` | `1.0` | Share of calls traced when no trusted caller sent a sampling decision |
+| `trustIncomingTrace` | trusts all | Which calls may join the trace in their `traceparent` header |
 | `maxQueuedRecords` | `2048` | Queue bound before the oldest records are dropped |
 | `maxBatchSize` | `512` | Records per export call |
 | `flushInterval` | `1s` | Longest time a record waits before export |
 | `exportTimeout` | `10s` | Longest time one export call may take |
+| `exportRetry` | 5 attempts, 1s to 30s | Backoff for batches a collector cannot take for now; `RetryPolicy(maxAttempts: 1)` turns it off |
 | `backgroundExport` | `true` | Export from a background isolate |
 
 Lower the per-call cost with `accessLog: false`, a `traceSampleRatio` below 1, or a higher `minSeverity`.
 
 ## Write an exporter
 
-Implement `RpcTelemetryExporter` with `export(RpcTelemetryBatch)` and `shutdown()`. Keep its fields plain data, and create sinks or clients on first use, so the logger can move it to the export isolate. Records arriving there carry errors as text, with the original type in the `exception.type` attribute.
+Implement `RpcTelemetryExporter` with `export(RpcTelemetryBatch)` and `shutdown()`. Keep its fields plain data, and create sinks or clients on first use, so the logger can move it to the export isolate. Throw `RpcRetryableExportException` for a failure that can pass, with the records that are left in `remaining`; any other failure drops the batch. Records arriving there carry errors as text, with the original type in the `exception.type` attribute.

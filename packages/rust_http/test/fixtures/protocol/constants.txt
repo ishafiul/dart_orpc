@@ -1,4 +1,4 @@
-abi_version=9
+abi_version=10
 inbound_head_len=44
 outbound_head_len=20
 external_body_len=24
@@ -6,6 +6,7 @@ request_flags.http10=1
 request_flags.webSocketUpgrade=2
 request_flags.externalBody=4
 request_flags.streamingBody=8
+request_flags.http2=16
 request_flags.kindShift=8
 inbound_kind.request=0
 inbound_kind.webSocketText=1

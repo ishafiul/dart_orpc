@@ -44,4 +44,4 @@ final class TraceInterceptor extends RpcInterceptor {
 
 Pass instances in `HttpRpcTransport(interceptors: [...])`. Requests run in order; responses unwind. `RpcInterceptorCore` gives direct `next.next` control for short-circuiting or bounded retries. RPC errors are parsed after the HTTP pipeline returns, so hooks do not automatically catch server error envelopes.
 
-Read [Transport API](/dart-orpc/reference/transports) for all constructor options, token precedence, typed header options, interfaces, and ownership. Browser-safe client contract packaging is not generated separately by the current module generator; verify your target instead of assuming facade/generated module imports work on web.
+Read [Transport API](/dart-orpc/reference/transports) for all constructor options, token precedence, typed header options, interfaces, and ownership. Both transports run in browsers. A browser app should import the generated [contract package](/dart-orpc/guides/code-generation), not the facade or a generated module, which pull in the server.

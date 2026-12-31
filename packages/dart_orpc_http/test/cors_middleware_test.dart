@@ -95,7 +95,14 @@ void main() {
       final handler = middleware(next);
 
       final response = await handler(
-        const RpcHttpRequest(method: 'OPTIONS', path: '/'),
+        const RpcHttpRequest(
+          method: 'OPTIONS',
+          path: '/',
+          headers: {
+            'origin': 'https://app.example.com',
+            'access-control-request-method': 'POST',
+          },
+        ),
       );
 
       expect(response.statusCode, HttpStatus.noContent);
@@ -191,7 +198,14 @@ void main() {
       final handler = middleware(next);
 
       final response = await handler(
-        const RpcHttpRequest(method: 'OPTIONS', path: '/'),
+        const RpcHttpRequest(
+          method: 'OPTIONS',
+          path: '/',
+          headers: {
+            'origin': 'https://app.example.com',
+            'access-control-request-method': 'POST',
+          },
+        ),
       );
 
       expect(response.headers['access-control-allow-methods'], 'GET, POST');
@@ -251,17 +265,20 @@ void main() {
         }
       });
 
-      test('"*" is only a name with credentials, as browsers read it', () async {
-        final response = await preflight(
-          const CorsOptions(
-            allowOrigin: 'https://app.example',
-            allowCredentials: true,
-            allowMethods: ['*'],
-            allowHeaders: ['*'],
-          ),
-        );
-        expect(response.statusCode, HttpStatus.forbidden);
-      });
+      test(
+        '"*" is only a name with credentials, as browsers read it',
+        () async {
+          final response = await preflight(
+            const CorsOptions(
+              allowOrigin: 'https://app.example',
+              allowCredentials: true,
+              allowMethods: ['*'],
+              allowHeaders: ['*'],
+            ),
+          );
+          expect(response.statusCode, HttpStatus.forbidden);
+        },
+      );
 
       test('an empty header list asks for nothing', () async {
         final response = await preflight(

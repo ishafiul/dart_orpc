@@ -26,6 +26,7 @@ final class RustHttpRequest extends Stream<Uint8List>
       _remoteIp = record.remoteIp,
       _remotePort = record.remotePort,
       _http10 = record.http10,
+      _http2 = record.http2,
       isWebSocketUpgrade = record.isWebSocketUpgrade {
     if (record.streamingBody) _bodyStream = _newBodyStream();
   }
@@ -51,6 +52,7 @@ final class RustHttpRequest extends Stream<Uint8List>
   Uint8List _remoteIp;
   final int _remotePort;
   final bool _http10;
+  final bool _http2;
 
   /// Whether Rust found a valid WebSocket upgrade request.
   final bool isWebSocketUpgrade;
@@ -75,6 +77,9 @@ final class RustHttpRequest extends Stream<Uint8List>
   @override
   RustHttpResponse get response =>
       _response ??= RustHttpResponse(_channel, this, requestId: id);
+
+  @override
+  bool get isHead => method == 'HEAD';
 
   @override
   String? get acceptEncoding => headers.value(HttpHeaders.acceptEncodingHeader);
@@ -141,7 +146,8 @@ final class RustHttpRequest extends Stream<Uint8List>
   @override
   Uri get requestedUri {
     final host = headers.value(HttpHeaders.hostHeader) ?? '127.0.0.1';
-    return Uri.parse('http://$host$_target');
+    final scheme = _channel.isSecure ? 'https' : 'http';
+    return Uri.parse('$scheme://$host$_target');
   }
 
   @override
@@ -151,7 +157,11 @@ final class RustHttpRequest extends Stream<Uint8List>
   bool get persistentConnection => headers.persistentConnection;
 
   @override
-  String get protocolVersion => _http10 ? '1.0' : '1.1';
+  String get protocolVersion => _http2
+      ? '2'
+      : _http10
+      ? '1.0'
+      : '1.1';
 
   @override
   X509Certificate? get certificate => null;

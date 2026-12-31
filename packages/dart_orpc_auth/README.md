@@ -3,7 +3,8 @@
 JWT and API-key authentication guards and declarative permission checks for
 dart_orpc servers. The guards verify a credential and bind a typed principal
 for later guards and handlers; `PermissionGuard` enforces
-`@RequirePermissions` against it. Most
+`@RequirePermissions` against it, and `RateLimitGuard` enforces `@RateLimit`
+on a procedure over every transport. Most
 applications get them through the [`dart_orpc`](../dart_orpc) facade.
 
 ```dart

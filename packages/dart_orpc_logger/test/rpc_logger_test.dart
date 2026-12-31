@@ -1,3 +1,4 @@
+import 'package:dart_orpc_core/dart_orpc_core.dart';
 import 'package:dart_orpc_http/dart_orpc_http.dart';
 import 'package:dart_orpc_logger/dart_orpc_logger.dart';
 import 'package:test/test.dart';
@@ -89,6 +90,46 @@ void main() {
         expect(exporter.logs.single.error, same(failure));
       },
     );
+
+    test('When a call fails with a diagnostic Then its record and span have '
+        'it', () async {
+      final exporter = MemoryExporter();
+      final logger = RpcLogger(backgroundExport: false, exporters: [exporter]);
+
+      logger.startCall(
+          const RpcObservedCallStart(
+            transport: RpcTransportKind.http,
+            method: 'POST',
+            path: '/rpc',
+          ),
+        )
+        ..recordError(
+          const RpcException(
+            code: RpcErrorCode.internalError,
+            message: 'Internal server error.',
+            diagnostic: 'title is too long',
+          ),
+          StackTrace.current,
+        )
+        ..end(
+          const RpcObservedCallEnd(
+            elapsed: Duration(milliseconds: 1),
+            statusCode: 500,
+          ),
+        );
+      await logger.close();
+
+      const attributes = {
+        'exception.message': 'Internal server error.',
+        'rpc.error.diagnostic': 'title is too long',
+      };
+      final record = exporter.scope('dart_orpc.error').single;
+      final event = exporter.spans.single.events.single;
+      for (final MapEntry(:key, :value) in attributes.entries) {
+        expect(record.attributes, containsPair(key, value));
+        expect(event.attributes, containsPair(key, value));
+      }
+    });
 
     test(
       'When the queue is full then the oldest records are dropped and counted',

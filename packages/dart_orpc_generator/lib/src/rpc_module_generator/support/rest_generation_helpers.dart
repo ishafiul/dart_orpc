@@ -53,15 +53,28 @@ String _encodedOutput(
   if (procedure.outputIsJsonBytes && !procedure.outputUsesLuthor) {
     return variable;
   }
-  final encoded = _encodedDtoOutput(
-    procedure,
-    variable,
-    dtoValidators: dtoValidators,
+  final value = procedure.outputIsList ? 'item' : variable;
+  final encoded = _unlessNull(
+    value,
+    typeCode: procedure.outputItemTypeCode,
+    _encodedDtoOutput(procedure, value, dtoValidators: dtoValidators),
   );
-  return procedure.outputTypeCode.endsWith('?')
-      ? '$variable == null ? null : $encoded'
-      : encoded;
+  if (!procedure.outputIsList) return encoded;
+  return _unlessNull(
+    variable,
+    typeCode: procedure.outputTypeCode,
+    '[for (final item in $variable) $encoded]',
+  );
 }
+
+/// [expression], or null when [variable] is and its [typeCode] allows it.
+String _unlessNull(
+  String variable,
+  String expression, {
+  required String typeCode,
+}) => typeCode.endsWith('?')
+    ? '$variable == null ? null : $expression'
+    : expression;
 
 /// The expression that encodes [variable], a DTO that is not null.
 String _encodedDtoOutput(
@@ -69,7 +82,7 @@ String _encodedDtoOutput(
   String variable, {
   required String dtoValidators,
 }) {
-  final typeCode = _nonNullableTypeCode(procedure.outputTypeCode);
+  final typeCode = _nonNullableTypeCode(procedure.outputItemTypeCode);
   if (procedure.outputMetadataDto case final type?) {
     return 'encodeRpcOutputJsonWithLuthor<$typeCode>(output: $variable, method: \'${_escapeDartString(procedure.rpcMethod)}\', toJson: (output) => ${_jsonEncodeExpression(type, 'output')}, validateJson: (json) => $dtoValidators.validateJson(\'${dtoComponentName(type)}\', json))';
   }

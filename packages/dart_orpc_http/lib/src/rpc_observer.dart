@@ -56,7 +56,12 @@ final class RpcObservedCallStart {
   /// Reads one request header by lower-case name, such as `traceparent`.
   /// Nothing is copied unless the observer asks for a header.
   final String? Function(String name) header;
+
+  /// The id of the HTTP request, or of the WebSocket upgrade: every call of
+  /// a connection has the same one.
   final String? requestId;
+
+  /// The address of the direct peer.
   final String? remoteAddress;
 
   /// The RPC method, when the transport knows it at the start of the call.

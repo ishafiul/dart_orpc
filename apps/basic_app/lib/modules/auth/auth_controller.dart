@@ -22,11 +22,14 @@ final class AuthController {
     return authService.signUp(input, env: context.env);
   }
 
+  @UseGuards([RateLimitGuard])
+  @RateLimit(maxCalls: 10)
   @RpcMethod(
     name: 'login',
     path: RestMapping.post('/auth/login'),
     description: 'Authenticate with email and password.',
     tags: ['auth'],
+    errors: [RpcErrorCode.resourceExhausted],
   )
   Future<AuthResponseDto> login(
     RpcContext context,

@@ -35,9 +35,13 @@ import 'rust_http_tls.dart';
 /// connections over them.
 final class RustHttpServer extends Stream<HttpRequest>
     implements HttpServer, AnswerChannel, WebSocketHost {
-  RustHttpServer._(HttpEngine engine, this.address, this._receivePort)
-    : _writer = OutboundRecordWriter(engine.newOutboundBuffer()),
-      _reader = InboundBatchReader(engine.externalBodies) {
+  RustHttpServer._(
+    HttpEngine engine,
+    this.address,
+    this._receivePort, {
+    required this.isSecure,
+  }) : _writer = OutboundRecordWriter(engine.newOutboundBuffer()),
+       _reader = InboundBatchReader(engine.externalBodies) {
     _encoder = HeaderLineEncoder(defaultResponseHeaders);
     _scheduler = PumpScheduler(_pump);
   }
@@ -232,6 +236,7 @@ final class RustHttpServer extends Stream<HttpRequest>
       engine,
       ip ?? InternetAddress.anyIPv6,
       receivePort,
+      isSecure: tls != null,
     ).._native = native;
     // ignore: deprecated_member_use_from_same_package
     server.idleTimeout = idleTimeout;
@@ -297,6 +302,9 @@ final class RustHttpServer extends Stream<HttpRequest>
 
   @override
   int get localPort => port;
+
+  @override
+  final bool isSecure;
 
   @override
   bool get isUnixSocket => address.type == InternetAddressType.unix;

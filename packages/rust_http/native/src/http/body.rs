@@ -3,10 +3,10 @@
 
 use std::time::Instant;
 
-use crate::limits::{BODY_EXTERNAL_MIN, DRAIN_MAX, MAX_CHUNK_LINE, MAX_HEAD};
+use crate::limits::{BODY_EXTERNAL_MIN, DRAIN_MAX, MAX_CHUNK_LINE, MAX_HEAD, MAX_HEADERS};
 use crate::protocol::request_record::finish_with_body;
 
-use super::head::RequestInfo;
+use super::head::{RequestInfo, has_bare_lf};
 
 /// What new bytes did to a body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -217,22 +217,14 @@ impl BodyReader {
                     *pos += 2;
                     self.chunk = Some(ChunkState::Size);
                 }
-                Some(ChunkState::Trailer) => {
-                    // No trailer is an empty line; else lines up to one.
-                    if available.starts_with(b"\r\n") {
-                        *pos += 2;
+                Some(ChunkState::Trailer) => match trailer_length(available) {
+                    Ok(Some(used)) => {
+                        *pos += used;
                         break;
                     }
-                    match available.windows(4).position(|w| w == b"\r\n\r\n") {
-                        Some(at) if at + 4 > MAX_HEAD => return BodyProgress::Reject(431),
-                        Some(at) => {
-                            *pos += at + 4;
-                            break;
-                        }
-                        None if available.len() > MAX_HEAD => return BodyProgress::Reject(431),
-                        None => return BodyProgress::More,
-                    }
-                }
+                    Ok(None) => return BodyProgress::More,
+                    Err(status) => return BodyProgress::Reject(status),
+                },
             }
         }
         if self.too_big {
@@ -279,6 +271,27 @@ impl BodyReader {
     pub fn data(&self) -> &[u8] {
         &self.data
     }
+}
+
+/// The length of the trailer section at the start of `data`, with the empty
+/// line that ends it, or `None` when more bytes are needed. Its lines follow
+/// the rules of a request head, else the status to refuse the request with.
+/// The fields themselves are dropped.
+fn trailer_length(data: &[u8]) -> Result<Option<usize>, u16> {
+    let mut fields = [httparse::EMPTY_HEADER; MAX_HEADERS];
+    let (seen, length) = match httparse::parse_headers(data, &mut fields) {
+        Ok(httparse::Status::Complete((length, _))) => (length, Some(length)),
+        Ok(httparse::Status::Partial) => (data.len(), None),
+        Err(httparse::Error::TooManyHeaders) => return Err(431),
+        Err(_) => return Err(400),
+    };
+    if seen > MAX_HEAD {
+        return Err(431);
+    }
+    if has_bare_lf(&data[..seen]) {
+        return Err(400);
+    }
+    Ok(length)
 }
 
 #[cfg(test)]
@@ -330,6 +343,45 @@ mod tests {
         for piece in [1, 100, line.len()] {
             assert_eq!(
                 feed_in_pieces(line.as_bytes(), piece).0,
+                BodyProgress::Reject(400)
+            );
+        }
+    }
+
+    #[test]
+    fn trailers_follow_the_rules_of_a_head() {
+        let many = "a: b\r\n".repeat(MAX_HEADERS + 1);
+        let long = format!("a: {}\r\n", "b".repeat(MAX_HEAD));
+        for (trailer, expected) in [
+            ("", BodyProgress::Whole),
+            ("a: b\r\nc:\r\n", BodyProgress::Whole),
+            ("this is not a header line\r\n", BodyProgress::Reject(400)),
+            ("a : b\r\n", BodyProgress::Reject(400)),
+            (": b\r\n", BodyProgress::Reject(400)),
+            ("a: b\r\n folded\r\n", BodyProgress::Reject(400)),
+            ("a: b\0\r\n", BodyProgress::Reject(400)),
+            ("a: b\n", BodyProgress::Reject(400)),
+            ("a: b\r\n\n", BodyProgress::Reject(400)),
+            (&many, BodyProgress::Reject(431)),
+            (&long, BodyProgress::Reject(431)),
+        ] {
+            let body = format!("5\r\nhello\r\n0\r\n{trailer}\r\n");
+            for piece in [1, 7, body.len()] {
+                assert_eq!(
+                    feed_in_pieces(body.as_bytes(), piece).0,
+                    expected,
+                    "trailer {:?}, piece {piece}",
+                    &trailer[..trailer.len().min(40)]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_bare_lf_in_a_trailer_is_refused_without_waiting_for_the_end() {
+        for body in ["0\r\na: b\n", "0\r\n\n"] {
+            assert_eq!(
+                feed_in_pieces(body.as_bytes(), 100).0,
                 BodyProgress::Reject(400)
             );
         }

@@ -130,6 +130,44 @@ void main() {
       expect(exporter.scope('dart_orpc.access').single.traceId, _traceId);
     });
 
+    for (final flags in ['01', '00']) {
+      test(
+        'When untrusted callers send a traceparent with flags $flags then each call starts its own trace with the local ratio',
+        () async {
+          await stop();
+          for (final ratio in [0.0, 1.0]) {
+            exporter = MemoryExporter();
+            await start(
+              RpcLogger(
+                backgroundExport: false,
+                exporters: [exporter],
+                traceSampleRatio: ratio,
+                trustIncomingTrace: (call) =>
+                    call.header('x-internal') == 'yes',
+              ),
+            );
+            final traceparent = '00-$_traceId-$_parentSpanId-$flags';
+            await call('item.get', headers: {'traceparent': traceparent});
+            await call(
+              'item.missing',
+              headers: {'traceparent': traceparent, 'x-internal': 'yes'},
+            );
+            await stop();
+
+            final [untrusted, trusted] = [
+              ...exporter.scope('dart_orpc.access'),
+            ];
+            expect(untrusted.traceId, isNot(_traceId));
+            expect(trusted.traceId, _traceId);
+            final spans = {for (final span in exporter.spans) span.name: span};
+            expect(spans.containsKey('item.get'), ratio == 1.0);
+            expect(spans['item.get']?.parentSpanId, isNull);
+            expect(spans.containsKey('item.missing'), flags == '01');
+          }
+        },
+      );
+    }
+
     test('When a procedure fails with a client error then it is a warning without an error record', () async {
       expect(await call('item.missing'), HttpStatus.notFound);
       await stop();

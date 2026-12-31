@@ -19,7 +19,6 @@ RpcHttpResponse compressResponse(
   }
   headers.removeWhere((key, _) => key.toLowerCase() == 'content-length');
   headers['content-encoding'] = 'gzip';
-  if (request.method == 'HEAD') return response.copyWith(headers: headers);
   switch (response.content) {
     case RpcBufferedHttpBody(:final value):
       if (value == null) return response.copyWith(headers: headers);

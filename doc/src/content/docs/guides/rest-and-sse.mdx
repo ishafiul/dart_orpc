@@ -143,6 +143,17 @@ await for (final todo in client.todo.watch()) {
 
 It suits browsers, and proxies that block WebSockets. Cancelling the subscription aborts the request. Client streams and bidirectional calls still need `WebSocketRpcTransport`, and HTTP interceptors see unary calls only.
 
+By default a lost connection ends the stream with an error. Pass `streamReconnect` to continue it:
+
+```dart
+final http = HttpRpcTransport(
+  baseUrl: 'https://api.example.com',
+  streamReconnect: const HttpStreamReconnectPolicy(),
+);
+```
+
+The transport then connects again with the same backoff and the same rules per stream as [a WebSocket client](/dart-orpc/guides/websocket-streaming#reconnect-and-resume): a `@ResumableStream` resumes after the last event it delivered, a stream without events yet subscribes again, and any other stream fails with a `connection` error. The answers 429, 502, 503 and 504 count as failed attempts. An error the procedure sends ends the stream.
+
 ## Browser consumption
 
 ```javascript
@@ -166,7 +177,7 @@ id: 42
 data: {"sequence":42,"type":"created","todo":{...}}
 ```
 
-`EventSource` remembers the last id and sends it as the `Last-Event-ID` header when it reconnects. The procedure reads that value from `context.resumeCursor` and continues after it. OpenAPI documents the header and adds `resumeCursor` to the operation's `x-dart-orpc-stream` extension. See [Reconnect and resume](/dart-orpc/guides/websocket-streaming#reconnect-and-resume) for the full contract.
+The same ids are on a stream over the RPC endpoint. `EventSource` remembers the last id and sends it as the `Last-Event-ID` header when it reconnects. The procedure reads that value from `context.resumeCursor` and continues after it. OpenAPI documents the header and adds `resumeCursor` to the operation's `x-dart-orpc-stream` extension. See [Reconnect and resume](/dart-orpc/guides/websocket-streaming#reconnect-and-resume) for the full contract.
 
 ## Runtime policies
 

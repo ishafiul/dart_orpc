@@ -21,7 +21,7 @@ Behind a proxy, set `serverOptions.idleTimeout` above the proxy's own idle timeo
 ## What rust_http defends against
 
 **Request smuggling and malformed requests (HTTP/1.1).**
-- Two different `Content-Length` values, `Content-Length` together with `chunked`, `Transfer-Encoding` sent twice or in HTTP/1.0, and bare line feeds in the head all get `400`. Other transfer codings get `501`.
+- Two different `Content-Length` values, `Content-Length` together with `chunked`, `Transfer-Encoding` sent twice or in HTTP/1.0, and bare line feeds in the head all get `400`. The trailers of a chunked body are checked like a head and then dropped. Other transfer codings get `501`.
 - HTTP/1.1 requests need exactly one `Host` header.
 - The target must be in origin form (`/path`) or absolute form. `CONNECT`, `OPTIONS *` and lowercase methods get `501`.
 
@@ -108,6 +108,7 @@ Set these through `RustHttpServer.bind` / `bindSecure`. dart_orpc passes its own
 
 | Setting | Default | Effect |
 | --- | --- | --- |
+| `maxJsonNestingDepth` | 512, fixed | Request JSON with more arrays and objects inside each other gets `400 BAD_REQUEST`, over a WebSocket for that call only. |
 | `maxRequestBodyBytes` | 1 MiB | Larger bodies get `413 PAYLOAD_TOO_LARGE`. It is passed to rust_http as `maxBodySize`. `null` removes the limit. |
 | Native body timeout | 121 s, restarts on every byte | The larger of 120 s, `requestBodyIdleTimeout` and `bodyTimeout`, plus 1 s, so the app's own timers answer first. |
 | `requestBodyIdleTimeout` | off | Longest gap between body chunks. Exceeded → `408`. |
@@ -119,7 +120,7 @@ Set these through `RustHttpServer.bind` / `bindSecure`. dart_orpc passes its own
 | `maxConcurrentRequests` | unlimited | Excess requests get `503 UNAVAILABLE`. A request counts until its handler ends, even when its client left. Health checks are always let in. |
 | `serverOptions.maxConcurrentStreams` | 10000 with `maxConcurrentRequests`, else unlimited | Excess streamed responses and WebSocket connections get `503 UNAVAILABLE`. |
 | `serverOptions.rateLimit` | off | Per-client sliding window. The default key is the peer address, with IPv6 grouped by /64. |
-| `serverOptions.maxRpcBatchSize` | batches refused | A batch is one request to `rateLimit` and `maxConcurrentRequests`, so a client can make this many times more calls. Limit sensitive procedures such as a login in a guard. |
+| `serverOptions.maxRpcBatchSize` | batches refused | A batch is one request to `rateLimit` and `maxConcurrentRequests`, so a client can make this many times more calls. Limit sensitive procedures such as a login with [`@RateLimit`](/dart-orpc/handbook/rate-limiting#limit-one-procedure), which counts every call. |
 | `serverOptions.csrf` | on | Cross-site browser requests that send `multipart/form-data`, and WebSocket upgrades from untrusted origins, get `403`. |
 | `serverOptions.trustRequestId` | `false` | A client-sent `X-Request-ID` is replaced with a new one. |
 | WebSocket `maxFrameBytes` | 1 MiB | Larger messages close the socket with `1009`. |

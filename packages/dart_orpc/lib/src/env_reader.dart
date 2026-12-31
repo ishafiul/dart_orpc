@@ -84,10 +84,14 @@ final class EnvReader {
     return uri;
   }
 
-  int positiveInt(String name, {required int fallback}) {
+  int positiveInt(String name, {required int fallback}) =>
+      _positiveInt(name) ?? fallback;
+
+  /// The value of [name], or null when it is not set.
+  int? _positiveInt(String name) {
     final raw = _read(name)?.trim();
     if (raw == null || raw.isEmpty) {
-      return fallback;
+      return null;
     }
     final value = int.tryParse(raw);
     if (value == null || value <= 0) {
@@ -96,8 +100,10 @@ final class EnvReader {
     return value;
   }
 
+  /// [name] as a whole number of seconds, or [fallback] when it is not set.
   Duration duration(String name, {required Duration fallback}) {
-    return Duration(seconds: positiveInt(name, fallback: fallback.inSeconds));
+    final seconds = _positiveInt(name);
+    return seconds == null ? fallback : Duration(seconds: seconds);
   }
 
   int port(String name, {required int fallback}) {

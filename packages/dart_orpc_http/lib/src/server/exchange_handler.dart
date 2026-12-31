@@ -79,7 +79,8 @@ final class ExchangeHandler {
   final RpcContextFactory? _contextFactory;
 
   /// Whether a request is a health check, which the concurrent request limit
-  /// must not refuse: an orchestrator would restart a busy app.
+  /// and the rate limit must not refuse: an orchestrator would restart a busy
+  /// app.
   final bool Function(HttpRequest request) _isHealthProbe;
   final RpcHttpMetricsCollector? _metrics;
   final RpcObserver? _observer;
@@ -188,7 +189,10 @@ final class ExchangeHandler {
     final preflight = _cors?.preflightResponse(exchange.request);
     if (preflight != null) return _writer.write(exchange, preflight);
 
-    final retryAfter = _rateLimiter?.check(exchange.request);
+    final rateLimiter = _rateLimiter;
+    final retryAfter = rateLimiter == null || _isHealthProbe(native)
+        ? null
+        : rateLimiter.check(exchange.request);
     if (retryAfter != null) {
       native.response.persistentConnection = false;
       return _refuse(

@@ -346,6 +346,69 @@ Reported as private security advisories and fixed together on 2026-12-31:
 - [x] **CLIENT-008 · P1 · Bug:** Generated clients could not call procedures
   with a required `@FromHeader` field over WebSocket. The callers now send
   those fields in the input when the transport has no per-call headers (#266).
+- [x] **CLIENT-009 · P1 · Bug:** The WebSocket client reconnected forever, with
+  no growing backoff, to a server that accepts and then closes. Only a
+  connection that worked starts the attempts over now (#267).
+- [x] **ERR-007 · P1 · Bug:** Logs and `onError` hid why an output did not
+  encode, and `RpcLogger` never wrote an exception's `diagnostic`. Both have
+  the cause now; clients still get the generic message (#270).
+- [x] **HTTP-010 · P2 · Bug:** With CORS on, every `OPTIONS` request got 204.
+  Only preflights do now; the others reach the endpoint (#271).
+- [x] **HTTP-020 · P2 · Bug:** `HEAD` on health, metrics, docs and OpenAPI got
+  405, and on static files said `content-length: 0`. It answers with the
+  headers of `GET` now (#272).
+- [x] **HTTP-021 · P2 · Bug:** The rate limiter counted and refused health
+  probes, so an orchestrator could restart a busy app. They pass it now (#273).
+- [x] **HTTP-022 · P3 · Bug:** The health timestamp was local time without an
+  offset. It is UTC now (#274).
+- [x] **HTTP-023 · P2 · Bug:** A static directory asked for without the last
+  `/` broke the relative links of its page. It redirects to the path with it
+  now (#275).
+- [x] **BUG-016 · P2 · Bug:** `EnvReader.duration` cut its fallback to whole
+  seconds, so 500 ms became zero. It returns the fallback as it is now (#285).
+- [x] **OAPI-010 · P2 · Bug:** A nullable enum in the OpenAPI document did not
+  list `null`, so strict validators refused it. It does now (#284).
+- [x] **BUG-017 · P2 · Bug:** Request JSON nested very deep overflowed the
+  stack and got 500. More than 512 levels is `BAD_REQUEST` now on every
+  transport (#276).
+- [x] **HTTP-024 · P2 · Bug:** `rust_http` gave requests over TLS a
+  `requestedUri` with `http://`, and HTTP/2 requests `protocolVersion` 1.1.
+  They have `https://` and `2` now (#286).
+- [x] **SEC-033 · P3 · Bug:** The trailers of a chunked body were not checked:
+  any line passed, and a bare LF waited for the timeout. They follow the rules
+  of a request head now (#288).
+- [x] **OBS-005 · P2 · Bug:** Logs of WebSocket calls had no client address or
+  request id, and the upgrade had the route `/unmatched`. They have the
+  address, the id of the upgrade and the real route now (#278).
+- [x] **DOC-002 · P2 · Docs:** Older pages said that client and bidirectional
+  streams, reconnecting and the browser WebSocket client did not exist. They
+  match the current features now (#287).
+- [x] **CLIENT-010 · P2 · Feature:** The WebSocket client gives up on a
+  connection that is not open after `connectTimeout`, and on the VM pings the
+  server every `pingInterval`, so it notices one that died silently (#268).
+- [x] **CLIENT-011 · P2 · Feature:** `HttpRpcTransport(streamReconnect:)` and
+  the TypeScript client's `reconnect` continue a server stream after a lost
+  connection. Streams over `POST /rpc` carry their event ids now, which
+  resuming needs (#269).
+- [x] **OBS-006 · P2 · Feature:** `RpcLogger(trustIncomingTrace:)` decides
+  which callers may set the trace and its sampling with `traceparent`. Other
+  calls start their own trace with the local ratio (#279).
+- [x] **OBS-007 · P2 · Feature:** The logger tries OTLP batches again that a
+  collector could not take for now, with backoff and `Retry-After`, in a
+  bounded queue per exporter. `RpcOtlpHttpExporter(compress: true)` sends gzip
+  (#280).
+- [x] **OBS-008 · P2 · Feature:** `/metrics` answers Prometheus in its text
+  format, chosen by `Accept`, and takes the same `basicAuth` as the docs
+  (#281).
+- [x] **AUTH-009 · P2 · Feature:** `@RateLimit` with `RateLimitGuard` limits a
+  procedure over RPC, REST, WebSocket and batches together, with a
+  `RateLimitStore` to share counts between workers. `context.peerAddress` names
+  the caller, and errors can carry `Retry-After` (#282).
+- [x] **GEN-017 · P2 · Bug:** A provider with an optional dependency that its
+  module lists later was built without it. It now gets it (#282).
+- [x] **GEN-018 · P2 · Feature:** A procedure can return `List<T>`, or stream
+  it, where `T` is a DTO or a JSON value, in RPC, REST, OpenAPI and both
+  clients. Maps, enums and `DateTime` still need a DTO (#283).
 
 ## Backlog
 

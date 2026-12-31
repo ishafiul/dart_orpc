@@ -33,10 +33,13 @@ Constructor uses named arguments:
 | `headers` | empty map |
 | `bearerTokenProvider` | null |
 | `batching` | null (one request per call) |
+| `streamReconnect` | null (a lost connection ends the stream with an error) |
 
 `endpointUri` resolves the endpoint against base URL. Because the default endpoint path starts with `/`, a path segment in `baseUrl` is not an automatic prefix; set `endpointPath` explicitly behind a proxy prefix.
 
 `send` / `sendWithOptions` serialize `{method, input}`, invoke interceptors/network, parse `{data}` or `{error}`, and return the decoded raw result. This implementation uses **package:http**, not Dio. `.close()` closes an internally created client; a supplied client remains caller-owned.
+
+`HttpStreamReconnectPolicy({retry, stableAfter: 10 s, delay: SystemDelay(), random})` makes server streams survive a lost connection, with `retry`'s backoff (8 attempts, 250 ms to 30 s by default). See [Stream over the RPC endpoint](/dart-orpc/guides/rest-and-sse#stream-over-the-rpc-endpoint).
 
 `RpcBatchOptions({maxSize = 20, window = Duration.zero})` turns on batching; the server must allow it. See [Batch calls](/dart-orpc/handbook/client#batch-calls).
 
@@ -56,7 +59,7 @@ Interceptors see HTTP responses **before** RPC envelope parsing. A server `{erro
 
 ## WebSocketRpcTransport
 
-Create with asynchronous static `connect(Uri, {maxFrameBytes: 1048576, headers: const {}, bearerTokenProvider, reconnect})`. It implements `RpcDuplexTransport` and `RpcInputStreamTransport`, on `dart:io` or the browser `WebSocket`. `headers` go with the upgrade and are refused in a browser. `bearerTokenProvider`'s token goes in the first message of each connection, and `refreshBearerToken()` sends a new one.
+Create with asynchronous static `connect(Uri, {maxFrameBytes: 1048576, headers: const {}, bearerTokenProvider, reconnect, connectTimeout: 10 s, pingInterval: 30 s})`. It implements `RpcDuplexTransport` and `RpcInputStreamTransport`, on `dart:io` or the browser `WebSocket`. `headers` go with the upgrade and are refused in a browser. `bearerTokenProvider`'s token goes in the first message of each connection, and `refreshBearerToken()` sends a new one. `connectTimeout` bounds each connection attempt. On the VM the client pings every `pingInterval` and treats a connection without an answer as lost; browsers cannot ping. `null` turns either off.
 
 `send`, `subscribe`, `pendingCalls`, and async `close` manage multiplexed calls. Cancelling a subscription sends `cancel`. `state` and `stateChanges` report `WebSocketConnectionState.connected`, `reconnecting` and `closed`. Options-aware per-call headers are not implemented.
 

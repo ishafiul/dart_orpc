@@ -28,6 +28,7 @@ import 'package:basic_app/modules/todo/todo_service.dart';
 import 'package:basic_app/modules/todo_analysis/todo_analysis_controller.dart';
 import 'package:basic_app/modules/todo_analysis/todo_analysis_module.orpc.dart';
 import 'package:basic_app/modules/todo_analysis/todo_analysis_service.dart';
+import 'package:dart_orpc/dart_orpc.dart' show RateLimitGuard;
 import 'package:dart_orpc/dart_orpc.dart';
 
 /// Replacements for the providers of an app built from
@@ -40,6 +41,7 @@ final class AppModuleOverrides {
   const AppModuleOverrides({
     this.appDatabase,
     this.authService,
+    this.rateLimitGuard,
     this.todoService,
     this.basicAppJwtAuthGuard,
     this.todoRouteLoggerGuard,
@@ -49,6 +51,7 @@ final class AppModuleOverrides {
 
   final AppDatabase? appDatabase;
   final AuthService? authService;
+  final RateLimitGuard? rateLimitGuard;
   final TodoService? todoService;
   final BasicAppJwtAuthGuard? basicAppJwtAuthGuard;
   final TodoRouteLoggerGuard? todoRouteLoggerGuard;
@@ -61,6 +64,7 @@ class _$AppModuleContainer {
     this._scope, {
     required this.appDatabase,
     required this.authService,
+    required this.rateLimitGuard,
     required this.todoService,
     required this.basicAppJwtAuthGuard,
     required this.todoRouteLoggerGuard,
@@ -76,6 +80,8 @@ class _$AppModuleContainer {
   final AppDatabase appDatabase;
 
   final AuthService authService;
+
+  final RateLimitGuard rateLimitGuard;
 
   final TodoService todoService;
 
@@ -104,6 +110,8 @@ Future<_$AppModuleContainer> _$createAppModuleContainer({
       overrides.appDatabase ?? await scope.own(AppDatabase.atDefaultPath());
   final authService =
       overrides.authService ?? await scope.own(AuthService(appDatabase));
+  final rateLimitGuard =
+      overrides.rateLimitGuard ?? await scope.own(RateLimitGuard());
   final todoService =
       overrides.todoService ?? await scope.own(TodoService(appDatabase));
   final basicAppJwtAuthGuard =
@@ -124,6 +132,7 @@ Future<_$AppModuleContainer> _$createAppModuleContainer({
     scope,
     appDatabase: appDatabase,
     authService: authService,
+    rateLimitGuard: rateLimitGuard,
     todoService: todoService,
     basicAppJwtAuthGuard: basicAppJwtAuthGuard,
     todoRouteLoggerGuard: todoRouteLoggerGuard,
@@ -172,6 +181,7 @@ RpcProcedureRegistry _$createAppModuleProcedureRegistryFromContainer(
         validateJson: $AuthResponseDtoSchema.validate,
       ),
       metadata: metadataRegistry['auth.login']!,
+      guards: [container.rateLimitGuard],
 
       handler: (context, input) =>
           container.authController.login(context, input),
@@ -222,6 +232,28 @@ RpcProcedureRegistry _$createAppModuleProcedureRegistryFromContainer(
 
       handler: (context, input) =>
           container.todoController.page(context, input),
+    ),
+    RpcUnaryProcedure<Null, List<TodoResponseDto>>(
+      method: 'todo.recent',
+      decodeInput: (rawInput) =>
+          expectNoRpcInput(rawInput, context: 'RPC method "todo.recent"'),
+      encodeOutput: (output) => [
+        for (final item in output)
+          encodeRpcOutputJsonWithLuthor<TodoResponseDto>(
+            output: item,
+            method: 'todo.recent',
+            toJson: (output) => output.toJson(),
+            validateJson: $TodoResponseDtoSchema.validate,
+          ),
+      ],
+      metadata: metadataRegistry['todo.recent']!,
+      guards: [
+        container.basicAppJwtAuthGuard,
+        container.todoRouteLoggerGuard,
+        container.todoPermissionGuard,
+      ],
+
+      handler: (context, input) => container.todoController.recent(context),
     ),
     RpcStreamProcedure<Null, TodoResponseDto>(
       method: 'todo.watch',
@@ -576,6 +608,7 @@ RestRouteRegistry _$createAppModuleRestRouteRegistryFromContainer(
         );
       },
       metadata: metadataRegistry['auth.login']!,
+      guards: [container.rateLimitGuard],
     ),
     RestUnaryRoute(
       method: 'GET',
@@ -643,6 +676,28 @@ RestRouteRegistry _$createAppModuleRestRouteRegistryFromContainer(
         );
       },
       metadata: metadataRegistry['todo.page']!,
+      guards: [
+        container.basicAppJwtAuthGuard,
+        container.todoRouteLoggerGuard,
+        container.todoPermissionGuard,
+      ],
+    ),
+    RestUnaryRoute(
+      method: 'GET',
+      path: '/todos/recent',
+      handler: (context, request, pathParameters) async {
+        final output = await container.todoController.recent(context);
+        return [
+          for (final item in output)
+            encodeRpcOutputJsonWithLuthor<TodoResponseDto>(
+              output: item,
+              method: 'todo.recent',
+              toJson: (output) => output.toJson(),
+              validateJson: $TodoResponseDtoSchema.validate,
+            ),
+        ];
+      },
+      metadata: metadataRegistry['todo.recent']!,
       guards: [
         container.basicAppJwtAuthGuard,
         container.todoRouteLoggerGuard,
@@ -973,6 +1028,14 @@ _$appModuleProcedureMetadata = ProcedureMetadataRegistry([
     outputTypeCode: 'AuthResponseDto',
     description: 'Authenticate with email and password.',
     tags: ['auth'],
+    guardTypes: ['RateLimitGuard'],
+    errors: [ProcedureErrorMetadata(RpcErrorCode.resourceExhausted)],
+    customMetadata: [
+      ProcedureCustomMetadata(
+        key: 'rateLimit',
+        value: {'maxCalls': 10, 'windowSeconds': 60},
+      ),
+    ],
     parameters: [
       ProcedureParameterMetadata(
         parameterName: 'input',
@@ -1043,6 +1106,29 @@ _$appModuleProcedureMetadata = ProcedureMetadataRegistry([
         required: false,
         constraints: DtoFieldConstraints(min: 1, max: 100),
         defaultValue: 20,
+      ),
+    ],
+  ),
+  const ProcedureMetadata(
+    rpcMethod: 'todo.recent',
+    controllerNamespace: 'todo',
+    methodName: 'recent',
+    path: RestProcedureMetadata(method: 'GET', path: '/todos/recent'),
+    outputTypeCode: 'List<TodoResponseDto>',
+    description: 'List the last todos created, newest first.',
+    tags: ['todo'],
+    guardTypes: [
+      'BasicAppJwtAuthGuard',
+      'TodoRouteLoggerGuard',
+      'TodoPermissionGuard',
+    ],
+    securityRequirements: [ProcedureSecurityRequirement('bearerAuth')],
+    customMetadata: [
+      ProcedureCustomMetadata(
+        key: 'permissions',
+        value: {
+          'allOf': ['todo.read'],
+        },
       ),
     ],
   ),

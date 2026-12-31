@@ -5,6 +5,7 @@ import 'package:dart_orpc_core/dart_orpc_core.dart';
 import 'package:dart_orpc_http/dart_orpc_http.dart';
 
 import 'console_exporter.dart';
+import 'export_lane.dart';
 import 'export_worker.dart';
 import 'telemetry_model.dart';
 import 'trace_context.dart';
@@ -37,10 +38,16 @@ final class RpcLogger implements RpcObserver {
     this.accessLog = true,
     this.traces = true,
     this.traceSampleRatio = 1.0,
+    this.trustIncomingTrace,
     this.maxQueuedRecords = 2048,
     this.maxBatchSize = 512,
     this.flushInterval = const Duration(seconds: 1),
     this.exportTimeout = const Duration(seconds: 10),
+    this.exportRetry = const RetryPolicy(
+      maxAttempts: 5,
+      initialDelay: Duration(seconds: 1),
+      maxDelay: Duration(seconds: 30),
+    ),
     this.onExportError,
     this.backgroundExport = true,
     RpcTraceIds? ids,
@@ -76,10 +83,27 @@ final class RpcLogger implements RpcObserver {
 
   /// The share of calls without an incoming sampling decision that are traced.
   final double traceSampleRatio;
+
+  /// Whether a call may join the trace its `traceparent` header names and
+  /// follow its sampling decision. `null` trusts every caller.
+  ///
+  /// On a public server any client can send that header: to be traced
+  /// whatever [traceSampleRatio] says, to stay out of the traces, or to join a
+  /// trace of its choice. Return false for callers outside your services, and
+  /// the call starts a trace of its own with [traceSampleRatio].
+  final bool Function(RpcObservedCallStart call)? trustIncomingTrace;
   final int maxQueuedRecords;
   final int maxBatchSize;
   final Duration flushInterval;
   final Duration exportTimeout;
+
+  /// How a batch is tried again after an exporter failed with
+  /// [RpcRetryableExportException], as `RpcOtlpHttpExporter` does while its
+  /// collector restarts. `RetryPolicy(maxAttempts: 1)` turns retries off.
+  ///
+  /// The other exporters go on meanwhile. At most [maxQueuedRecords] wait for
+  /// a failing exporter, and [close] tries once more instead of waiting.
+  final RetryPolicy exportRetry;
   final void Function(Object error, StackTrace stackTrace)? onExportError;
 
   /// Whether exporters run in a background isolate, so formatting and I/O
@@ -89,6 +113,17 @@ final class RpcLogger implements RpcObserver {
   final bool backgroundExport;
   final RpcTraceIds _ids;
   Future<ExportWorker?>? _worker;
+  late final List<ExportLane> _lanes = [
+    for (final exporter in exporters)
+      ExportLane(
+        exporter,
+        exportTimeout: exportTimeout,
+        retry: exportRetry,
+        maxRecords: maxQueuedRecords,
+        maxBatchSize: maxBatchSize,
+        onFailure: _reportExportError,
+      ),
+  ];
 
   final ListQueue<RpcLogRecord> _logs = ListQueue();
   final ListQueue<RpcSpanRecord> _spans = ListQueue();
@@ -101,7 +136,7 @@ final class RpcLogger implements RpcObserver {
   /// Records dropped because the queue was full or the logger was closed.
   int get droppedRecords => _droppedRecords;
 
-  /// Exporter calls that failed or timed out.
+  /// Batches that exporters failed to deliver or gave up on.
   int get exportFailures => _exportFailures;
 
   /// A [Logger] that always writes here, even outside a call.
@@ -116,9 +151,12 @@ final class RpcLogger implements RpcObserver {
 
   @override
   RpcCallObservation startCall(RpcObservedCallStart start) {
-    final parent = RpcTraceContext.fromTraceparent(
+    final incoming = RpcTraceContext.fromTraceparent(
       start.header(RpcTraceContext.headerName),
     );
+    final trusts =
+        incoming != null && (trustIncomingTrace?.call(start) ?? true);
+    final parent = trusts ? incoming : null;
     final sampled =
         traces && (parent?.sampled ?? _ids.sample(traceSampleRatio));
     return _CallObservation(
@@ -192,7 +230,8 @@ final class RpcLogger implements RpcObserver {
     unawaited(flush());
   }
 
-  /// Exports everything queued so far.
+  /// Exports everything queued so far. Does not wait for a batch that an
+  /// exporter must try again.
   Future<void> flush() =>
       _flushing ??= _drain().whenComplete(() => _flushing = null);
 
@@ -205,11 +244,9 @@ final class RpcLogger implements RpcObserver {
         spans: _take(_spans),
       );
       if (worker == null) {
-        await Future.wait([
-          for (final exporter in exporters) _exportTo(exporter, batch),
-        ]);
+        await Future.wait([for (final lane in _lanes) lane.add(batch)]);
       } else {
-        _reportWorkerFailures(await worker.export(batch));
+        await worker.export(batch);
       }
     }
   }
@@ -221,8 +258,13 @@ final class RpcLogger implements RpcObserver {
     return _worker ??= ExportWorker.spawn(
       exporters,
       exportTimeout: exportTimeout,
-      onUncaughtError: (error, stackTrace) =>
-          _reportWorkerFailures([(error, stackTrace)]),
+      retry: exportRetry,
+      maxRecords: maxQueuedRecords,
+      maxBatchSize: maxBatchSize,
+      onFailure: (error, stackTrace) => _reportExportError(
+        RpcExportFailure(error),
+        StackTrace.fromString(stackTrace),
+      ),
     );
   }
 
@@ -237,29 +279,9 @@ final class RpcLogger implements RpcObserver {
     }
   }
 
-  void _reportWorkerFailures(List<(String, String)> failures) {
-    for (final (message, stackTrace) in failures) {
-      _reportExportError(
-        RpcExportFailure(message),
-        StackTrace.fromString(stackTrace),
-      );
-    }
-  }
-
   List<T> _take<T>(ListQueue<T> queue) {
     final count = queue.length < maxBatchSize ? queue.length : maxBatchSize;
     return [for (var index = 0; index < count; index++) queue.removeFirst()];
-  }
-
-  Future<void> _exportTo(
-    RpcTelemetryExporter exporter,
-    RpcTelemetryBatch batch,
-  ) async {
-    try {
-      await exporter.export(batch).timeout(exportTimeout);
-    } on Object catch (error, stackTrace) {
-      _reportExportError(error, stackTrace);
-    }
   }
 
   /// Exports what is queued, then shuts the exporters down. Records emitted
@@ -274,16 +296,10 @@ final class RpcLogger implements RpcObserver {
     await _drain();
     final worker = await _worker;
     if (worker != null) {
-      _reportWorkerFailures(await worker.shutdown());
+      await worker.shutdown();
       return;
     }
-    for (final exporter in exporters) {
-      try {
-        await exporter.shutdown().timeout(exportTimeout);
-      } on Object catch (error, stackTrace) {
-        _reportExportError(error, stackTrace);
-      }
-    }
+    await Future.wait([for (final lane in _lanes) lane.close()]);
   }
 }
 
@@ -470,6 +486,8 @@ RpcAttributes _exceptionAttributes(Object error) => {
     _ => error.runtimeType.toString(),
   },
   'exception.message': _errorMessage(error),
+  if (error case RpcException(:final diagnostic?))
+    'rpc.error.diagnostic': '$diagnostic',
 };
 
 /// Writes structured log records to the logger of the call it runs in.

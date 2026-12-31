@@ -59,10 +59,10 @@ final class HealthEndpoint {
     RpcHttpRequest request,
     _SharedCheck? check,
   ) async {
-    if (request.method != 'GET') {
+    if (!isReadRequest(request)) {
       return methodNotAllowedResponse(
-        'Health endpoint only accepts GET requests.',
-        allow: 'GET',
+        'Health endpoint only accepts GET and HEAD requests.',
+        allow: 'GET, HEAD',
       );
     }
 
@@ -72,7 +72,7 @@ final class HealthEndpoint {
       isHealthy ? HttpStatus.ok : HttpStatus.serviceUnavailable,
       {
         'status': isHealthy ? 'up' : 'down',
-        'timestamp': DateTime.now().toIso8601String(),
+        'timestamp': DateTime.now().toUtc().toIso8601String(),
       },
     );
   }

@@ -8,7 +8,8 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The generator coverage step alone takes 10 to 17 minutes, by runner.
+    timeout-minutes: 40
 
     steps:
       - name: Check out repository

@@ -81,6 +81,7 @@ final class RpcEndpoint {
               _procedures.dispatchStream(context, call),
               request: request,
               context: context,
+              cursorKey: _procedures.metadataOf(call.method)?.resumeCursorKey,
             )
           : jsonResponse(
               HttpStatus.ok,
@@ -166,6 +167,9 @@ bool _acceptsEventStream(RpcHttpRequest request) {
 /// [FormatException], which says where parsing failed, and throws
 /// [_InvalidRpcJsonBody].
 Object? _decodeJsonBody(RpcHttpRequest request) {
+  if (isJsonNestedTooDeep(request.bodyBytes)) {
+    throw RpcException.badRequest(jsonNestedTooDeepMessage);
+  }
   try {
     return utf8Json.convert(request.bodyBytes);
   } on FormatException {

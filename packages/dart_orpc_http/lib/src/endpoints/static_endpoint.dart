@@ -23,7 +23,7 @@ final class StaticEndpoint {
       : null;
 
   Future<RpcHttpResponse> _answer(RpcHttpRequest request, String path) async {
-    if (request.method != 'GET' && request.method != 'HEAD') {
+    if (!isReadRequest(request)) {
       return methodNotAllowedResponse(
         'Static assets only accept GET or HEAD requests.',
         allow: 'GET, HEAD',
@@ -34,17 +34,30 @@ final class StaticEndpoint {
     if (names == null || (!_options.serveDotfiles && names.any(_isHidden))) {
       return notFoundResponse;
     }
-    final file = await _findFile(names);
-    if (file == null) return notFoundResponse;
+    final found = await _findFile(names);
+    if (found == null) return notFoundResponse;
+    final (:file, :isDefaultDocument) = found;
     final stat = await file.stat();
-    return stat.type == FileSystemEntityType.file
-        ? _serveFile(file, stat, request)
-        : notFoundResponse;
+    if (stat.type != FileSystemEntityType.file) return notFoundResponse;
+    if (isDefaultDocument) {
+      if (_directoryLocation(request) case final location?) {
+        return RpcHttpResponse(
+          statusCode: HttpStatus.movedPermanently,
+          headers: {
+            'location': location,
+            'cache-control': _options.cacheControl,
+          },
+        );
+      }
+    }
+    return _serveFile(file, stat, request);
   }
 
   /// The file at [names], or the default document of the directory there,
   /// when it is inside the served directory.
-  Future<File?> _findFile(List<String> names) async {
+  Future<({File file, bool isDefaultDocument})?> _findFile(
+    List<String> names,
+  ) async {
     final base = Directory(_options.directory);
     if (!await base.exists()) return null;
     final basePath = await _resolveExistingEntityPath(base);
@@ -53,7 +66,9 @@ final class StaticEndpoint {
     final path = [basePath, ...names].join(Platform.pathSeparator);
     final file = File(path);
     if (await file.exists()) {
-      return await _isWithinBase(basePath, file) ? file : null;
+      return await _isWithinBase(basePath, file)
+          ? (file: file, isDefaultDocument: false)
+          : null;
     }
     final directory = Directory(path);
     if (!await directory.exists() ||
@@ -64,7 +79,7 @@ final class StaticEndpoint {
       '$path${Platform.pathSeparator}${_options.defaultDocument}',
     );
     return await index.exists() && await _isWithinBase(basePath, index)
-        ? index
+        ? (file: index, isDefaultDocument: true)
         : null;
   }
 
@@ -118,6 +133,25 @@ List<String>? _fileNamesOf(String path) {
     names.add(name);
   }
   return names;
+}
+
+/// Where the directory [request] asks for is, when it left out the `/` at the
+/// end: without it, a browser resolves the page's relative links against the
+/// parent. Null when the `/` is there.
+///
+/// The location is relative, so a prefix that a proxy removed stays, and it
+/// cannot lead to another host.
+String? _directoryLocation(RpcHttpRequest request) {
+  final uri = request.uri;
+  // The path as the client sent it: middleware can have rewritten the other.
+  final path = uri?.path ?? request.path;
+  if (path.endsWith('/') || request.path.endsWith('/')) return null;
+  final segments = splitPathSegments(path);
+  if (segments.isEmpty) return null;
+  final name = decodePathSegment(segments.last);
+  if (name == null) return null;
+  final query = uri != null && uri.hasQuery ? '?${uri.query}' : '';
+  return './${Uri.encodeComponent(name)}/$query';
 }
 
 bool _isHidden(String name) => name.startsWith('.') && name != '.well-known';

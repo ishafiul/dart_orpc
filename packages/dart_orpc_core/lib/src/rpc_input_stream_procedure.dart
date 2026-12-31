@@ -3,6 +3,7 @@ import 'dart:async';
 import 'procedure_metadata.dart';
 import 'rpc_cancellation.dart';
 import 'rpc_context.dart';
+import 'rpc_error_code.dart';
 import 'rpc_exception.dart';
 import 'rpc_guard.dart';
 import 'rpc_procedure.dart';
@@ -275,8 +276,11 @@ Stream<Object?> _invokeInputStream<I, O>({
               end(
                 error is RpcException
                     ? error
-                    : RpcException.internalError(
-                        'Failed to encode RPC output for "${procedure.method}".',
+                    : RpcException(
+                        code: RpcErrorCode.internalError,
+                        message:
+                            'Failed to encode RPC output for "${procedure.method}".',
+                        diagnostic: error,
                       ),
                 stackTrace,
               ),

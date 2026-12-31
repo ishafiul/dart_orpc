@@ -1,4 +1,3 @@
-import 'dart:collection';
 import 'dart:io';
 
 import 'package:dart_orpc_core/dart_orpc_core.dart';
@@ -207,6 +206,8 @@ final class RpcHttpCompletion {
   final bool failed;
 }
 
+/// Limits how many requests one client may send in a time window. Requests to
+/// the health paths of `RpcHttpHealthOptions` are not counted or refused.
 final class RpcHttpRateLimitOptions {
   const RpcHttpRateLimitOptions({
     required this.maxRequests,
@@ -233,58 +234,23 @@ final class RpcHttpRateLimitOptions {
 
 final class RpcHttpRateLimiter {
   RpcHttpRateLimiter(this.options, {DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now,
-      _windowMicroseconds = options.window.inMicroseconds {
-    if (options.maxRequests <= 0 ||
-        options.window <= Duration.zero ||
-        options.maxKeys <= 0) {
+    : _limiter = SlidingWindowLimiter(
+        window: options.window,
+        maxKeys: options.maxKeys,
+        clock: clock,
+      ) {
+    if (options.maxRequests <= 0) {
       throw ArgumentError('Rate limit values must be positive.');
     }
   }
   final RpcHttpRateLimitOptions options;
-  final DateTime Function() _clock;
-  final int _windowMicroseconds;
-  final Map<String, _RateLimitBucket> _entries = {};
-  int? _lastCheckMicroseconds;
+  final SlidingWindowLimiter _limiter;
 
   /// Null means admitted; otherwise the minimum Retry-After duration.
-  Duration? check(RpcHttpRequest request) {
-    final clockMicroseconds = _clock().microsecondsSinceEpoch;
-    final previousCheck = _lastCheckMicroseconds;
-    // Preserve timestamp and identity expiry order across wall-clock rollbacks.
-    final now = previousCheck != null && clockMicroseconds < previousCheck
-        ? previousCheck
-        : clockMicroseconds;
-    _lastCheckMicroseconds = now;
-    final cutoff = now - _windowMicroseconds;
-    // Admitted keys move to the end, ordering whole-bucket expiry by the latest
-    // timestamp. Cleanup visits expired identities without scanning active ones.
-    while (_entries.isNotEmpty &&
-        _entries.values.first.requests.last <= cutoff) {
-      _entries.remove(_entries.keys.first);
-    }
-    final key = options.key?.call(request) ?? peerRateLimitKey(request);
-    final entry = _entries[key];
-    if (entry == null) {
-      if (_entries.length >= options.maxKeys) {
-        _entries.remove(_entries.keys.first);
-      }
-      _entries[key] = _RateLimitBucket(now);
-      return null;
-    }
-    while (entry.requests.isNotEmpty && entry.requests.first <= cutoff) {
-      entry.requests.removeFirst();
-    }
-    if (entry.requests.length >= options.maxRequests) {
-      return Duration(
-        microseconds: entry.requests.first + _windowMicroseconds - now,
-      );
-    }
-    entry.requests.addLast(now);
-    _entries.remove(key);
-    _entries[key] = entry;
-    return null;
-  }
+  Duration? check(RpcHttpRequest request) => _limiter.take(
+    options.key?.call(request) ?? peerRateLimitKey(request),
+    maxCalls: options.maxRequests,
+  );
 }
 
 /// The default rate limit identity of [request]: its peer address, or for
@@ -292,35 +258,6 @@ final class RpcHttpRateLimiter {
 /// mapped into IPv6 counts as the IPv4 address.
 String peerRateLimitKey(RpcHttpRequest request) =>
     peerAddressKey(request.remoteAddress);
-
-/// The identity [peerRateLimitKey] gives a peer at [address].
-String peerAddressKey(String? address) {
-  if (address == null) return 'unknown';
-  if (!address.contains(':')) return address;
-  final parsed = InternetAddress.tryParse(address);
-  if (parsed == null || parsed.type != InternetAddressType.IPv6) {
-    return address;
-  }
-  final bytes = parsed.rawAddress;
-  final mapped =
-      bytes.take(10).every((byte) => byte == 0) &&
-      bytes[10] == 0xff &&
-      bytes[11] == 0xff;
-  if (mapped) return bytes.skip(12).join('.');
-  final groups = [
-    for (var index = 0; index < 8; index += 2)
-      ((bytes[index] << 8) | bytes[index + 1]).toRadixString(16),
-  ];
-  return '${groups.join(':')}::/64';
-}
-
-final class _RateLimitBucket {
-  _RateLimitBucket(int timestamp) {
-    requests.addLast(timestamp);
-  }
-
-  final ListQueue<int> requests = ListQueue<int>();
-}
 
 /// The certificate and key for serving HTTPS, as PEM, for
 /// [RpcHttpApp.listen] and [RpcHttpIsolateServer.start].

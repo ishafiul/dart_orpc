@@ -30,7 +30,14 @@ RpcHttpResponse rpcHttpErrorResponse(
   if (detailsError != null) {
     onError?.call(detailsError, encoding.detailsStackTrace!);
   }
-  return jsonResponse(error.statusCode, encoding.json, extraHeaders: headers);
+  return jsonResponse(
+    error.statusCode,
+    encoding.json,
+    extraHeaders: {
+      'retry-after': ?error.retryAfterSeconds?.toString(),
+      ...headers,
+    },
+  );
 }
 
 // One writer per isolate, reused for every response so encoding allocates
@@ -79,6 +86,10 @@ final notFoundResponse = jsonResponse(
   HttpStatus.notFound,
   encodeRpcError(RpcException.notFound('No endpoint matches this path.')).json,
 );
+
+/// Whether [request] reads: a `GET`, or a `HEAD`, whose body the server drops.
+bool isReadRequest(RpcHttpRequest request) =>
+    request.method == 'GET' || request.method == 'HEAD';
 
 /// The answer to a known path asked with a method it does not accept: a
 /// `METHOD_NOT_ALLOWED` error envelope, with the methods it does accept in

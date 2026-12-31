@@ -18,6 +18,9 @@ FutureOr<RpcContext> buildRequestContext(
   RpcContextFactory? contextFactory,
 }) {
   final localBindings = bindings.toBuilder()
+    // Before the request's bindings: middleware behind a proxy may know the
+    // client's address better.
+    ..set(rpcPeerKey, RpcPeer.lazy(() => request.remoteAddress))
     ..addAll(request.bindings)
     ..set(rpcHttpResponseKey, RpcHttpResponseControl());
   if (request.requestId case final id?) {

@@ -174,6 +174,8 @@ void main() {
     expect(await status('/quick'), HttpStatus.serviceUnavailable);
     for (final path in ['/health', '/live', '/ready']) {
       expect(await status(path), HttpStatus.ok, reason: path);
+      final head = await (await client.headUrl(uri(path))).close();
+      expect(head.statusCode, HttpStatus.ok, reason: 'HEAD $path');
     }
   });
 

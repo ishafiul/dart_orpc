@@ -192,6 +192,7 @@ void main() {
       'request_flags.webSocketUpgrade': RequestFlags.webSocketUpgrade,
       'request_flags.externalBody': RequestFlags.externalBody,
       'request_flags.streamingBody': RequestFlags.streamingBody,
+      'request_flags.http2': RequestFlags.http2,
       'request_flags.kindShift': RequestFlags.kindShift,
       for (final kind in InboundKind.values)
         'inbound_kind.${kind.name}': kind.index,

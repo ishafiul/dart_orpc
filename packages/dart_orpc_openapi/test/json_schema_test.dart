@@ -105,7 +105,7 @@ void main() {
       });
       expect(properties['status'], {
         'type': 'string',
-        'enum': ['open', 'paid'],
+        'enum': ['open', 'paid', null],
         'nullable': true,
       });
     });

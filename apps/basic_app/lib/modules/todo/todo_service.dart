@@ -6,6 +6,7 @@ import 'package:basic_app/modules/todo/todo_dtos.dart';
 import 'package:dart_orpc/dart_orpc.dart';
 import 'package:drift/drift.dart';
 
+const _recentTodos = 5;
 const _todoIdDetail = 'todoId';
 const _emptyTitle = 'title must not be empty.';
 const _invalidCursor = 'cursor is not a cursor from a previous page.';
@@ -77,6 +78,15 @@ final class TodoService {
   Future<TodoListResponseDto> list() async {
     final rows = await db.select(db.todos).get();
     return TodoListResponseDto(items: [for (final row in rows) _toDto(row)]);
+  }
+
+  Future<List<TodoResponseDto>> recent() async {
+    final rows =
+        await (db.select(db.todos)
+              ..orderBy([(todo) => OrderingTerm.desc(todo.id)])
+              ..limit(_recentTodos))
+            .get();
+    return [for (final row in rows) _toDto(row)];
   }
 
   Future<CursorPage<TodoResponseDto>> page({

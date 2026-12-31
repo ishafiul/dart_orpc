@@ -62,7 +62,7 @@ Configure these before calling listen. Start with the few you need, then add pol
 | `contextFactory` | Default context | Add trusted per-request attributes/bindings |
 | `serverOptions` | Optional policies disabled | CORS, rate limits, deadlines, IDs, compression, observers |
 | `health` | Disabled | Health/liveness/readiness probes |
-| `metrics` | Disabled | JSON process/request metrics |
+| `metrics` | Disabled | Process/request metrics as JSON or for Prometheus |
 | `staticAssets` | Disabled | Serve a filesystem directory |
 | `maxConcurrentRequests` | Unlimited | Bound running handlers; excess receives 503. Open streams have their own limit, `serverOptions.maxConcurrentStreams` |
 | `requestBodyIdleTimeout` | Disabled | Limit gaps between body chunks |

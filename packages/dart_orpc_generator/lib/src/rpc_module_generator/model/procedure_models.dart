@@ -150,6 +150,8 @@ final class _ResolvedProcedure {
     required this.outputType,
     this.outputMetadataDto,
     required this.outputTypeCode,
+    required this.outputIsList,
+    required this.outputItemTypeCode,
     required this.outputTypeName,
     required this.outputTypeElement,
     required this.outputUsesLuthor,
@@ -206,9 +208,17 @@ final class _ResolvedProcedure {
   /// The output type, or each event's type for a stream.
   final DartType outputType;
 
-  /// [outputType], when it is validated from its schema metadata.
-  final InterfaceType? outputMetadataDto;
   final String outputTypeCode;
+
+  /// Whether [outputType] is a `List`. The other output fields, except
+  /// [outputTypeCode], then describe its items.
+  final bool outputIsList;
+
+  /// The type code of each item of a list, else [outputTypeCode].
+  final String outputItemTypeCode;
+
+  /// The output or item type, when it is validated from its schema metadata.
+  final InterfaceType? outputMetadataDto;
   final String outputTypeName;
   final Element? outputTypeElement;
   final bool outputUsesLuthor;

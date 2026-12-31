@@ -17,6 +17,12 @@ JsonObject expectJsonObject(Object? value, {required String context}) {
   throw RpcException.badRequest('$context must be a JSON object.');
 }
 
+/// [value] as a JSON array, or a `BAD_REQUEST` that names [context].
+List<Object?> expectJsonList(Object? value, {required String context}) {
+  if (value is List) return value;
+  throw RpcException.badRequest('$context must be a JSON array.');
+}
+
 Null expectNoRpcInput(Object? value, {required String context}) {
   if (value == null) {
     return null;

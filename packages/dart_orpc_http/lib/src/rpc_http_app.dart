@@ -112,6 +112,9 @@ final class RpcHttpApp {
           ?health?.readinessPath,
           ?health?.livenessPath,
           ?metrics?.path,
+          for (final handler in this.upgradeHandlers)
+            if (handler case final RpcHttpEndpointDescriptor endpoint)
+              endpoint.endpointPath,
         ],
       ),
       requests: _requests,
@@ -131,11 +134,11 @@ final class RpcHttpApp {
     );
   }
 
-  /// Whether [request] is a `GET` without a body of one of the [health] paths.
+  /// Whether [request] is a `GET` or `HEAD` without a body of one of the [health] paths.
   bool _isHealthProbe(HttpRequest request) {
     final health = this.health;
     if (health == null ||
-        request.method != 'GET' ||
+        (request.method != 'GET' && request.method != 'HEAD') ||
         RequestReader.hasBody(request)) {
       return false;
     }

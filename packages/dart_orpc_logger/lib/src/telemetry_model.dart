@@ -131,15 +131,40 @@ final class RpcTelemetryBatch {
   final List<RpcSpanRecord> spans;
 
   bool get isEmpty => logs.isEmpty && spans.isEmpty;
+
+  /// Logs and spans together.
+  int get length => logs.length + spans.length;
 }
 
 /// Sends batches somewhere: a console, a file, an OpenTelemetry collector.
 ///
 /// [export] runs in the background, never on the request path. A failure is
-/// counted and reported through `RpcLogger.onExportError`; the batch is not
-/// retried.
+/// counted and reported through `RpcLogger.onExportError`. The batch is tried
+/// again only when [export] fails with [RpcRetryableExportException].
 abstract interface class RpcTelemetryExporter {
   Future<void> export(RpcTelemetryBatch batch);
 
   Future<void> shutdown();
+}
+
+/// Thrown by [RpcTelemetryExporter.export] when the target cannot take the
+/// batch for now, such as a collector that restarts. The logger tries again
+/// with `RpcLogger.exportRetry`.
+final class RpcRetryableExportException implements Exception {
+  const RpcRetryableExportException(
+    this.message, {
+    required this.remaining,
+    this.retryAfter,
+  });
+
+  final String message;
+
+  /// The records that were not delivered: what the next attempt exports.
+  final RpcTelemetryBatch remaining;
+
+  /// The least time to wait, when the target asked for one.
+  final Duration? retryAfter;
+
+  @override
+  String toString() => message;
 }

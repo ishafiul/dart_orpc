@@ -40,6 +40,17 @@ final class TodoController {
 
   @RequirePermissions(allOf: ['todo.read'])
   @RpcMethod(
+    name: 'recent',
+    path: RestMapping.get('/todos/recent'),
+    description: 'List the last todos created, newest first.',
+    tags: ['todo'],
+  )
+  Future<List<TodoResponseDto>> recent(RpcContext _) {
+    return todoService.recent();
+  }
+
+  @RequirePermissions(allOf: ['todo.read'])
+  @RpcMethod(
     name: 'watch',
     path: RestMapping.sse('/todos/events'),
     description: 'Stream the current todo snapshot as validated events.',

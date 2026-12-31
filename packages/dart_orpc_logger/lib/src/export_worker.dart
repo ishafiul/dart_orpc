@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:isolate';
 
+import 'package:dart_orpc_core/dart_orpc_core.dart';
+
+import 'export_lane.dart';
 import 'telemetry_model.dart';
 
 /// A failed export, carried back from the export isolate as text.
@@ -16,26 +19,29 @@ final class RpcExportFailure implements Exception {
 /// Runs exporters in their own isolate, so formatting and I/O never take CPU
 /// time from the isolate that serves requests.
 final class ExportWorker {
-  ExportWorker._(this._replies, this._commands, this._onUncaughtError) {
+  ExportWorker._(this._replies, this._commands, this._onFailure) {
     _replies.handler = _onReply;
   }
 
   final RawReceivePort _replies;
   final SendPort _commands;
-  final void Function(String error, String stackTrace) _onUncaughtError;
-  final Map<int, Completer<List<(String, String)>>> _pending = {};
+  final void Function(String error, String stackTrace) _onFailure;
+  final Map<int, Completer<void>> _pending = {};
   var _nextId = 0;
   var _stopped = false;
 
   /// Starts a worker that owns [exporters]. Returns null when the exporters
   /// cannot move to another isolate, such as one holding an open `IOSink`.
   ///
-  /// An error that an exporter leaves uncaught goes to [onUncaughtError], and
-  /// the worker goes on.
+  /// [onFailure] gets every failed export, and an error that an exporter
+  /// leaves uncaught; the worker goes on.
   static Future<ExportWorker?> spawn(
     List<RpcTelemetryExporter> exporters, {
     required Duration exportTimeout,
-    required void Function(String error, String stackTrace) onUncaughtError,
+    required RetryPolicy retry,
+    required int maxRecords,
+    required int maxBatchSize,
+    required void Function(String error, String stackTrace) onFailure,
   }) async {
     final ready = Completer<SendPort>();
     final replies = RawReceivePort();
@@ -47,7 +53,14 @@ final class ExportWorker {
     try {
       await Isolate.spawn(
         _workerMain,
-        (replies.sendPort, exporters, exportTimeout),
+        (
+          replies: replies.sendPort,
+          exporters: exporters,
+          exportTimeout: exportTimeout,
+          retry: retry,
+          maxRecords: maxRecords,
+          maxBatchSize: maxBatchSize,
+        ),
         errorsAreFatal: false,
         onError: replies.sendPort,
         onExit: replies.sendPort,
@@ -59,44 +72,47 @@ final class ExportWorker {
     }
     final commands = await ready.future;
     replies.keepIsolateAlive = false;
-    return ExportWorker._(replies, commands, onUncaughtError);
+    return ExportWorker._(replies, commands, onFailure);
   }
 
-  /// Exports [batch] in the worker. Returns the failures as error and
-  /// stack-trace text.
-  Future<List<(String, String)>> export(RpcTelemetryBatch batch) =>
+  /// Exports [batch] in the worker. Completes when each exporter is done with
+  /// it or keeps it for a retry.
+  Future<void> export(RpcTelemetryBatch batch) =>
       _request(_transferable(batch));
 
   /// Shuts the exporters down and stops the worker.
-  Future<List<(String, String)>> shutdown() async {
-    final failures = await _request(null);
+  Future<void> shutdown() async {
+    await _request(null);
     _replies.close();
-    return failures;
   }
 
-  Future<List<(String, String)>> _request(RpcTelemetryBatch? batch) {
-    if (_stopped) return Future.value(_stoppedFailures);
+  Future<void> _request(RpcTelemetryBatch? batch) {
+    if (_stopped) {
+      _onFailure(_stoppedMessage, '');
+      return Future.value();
+    }
     final id = _nextId++;
-    final reply = Completer<List<(String, String)>>();
+    final reply = Completer<void>();
     _pending[id] = reply;
     _replies.keepIsolateAlive = true;
     _commands.send((id, batch));
     return reply.future;
   }
 
-  static const _stoppedFailures = [('The export isolate stopped.', '')];
+  static const _stoppedMessage = 'The export isolate stopped.';
 
   void _onReply(Object? message) {
     switch (message) {
-      case (final int id, final List<(String, String)> failures):
-        _pending.remove(id)?.complete(failures);
+      case final int id:
+        _pending.remove(id)?.complete();
       case [final String error, final String? stackTrace]:
-        _onUncaughtError(error, stackTrace ?? '');
+        _onFailure(error, stackTrace ?? '');
       case null:
         // The isolate exited: it answers nothing any more.
         _stopped = true;
         for (final reply in _pending.values) {
-          reply.complete(_stoppedFailures);
+          _onFailure(_stoppedMessage, '');
+          reply.complete();
         }
         _pending.clear();
     }
@@ -106,35 +122,43 @@ final class ExportWorker {
   }
 }
 
-Future<void> _workerMain(
-  (SendPort, List<RpcTelemetryExporter>, Duration) setup,
-) async {
-  final (replies, exporters, exportTimeout) = setup;
+typedef _WorkerSetup = ({
+  SendPort replies,
+  List<RpcTelemetryExporter> exporters,
+  Duration exportTimeout,
+  RetryPolicy retry,
+  int maxRecords,
+  int maxBatchSize,
+});
+
+Future<void> _workerMain(_WorkerSetup setup) async {
+  final replies = setup.replies;
+  final lanes = [
+    for (final exporter in setup.exporters)
+      ExportLane(
+        exporter,
+        exportTimeout: setup.exportTimeout,
+        retry: setup.retry,
+        maxRecords: setup.maxRecords,
+        maxBatchSize: setup.maxBatchSize,
+        // The shape of an uncaught error's message.
+        onFailure: (error, stackTrace) =>
+            replies.send(['$error', '$stackTrace']),
+      ),
+  ];
   final commands = ReceivePort();
   replies.send(commands.sendPort);
   await for (final message in commands) {
     if (message case (final int id, final RpcTelemetryBatch? batch)) {
-      final failures = <(String, String)>[];
-      Future<void> guarded(Future<void> Function() action) async {
-        try {
-          await action().timeout(exportTimeout);
-        } on Object catch (error, stackTrace) {
-          failures.add(('$error', '$stackTrace'));
-        }
-      }
-
+      await Future.wait([
+        for (final lane in lanes)
+          batch == null ? lane.close() : lane.add(batch),
+      ]);
+      replies.send(id);
       if (batch == null) {
-        await Future.wait([
-          for (final exporter in exporters) guarded(exporter.shutdown),
-        ]);
-        replies.send((id, failures));
         commands.close();
         return;
       }
-      await Future.wait([
-        for (final exporter in exporters) guarded(() => exporter.export(batch)),
-      ]);
-      replies.send((id, failures));
     }
   }
 }

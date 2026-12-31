@@ -11,6 +11,7 @@ final class RpcException implements Exception {
     required this.message,
     this.details,
     this.diagnostic,
+    this.retryAfter,
   });
 
   /// An application error with typed [details]: its code, its JSON as
@@ -62,10 +63,7 @@ final class RpcException implements Exception {
     );
   }
 
-  factory RpcException.methodNotAllowed(
-    String message, {
-    JsonObject? details,
-  }) {
+  factory RpcException.methodNotAllowed(String message, {JsonObject? details}) {
     return RpcException(
       code: RpcErrorCode.methodNotAllowed,
       message: message,
@@ -86,14 +84,22 @@ final class RpcException implements Exception {
     return RpcException(code: RpcErrorCode.cancelled, message: message);
   }
 
+  /// With [retryAfter] and no [details], the details are
+  /// `{'retryAfterSeconds': ...}`, which reaches clients on every transport.
   factory RpcException.resourceExhausted(
     String message, {
     JsonObject? details,
+    Duration? retryAfter,
   }) {
     return RpcException(
       code: RpcErrorCode.resourceExhausted,
       message: message,
-      details: details,
+      details:
+          details ??
+          (retryAfter == null
+              ? null
+              : {'retryAfterSeconds': _wholeSeconds(retryAfter)}),
+      retryAfter: retryAfter,
     );
   }
 
@@ -144,6 +150,16 @@ final class RpcException implements Exception {
   /// Must not contain secrets or internal diagnostics.
   final JsonObject? details;
 
+  /// How long the client should wait before it tries again. Over HTTP it is
+  /// also sent as the `Retry-After` header, in [retryAfterSeconds].
+  final Duration? retryAfter;
+
+  /// [retryAfter] in whole seconds, rounded up.
+  int? get retryAfterSeconds => switch (retryAfter) {
+    null => null,
+    final wait => _wholeSeconds(wait),
+  };
+
   /// Server-only context, such as an [RpcOutputValidationDiagnostic].
   ///
   /// Never serialized: transports send only [code], [message] and
@@ -176,4 +192,10 @@ final class RpcException implements Exception {
     final base = 'RpcException(${code.wireName}): $message';
     return diagnostic == null ? base : '$base [$diagnostic]';
   }
+}
+
+int _wholeSeconds(Duration duration) {
+  final seconds = (duration.inMicroseconds / Duration.microsecondsPerSecond)
+      .ceil();
+  return seconds < 0 ? 0 : seconds;
 }

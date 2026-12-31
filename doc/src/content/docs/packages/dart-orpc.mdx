@@ -15,4 +15,4 @@ It exports `dart_orpc_annotations`, `dart_orpc_core`, `dart_orpc_client`, `dart_
 
 The framework uses modules/controllers/services/DTOs, compile-time wiring, and a shared contract for RPC, REST/SSE, documentation, and clients. Read [Philosophy](/dart-orpc/core-concepts), [Quick Start](/dart-orpc/quick-start), and [API Reference](/dart-orpc/reference).
 
-Server APIs and bundled WebSocket transport use `dart:io`. This facade is not a blanket guarantee of browser compatibility.
+Its server APIs use `dart:io`, so browser apps import the generated [contract package](/dart-orpc/guides/code-generation) instead.

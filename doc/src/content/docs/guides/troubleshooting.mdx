@@ -19,11 +19,11 @@ description: Diagnose generated imports, protocol mismatches, DI errors, authent
 | WebSocket upgrade fails | Enable `webSocket`, use `/rpc/ws`, negotiate `dart-orpc.v1`, inspect connection authorization |
 | Stream method throws configuration error | Configure `RpcClientTransports.streaming`, `split`, or `duplex` |
 | Per-call options fail over WebSocket | Bundled transport lacks options capability; authenticate at connection time |
-| EventSource repeatedly reconnects | Close it on `dart-orpc-complete` or `dart-orpc-error`; replay is not provided |
+| EventSource repeatedly reconnects | Close it on `dart-orpc-complete` or `dart-orpc-error`; only a `@ResumableStream` continues after the last event |
 | Browser CORS failure only on errors | Configure `serverOptions.cors` to cover adapter errors |
 | Credentialed CORS rejected | Configure exact allowed origins and required custom headers |
 | OpenAPI says 3.0.3 | Correct for current implementation; do not assume 3.1 |
-| RPC-only method absent from OpenAPI paths | Unary ones appear at `POST /rpc/{method}`; streams without a REST mapping are WebSocket-only and never appear |
+| RPC-only method absent from OpenAPI paths | Unary ones appear at `POST /rpc/{method}`; streams appear only with `RestMapping.sse` |
 | Stale docs or client | Regenerate and restart app; OpenAPI handler uses startup snapshot |
 | Slow requests keep running after timeout | Cancellation is cooperative; connect downstream cancellation/limits |
 | Lost events with multiple workers | In-memory event buses are worker-local; use shared event infrastructure |

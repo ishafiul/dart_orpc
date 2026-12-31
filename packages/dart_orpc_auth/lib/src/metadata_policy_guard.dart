@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:dart_orpc_core/dart_orpc_core.dart';
 
+import 'policy_metadata.dart';
+
 /// A guard that enforces a declarative access policy: annotations recorded
 /// as procedure metadata under [metadataKey], checked against the principal
 /// an authentication guard bound.
@@ -89,21 +91,7 @@ abstract base class MetadataPolicyGuard<P extends Object, R>
 
   @override
   Future<void> canActivate(RpcGuardContext context) async {
-    final requirements = <R>[];
-    for (final metadata in context.procedure.metadataValues(metadataKey)) {
-      try {
-        requirements.add(parse(metadata));
-      } on Object catch (error) {
-        if (error is! ArgumentError && error is! FormatException) rethrow;
-        throw RpcException(
-          code: RpcErrorCode.internalError,
-          message: 'Internal server error.',
-          diagnostic:
-              'Invalid "$metadataKey" metadata on '
-              '"${context.procedure.rpcMethod}": ${_reason(error)}',
-        );
-      }
-    }
+    final requirements = readPolicyMetadata(context, metadataKey, parse);
     if (requirements.isEmpty) return;
     final principal = context.rpcContext.binding(principalKey);
     if (principal == null) {
@@ -112,9 +100,3 @@ abstract base class MetadataPolicyGuard<P extends Object, R>
     await enforce(principal, List.unmodifiable(requirements), context);
   }
 }
-
-Object? _reason(Object error) => switch (error) {
-  ArgumentError(:final message) => message,
-  FormatException(:final message) => message,
-  _ => error,
-};

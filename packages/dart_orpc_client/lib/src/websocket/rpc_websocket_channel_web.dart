@@ -9,6 +9,8 @@ Future<RpcWebSocketChannel> connect(
   Uri uri, {
   required List<String> protocols,
   Map<String, Object?> headers = const {},
+  Duration? timeout,
+  Duration? pingInterval,
 }) async {
   if (headers.isNotEmpty) {
     throw ArgumentError.value(
@@ -18,7 +20,22 @@ Future<RpcWebSocketChannel> connect(
           'WebSocketRpcTransport.connect(bearerTokenProvider: ...).',
     );
   }
-  final socket = await BrowserWebSocket.connect(uri, protocols: protocols);
+  final connecting = BrowserWebSocket.connect(uri, protocols: protocols);
+  final socket = timeout == null
+      ? await connecting
+      : await connecting.timeout(
+          timeout,
+          onTimeout: () {
+            // A browser cannot abort it, so close it once it opens.
+            unawaited(
+              connecting.then(
+                (late) => late.close().catchError((Object _) {}),
+                onError: (Object _) {},
+              ),
+            );
+            throw TimeoutException('The server did not answer.', timeout);
+          },
+        );
   return _BrowserRpcWebSocketChannel(socket);
 }
 
@@ -31,6 +48,12 @@ final class _BrowserRpcWebSocketChannel implements RpcWebSocketChannel {
   String? get protocol => _socket.protocol.isEmpty ? null : _socket.protocol;
 
   @override
+  int? closeCode;
+
+  @override
+  String? closeReason;
+
+  @override
   late final Stream<Object> messages = _socket.events.transform(
     StreamTransformer<WebSocketEvent, Object>.fromHandlers(
       handleData: (event, sink) {
@@ -39,7 +62,9 @@ final class _BrowserRpcWebSocketChannel implements RpcWebSocketChannel {
             sink.add(text);
           case BinaryDataReceived(:final data):
             sink.add(data);
-          case CloseReceived():
+          case CloseReceived(:final code, :final reason):
+            closeCode = code;
+            closeReason = reason;
             sink.close();
         }
       },

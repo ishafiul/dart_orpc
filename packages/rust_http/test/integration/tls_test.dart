@@ -77,7 +77,7 @@ void main() {
       final server = await serve((request) {
         request.response
           ..headers.contentType = ContentType.text
-          ..write('secure ${request.uri.path}');
+          ..write('${request.requestedUri}');
         unawaited(request.response.close());
       });
 
@@ -87,7 +87,7 @@ void main() {
       final response = await request.close();
 
       expect(response.statusCode, 200);
-      expect(await utf8.decodeStream(response), 'secure /hello');
+      expect(await utf8.decodeStream(response), '${request.uri}');
       expect(response.certificate?.subject, contains('localhost'));
     });
 

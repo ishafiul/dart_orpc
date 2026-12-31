@@ -777,6 +777,21 @@ void main() {
     await zip.close();
   });
 
+  test('chunked trailers are checked like a head', () async {
+    for (final (String trailer, String status) in <(String, String)>[
+      ('x-sum: 1\r\n\r\n', '200'),
+      ('this is not a header line\r\n\r\n', '400'),
+      ('x-sum: 1\n', '400'),
+    ]) {
+      String out = await raw(
+        port,
+        'POST /echo HTTP/1.1\r\nHost: a\r\nConnection: close\r\n'
+        'Transfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n$trailer',
+      );
+      expect(out, startsWith('HTTP/1.1 $status'), reason: trailer);
+    }
+  });
+
   test('HEAD gets the headers with no body', () async {
     String out = await raw(
       port,

@@ -353,13 +353,14 @@ final class _SchemaWriter {
     // An empty schema already accepts null.
     if (schema.isEmpty) return schema;
     if (_style == JsonSchemaStyle.openApiComponent) {
-      // OpenAPI 3.0 ignores keywords next to `$ref`, so wrap it.
-      return schema.containsKey(r'$ref')
-          ? {
-              'allOf': [schema],
-              'nullable': true,
-            }
-          : {...schema, 'nullable': true};
+      return {
+        // OpenAPI 3.0 ignores keywords next to `$ref`, so wrap it.
+        if (schema.containsKey(r'$ref')) 'allOf': [schema] else ...schema,
+        // `nullable` does not add null to the values of an `enum`.
+        if (schema['enum'] case final List<Object?> values)
+          'enum': [...values, if (!values.contains(null)) null],
+        'nullable': true,
+      };
     }
     final type = schema['type'];
     if (type is String && !schema.containsKey('enum')) {

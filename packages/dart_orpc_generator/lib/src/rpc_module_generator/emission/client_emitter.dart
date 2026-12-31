@@ -218,28 +218,35 @@ void _writeInputStreamClientProcedure(
 }
 
 String _clientDecodeExpression(_ResolvedProcedure procedure) {
+  if (!procedure.outputIsList) {
+    return '(json) => ${_clientDecodedValue(procedure, 'json')}';
+  }
+  final context = 'RPC response for "${procedure.rpcMethod}"';
+  final items =
+      "[for (final item in expectJsonList(json, context: '${_escapeDartString(context)}')) "
+      '${_clientDecodedValue(procedure, 'item')}]';
+  return '(json) => ${_unlessNull('json', items, typeCode: procedure.outputTypeCode)}';
+}
+
+/// The expression that decodes [json], the output or an item of a list.
+String _clientDecodedValue(_ResolvedProcedure procedure, String json) {
+  final typeCode = _nonNullableTypeCode(procedure.outputItemTypeCode);
+  final context = 'RPC response for "${procedure.rpcMethod}"';
+  final String decoded;
   if (procedure.outputCodecKind == _OutputCodecKind.jsonValue) {
-    final typeCode = procedure.outputTypeCode;
-    final nullable = typeCode.endsWith('?');
-    final nonNullableTypeCode = nullable
-        ? typeCode.substring(0, typeCode.length - 1)
-        : typeCode;
-    final decode = switch (nonNullableTypeCode) {
-      'double' => '(json as num).toDouble()',
+    decoded = switch (typeCode) {
+      'double' => '($json as num).toDouble()',
       'Null' => 'null',
-      _ => 'json as $nonNullableTypeCode',
+      _ => '$json as $typeCode',
     };
-    return nullable
-        ? '(json) => json == null ? null : $decode'
-        : '(json) => $decode';
+  } else if (procedure.outputMetadataDto case final type?) {
+    decoded = _jsonDecodeExpression(type, json, context: context);
+  } else {
+    decoded =
+        '$typeCode.fromJson(Map<String, dynamic>.from('
+        "expectJsonObject($json, context: '${_escapeDartString(context)}')))";
   }
-  final nullCheck = procedure.outputTypeCode.endsWith('?')
-      ? 'json == null ? null : '
-      : '';
-  if (procedure.outputMetadataDto case final type?) {
-    return '(json) => $nullCheck${_jsonDecodeExpression(type, 'json', context: 'RPC response for "${procedure.rpcMethod}"')}';
-  }
-  return '(json) => $nullCheck${_nonNullableTypeCode(procedure.outputTypeCode)}.fromJson(Map<String, dynamic>.from(expectJsonObject(json, context: \'RPC response for "${_escapeDartString(procedure.rpcMethod)}"\')))';
+  return _unlessNull(json, decoded, typeCode: procedure.outputItemTypeCode);
 }
 
 void _writeVoidClientProcedure(

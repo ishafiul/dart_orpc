@@ -231,14 +231,25 @@ final class RpcWebSocketUpgradeHandler
     }
     socket.pingInterval = options.pingInterval;
 
+    final remoteAddress = request.connectionInfo.remoteAddress.address;
     final connection = _RpcWebSocketConnection(
       socket: socket,
       procedures: procedures,
-      baseContext: context,
+      // The upgrade request, which the peer's address would be read from, is
+      // gone once the connection runs.
+      baseContext: context.binding(rpcPeerKey)?.address == null
+          ? context.copyWith(
+              bindings: context.bindings.withValue(
+                rpcPeerKey,
+                RpcPeer(remoteAddress),
+              ),
+            )
+          : context,
       codec: _codec,
       options: options,
       reportError: reportError,
       observer: observer,
+      remoteAddress: remoteAddress,
     );
     _connections.add(connection);
     if (!_accepting) {
@@ -339,6 +350,7 @@ final class _RpcWebSocketConnection {
     required this.codec,
     required this.options,
     required this.reportError,
+    required this.remoteAddress,
     this.observer,
   }) : _baseContext = baseContext,
        _writer = _BoundedWebSocketWriter(
@@ -356,6 +368,9 @@ final class _RpcWebSocketConnection {
   final RpcWebSocketFrameCodec codec;
   final RpcWebSocketServerOptions options;
   final RpcUpgradeErrorReporter reportError;
+
+  /// The address of the direct peer.
+  final String remoteAddress;
   final RpcObserver? observer;
   final _BoundedWebSocketWriter _writer;
   final Map<String, _ActiveServerCall> _calls = {};
@@ -411,13 +426,17 @@ final class _RpcWebSocketConnection {
 
     switch (frame) {
       case RpcWebSocketCallFrame():
-        _start(frame);
+        _start(frame, isTooDeep: _isTooDeep(message));
       case RpcWebSocketAuthFrame(:final bearerToken):
         _authenticate(bearerToken);
       case RpcWebSocketCancelFrame(:final id):
         _cancel(id);
       case RpcWebSocketSendFrame(:final id, :final data):
-        _receiveInput(id, data, _messageBytes(message));
+        if (_isTooDeep(message)) {
+          _failInputs(id, RpcException.badRequest(jsonNestedTooDeepMessage));
+        } else {
+          _receiveInput(id, data, _messageBytes(message));
+        }
       case RpcWebSocketEndFrame(:final id):
         _endInputs(id);
       default:
@@ -451,7 +470,12 @@ final class _RpcWebSocketConnection {
     );
   }
 
-  void _start(RpcWebSocketCallFrame frame) {
+  /// Whether the JSON of a call or input overflows the stack when it is
+  /// validated or encoded again.
+  static bool _isTooDeep(Object? message) =>
+      message is String && isJsonNestedTooDeep(message.codeUnits);
+
+  void _start(RpcWebSocketCallFrame frame, {required bool isTooDeep}) {
     if (!_acceptingCalls) {
       _sendError(
         frame.id,
@@ -472,6 +496,15 @@ final class _RpcWebSocketConnection {
         RpcException.resourceExhausted(
           'The WebSocket connection has too many active RPC calls.',
         ),
+        rpcMethod: frame.method,
+      );
+      return;
+    }
+
+    if (isTooDeep) {
+      _sendError(
+        frame.id,
+        RpcException.badRequest(jsonNestedTooDeepMessage),
         rpcMethod: frame.method,
       );
       return;
@@ -562,6 +595,8 @@ final class _RpcWebSocketConnection {
           method: _baseContext.httpMethod,
           path: _baseContext.path,
           header: _baseContext.headerValue,
+          requestId: _baseContext.binding(rpcRequestIdKey),
+          remoteAddress: remoteAddress,
           rpcMethod: frame.method,
           callId: frame.id,
         ),

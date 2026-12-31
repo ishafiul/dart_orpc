@@ -77,6 +77,37 @@ void main() {
     Future<RpcWebSocketErrorFrame> nextError() async =>
         await nextFrame() as RpcWebSocketErrorFrame;
 
+    test('When JSON is nested too deep then only its call fails', () async {
+      Object? tooDeep = 1;
+      for (var depth = 0; depth < maxJsonNestingDepth; depth++) {
+        tooDeep = [tooDeep];
+      }
+      final isTooDeep = isA<RpcWebSocketErrorFrame>()
+          .having((frame) => frame.error.code, 'code', 'BAD_REQUEST')
+          .having(
+            (frame) => frame.error.message,
+            'message',
+            jsonNestedTooDeepMessage,
+          );
+
+      call('chat.echo', RpcWebSocketCallKind.bidiStream);
+      expect(await nextFrame(), isA<RpcWebSocketPullFrame>());
+      sendFrame(
+        RpcWebSocketCallFrame(
+          id: '2',
+          kind: RpcWebSocketCallKind.stream,
+          method: 'feed.watch',
+          input: tooDeep,
+        ),
+      );
+      expect(await nextFrame(), isTooDeep.having((f) => f.id, 'id', '2'));
+      sendFrame(RpcWebSocketSendFrame(id: '1', data: tooDeep));
+      expect(await nextFrame(), isTooDeep.having((f) => f.id, 'id', '1'));
+
+      call('math.sum', RpcWebSocketCallKind.clientStream, id: '3');
+      expect(await nextFrame(), isA<RpcWebSocketPullFrame>());
+    });
+
     test(
       'When a client stream is called then the server grants its input window',
       () async {

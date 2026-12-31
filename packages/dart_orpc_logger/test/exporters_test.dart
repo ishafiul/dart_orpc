@@ -252,6 +252,84 @@ void main() {
       },
     );
 
+    for (final (answer, retryAfter, expected) in [
+      (429, '7', const Duration(seconds: 7)),
+      (502, null, null),
+      (503, 'soon', null),
+      (504, null, null),
+    ]) {
+      test('When the collector answers $answer with Retry-After $retryAfter '
+          'then only the refused records are to be retried', () async {
+        final target = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => target.close(force: true));
+        target.listen((request) async {
+          await request.drain<void>();
+          if (request.uri.path.endsWith('traces')) {
+            request.response.statusCode = answer;
+            if (retryAfter != null) {
+              request.response.headers.set('retry-after', retryAfter);
+            }
+          }
+          await request.response.close();
+        });
+        final exporter = RpcOtlpHttpExporter(
+          endpoint: Uri.parse('http://127.0.0.1:${target.port}'),
+        );
+        addTearDown(exporter.shutdown);
+
+        await expectLater(
+          exporter.export(
+            RpcTelemetryBatch(
+              resource: _resource,
+              logs: [_log],
+              spans: [_span],
+            ),
+          ),
+          throwsA(
+            isA<RpcRetryableExportException>()
+                .having((error) => error.retryAfter, 'retryAfter', expected)
+                .having((error) => error.remaining.logs, 'logs', isEmpty)
+                .having((error) => error.remaining.spans, 'spans', [_span])
+                .having((error) => '$error', 'message', contains('$answer')),
+          ),
+        );
+      });
+    }
+
+    test('When nothing listens at the endpoint then the batch is to be '
+        'retried', () async {
+      final exporter = RpcOtlpHttpExporter(endpoint: endpoint());
+      addTearDown(exporter.shutdown);
+      await collector.close(force: true);
+
+      await expectLater(
+        exporter.export(RpcTelemetryBatch(resource: _resource, logs: [_log])),
+        throwsA(isA<RpcRetryableExportException>()),
+      );
+    });
+
+    test('When compression is on then the body is sent with gzip', () async {
+      final target = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => target.close(force: true));
+      final body = target.first.then((request) async {
+        expect(request.headers.value('content-encoding'), 'gzip');
+        final json = await utf8.decoder.bind(gzip.decoder.bind(request)).join();
+        await request.response.close();
+        return jsonDecode(json) as Map<String, Object?>;
+      });
+      final exporter = RpcOtlpHttpExporter(
+        endpoint: Uri.parse('http://127.0.0.1:${target.port}'),
+        compress: true,
+      );
+      addTearDown(exporter.shutdown);
+
+      await exporter.export(
+        RpcTelemetryBatch(resource: _resource, logs: [_log]),
+      );
+
+      expect(await body, contains('resourceLogs'));
+    });
+
     test('When an attribute is not a finite number then the batch is still '
         'sent', () async {
       final exporter = RpcOtlpHttpExporter(endpoint: endpoint());
@@ -285,7 +363,7 @@ void main() {
     });
 
     test('When the collector rejects a batch then the export fails', () async {
-      status = HttpStatus.serviceUnavailable;
+      status = HttpStatus.badRequest;
       final exporter = RpcOtlpHttpExporter(endpoint: endpoint());
 
       await expectLater(
