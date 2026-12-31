@@ -470,6 +470,8 @@ RpcAttributes _exceptionAttributes(Object error) => {
     _ => error.runtimeType.toString(),
   },
   'exception.message': _errorMessage(error),
+  if (error case RpcException(:final diagnostic?))
+    'rpc.error.diagnostic': '$diagnostic',
 };
 
 /// Writes structured log records to the logger of the call it runs in.

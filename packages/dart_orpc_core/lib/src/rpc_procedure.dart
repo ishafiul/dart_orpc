@@ -3,6 +3,7 @@ import 'dart:async';
 import 'procedure_metadata.dart';
 import 'rpc_cancellation.dart';
 import 'rpc_context.dart';
+import 'rpc_error_code.dart';
 import 'rpc_exception.dart';
 import 'rpc_guard.dart';
 
@@ -12,10 +13,14 @@ final Future<void> _invocationReady = Future<void>.value();
 typedef RpcInputDecoder<I> = I Function(Object? rawInput);
 typedef RpcOutputEncoder<O> = Object? Function(O output);
 typedef RpcHandler<I, O> = FutureOr<O> Function(RpcContext context, I input);
-typedef RpcStreamHandler<I, O> =
-    Stream<O> Function(RpcContext context, I input);
-typedef RpcBeforeInvoke<I> =
-    FutureOr<void> Function(RpcContext context, I input);
+typedef RpcStreamHandler<I, O> = Stream<O> Function(
+  RpcContext context,
+  I input,
+);
+typedef RpcBeforeInvoke<I> = FutureOr<void> Function(
+  RpcContext context,
+  I input,
+);
 
 abstract interface class RegisteredRpcProcedure {
   String get method;
@@ -95,9 +100,14 @@ final class RpcUnaryProcedure<I, O> implements RpcCallableProcedure {
       return encodeOutput(output);
     } on RpcException {
       rethrow;
-    } catch (_) {
-      throw RpcException.internalError(
-        'Failed to encode RPC response for "$method".',
+    } catch (error, stackTrace) {
+      Error.throwWithStackTrace(
+        RpcException(
+          code: RpcErrorCode.internalError,
+          message: 'Failed to encode RPC response for "$method".',
+          diagnostic: error,
+        ),
+        stackTrace,
       );
     }
   }
@@ -289,9 +299,14 @@ final class RpcStreamProcedure<I, O> implements RpcCallableStreamProcedure {
       return encodeOutput(output);
     } on RpcException {
       rethrow;
-    } catch (_) {
-      throw RpcException.internalError(
-        'Failed to encode RPC stream event for "$method".',
+    } catch (error, stackTrace) {
+      Error.throwWithStackTrace(
+        RpcException(
+          code: RpcErrorCode.internalError,
+          message: 'Failed to encode RPC stream event for "$method".',
+          diagnostic: error,
+        ),
+        stackTrace,
       );
     }
   }

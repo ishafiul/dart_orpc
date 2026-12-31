@@ -302,7 +302,7 @@ Output validation failures are different: they are the server's bug, so clients 
 | `rpcMethod` | The failed call's RPC method, when known (WebSocket) |
 | `callId` | The WebSocket call id, when known |
 
-When procedure output fails validation, `error` is the generic `INTERNAL_ERROR` `RpcException` the client received, and its server-only `diagnostic` is an `RpcOutputValidationDiagnostic` with the procedure's `method` and the validation `issues`, but not the output itself. It is reported on HTTP RPC, REST, SSE and WebSocket, and `error.toString()` includes it for logs.
+When procedure output fails validation, `error` is the generic `INTERNAL_ERROR` `RpcException` the client received, and its server-only `diagnostic` is an `RpcOutputValidationDiagnostic` with the procedure's `method` and the validation `issues`, but not the output itself. It is reported on HTTP RPC, REST, SSE and WebSocket, and `error.toString()` includes it for logs. When an output can't be turned into JSON at all, because its `toJson` throws, `diagnostic` is the original error and `stackTrace` is where it was thrown.
 
 ```dart
 final app = await const AppModule().buildRpcApp(

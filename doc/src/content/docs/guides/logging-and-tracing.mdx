@@ -61,6 +61,8 @@ Expected client errors such as `RpcException.notFound` raise no error record; th
 
 Attributes follow OpenTelemetry semantic conventions: `rpc.method`, `http.route`, `http.request.method`, `url.path`, `http.response.status_code`, `http.server.request.duration`, `http.request.id`, `network.transport`, `error.type`.
 
+Error records and the span's `exception` event have `exception.type` and `exception.message`. When the error is an `RpcException` with a server-only `diagnostic`, they also have it as `rpc.error.diagnostic`: the output field that failed validation, for example, or the error a DTO's `toJson` threw. Clients never get it.
+
 ## Log from your code
 
 ```dart

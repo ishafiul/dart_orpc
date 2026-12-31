@@ -349,6 +349,9 @@ Reported as private security advisories and fixed together on 2026-12-31:
 - [x] **CLIENT-009 · P1 · Bug:** The WebSocket client reconnected forever, with
   no growing backoff, to a server that accepts and then closes. Only a
   connection that worked starts the attempts over now (#267).
+- [x] **ERR-007 · P1 · Bug:** Logs and `onError` hid why an output did not
+  encode, and `RpcLogger` never wrote an exception's `diagnostic`. Both have
+  the cause now; clients still get the generic message (#270).
 
 ## Backlog
 
