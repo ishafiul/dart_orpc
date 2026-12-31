@@ -411,13 +411,17 @@ final class _RpcWebSocketConnection {
 
     switch (frame) {
       case RpcWebSocketCallFrame():
-        _start(frame);
+        _start(frame, isTooDeep: _isTooDeep(message));
       case RpcWebSocketAuthFrame(:final bearerToken):
         _authenticate(bearerToken);
       case RpcWebSocketCancelFrame(:final id):
         _cancel(id);
       case RpcWebSocketSendFrame(:final id, :final data):
-        _receiveInput(id, data, _messageBytes(message));
+        if (_isTooDeep(message)) {
+          _failInputs(id, RpcException.badRequest(jsonNestedTooDeepMessage));
+        } else {
+          _receiveInput(id, data, _messageBytes(message));
+        }
       case RpcWebSocketEndFrame(:final id):
         _endInputs(id);
       default:
@@ -451,7 +455,12 @@ final class _RpcWebSocketConnection {
     );
   }
 
-  void _start(RpcWebSocketCallFrame frame) {
+  /// Whether the JSON of a call or input overflows the stack when it is
+  /// validated or encoded again.
+  static bool _isTooDeep(Object? message) =>
+      message is String && isJsonNestedTooDeep(message.codeUnits);
+
+  void _start(RpcWebSocketCallFrame frame, {required bool isTooDeep}) {
     if (!_acceptingCalls) {
       _sendError(
         frame.id,
@@ -472,6 +481,15 @@ final class _RpcWebSocketConnection {
         RpcException.resourceExhausted(
           'The WebSocket connection has too many active RPC calls.',
         ),
+        rpcMethod: frame.method,
+      );
+      return;
+    }
+
+    if (isTooDeep) {
+      _sendError(
+        frame.id,
+        RpcException.badRequest(jsonNestedTooDeepMessage),
         rpcMethod: frame.method,
       );
       return;

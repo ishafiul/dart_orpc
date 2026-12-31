@@ -33,7 +33,8 @@ String? lookupRestQueryParameter(
 /// Decodes a REST JSON body with [decode].
 ///
 /// Body failures are `BAD_REQUEST` with one issue at the root path:
-/// `required` for a missing body, `invalidJson` for malformed JSON, and
+/// `required` for a missing body, `invalidJson` for malformed JSON,
+/// `nestedTooDeep` for JSON deeper than [maxJsonNestingDepth], and
 /// `invalidBody` when [decode] throws something other than an
 /// [RpcException]. An [RpcException] from [decode], such as one carrying
 /// luthor validation issues, is rethrown unchanged.
@@ -170,6 +171,7 @@ JsonObject decodeRestRpcInputBody(
   }
   final bytes = request.bodyBytes;
   if (isBlankJson(bytes)) return <String, Object?>{};
+  if (isJsonNestedTooDeep(bytes)) return slowPath();
   final Object? rawJson;
   try {
     rawJson = utf8Json.convert(bytes);
@@ -181,6 +183,13 @@ JsonObject decodeRestRpcInputBody(
 }
 
 Object? _decodeRestBodyJson(String rawBody, {required String route}) {
+  if (isJsonNestedTooDeep(rawBody.codeUnits)) {
+    throw restDecodingError(
+      jsonNestedTooDeepMessage,
+      path: const [],
+      code: 'nestedTooDeep',
+    );
+  }
   try {
     return jsonDecode(rawBody);
   } on FormatException {

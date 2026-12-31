@@ -166,6 +166,9 @@ bool _acceptsEventStream(RpcHttpRequest request) {
 /// [FormatException], which says where parsing failed, and throws
 /// [_InvalidRpcJsonBody].
 Object? _decodeJsonBody(RpcHttpRequest request) {
+  if (isJsonNestedTooDeep(request.bodyBytes)) {
+    throw RpcException.badRequest(jsonNestedTooDeepMessage);
+  }
   try {
     return utf8Json.convert(request.bodyBytes);
   } on FormatException {

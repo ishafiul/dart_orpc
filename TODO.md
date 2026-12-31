@@ -368,6 +368,9 @@ Reported as private security advisories and fixed together on 2026-12-31:
   seconds, so 500 ms became zero. It returns the fallback as it is now (#285).
 - [x] **OAPI-010 · P2 · Bug:** A nullable enum in the OpenAPI document did not
   list `null`, so strict validators refused it. It does now (#284).
+- [x] **BUG-017 · P2 · Bug:** Request JSON nested very deep overflowed the
+  stack and got 500. More than 512 levels is `BAD_REQUEST` now on every
+  transport (#276).
 
 ## Backlog
 

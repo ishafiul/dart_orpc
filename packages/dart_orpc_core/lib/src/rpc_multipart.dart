@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'json_nesting.dart';
 import 'rpc_file.dart';
 
 /// The `multipart/form-data` encoding of a JSON document that holds
@@ -65,7 +66,8 @@ abstract final class RpcMultipart {
   /// Decodes a body of [contentType] into the JSON document with its files
   /// set back in place.
   ///
-  /// Throws a [FormatException] for a malformed body, a missing or repeated
+  /// Throws a [FormatException] for a malformed body, JSON deeper than
+  /// [maxJsonNestingDepth], a missing or repeated
   /// part, a file whose pointer does not name a `null` in the document, or
   /// more than [maxParts] parts.
   static Object? decode(
@@ -87,6 +89,9 @@ abstract final class RpcMultipart {
           );
         }
         hasJson = true;
+        if (isJsonNestedTooDeep(part.bytes)) {
+          throw const FormatException(jsonNestedTooDeepMessage);
+        }
         json = jsonDecode(utf8.decode(part.bytes));
       } else {
         if (files.containsKey(part.name)) {

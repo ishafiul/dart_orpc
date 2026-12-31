@@ -108,6 +108,7 @@ Set these through `RustHttpServer.bind` / `bindSecure`. dart_orpc passes its own
 
 | Setting | Default | Effect |
 | --- | --- | --- |
+| `maxJsonNestingDepth` | 512, fixed | Request JSON with more arrays and objects inside each other gets `400 BAD_REQUEST`, over a WebSocket for that call only. |
 | `maxRequestBodyBytes` | 1 MiB | Larger bodies get `413 PAYLOAD_TOO_LARGE`. It is passed to rust_http as `maxBodySize`. `null` removes the limit. |
 | Native body timeout | 121 s, restarts on every byte | The larger of 120 s, `requestBodyIdleTimeout` and `bodyTimeout`, plus 1 s, so the app's own timers answer first. |
 | `requestBodyIdleTimeout` | off | Longest gap between body chunks. Exceeded → `408`. |
