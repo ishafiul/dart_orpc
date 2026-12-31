@@ -36,4 +36,4 @@ try {
 
 The token comes from app login/signup. The snippet demonstrates ownership and cleanup; insert your application lifetime where indicated. Stream cancellation sends a cancel frame. If you need to prove subscription readiness before a mutation in tests, establish it explicitly; do not rely on timing between asynchronous connections.
 
-Use `RpcClientTransports.duplex(socket)` to send unary calls through the socket too. No automatic reconnect/replay is provided. [WebSocket Guide](/dart-orpc/guides/websocket-streaming) explains lifecycle and limits.
+Use `RpcClientTransports.duplex(socket)` to send unary calls through the socket too. Pass `reconnect: const WebSocketReconnectPolicy()` to `connect` to reconnect and resume streams. [WebSocket Guide](/dart-orpc/guides/websocket-streaming) explains lifecycle and limits.

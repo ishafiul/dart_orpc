@@ -42,24 +42,24 @@ These opinions provide application structure. Database, ORM, identity provider, 
 
 - **Module:** declares imports, controllers, providers, bindings, and public exports.
 - **Controller:** a namespace of externally callable procedures.
-- **Procedure:** an annotated method with typed input and output; unary or server-streaming.
+- **Procedure:** an annotated method with typed input and output; unary, or a server, client or bidirectional stream.
 - **DTO:** a serializable input, output, or event contract.
 - **Service:** application behavior independent of routing.
 - **Provider:** a dependency constructed once within a generated application container.
 - **Registry:** generated runtime dispatch and metadata structures.
-- **Transport:** a capability that sends unary calls or subscribes to streams.
+- **Transport:** a capability that sends unary calls or opens streams.
 
 ## Supported transport views
 
 | View | Endpoint | Payload | Supported calls |
 | --- | --- | --- | --- |
-| HTTP RPC | `POST /rpc` | `{method, input}` → `{data}` | Unary |
-| HTTP RPC, per procedure | `POST /rpc/{method}` | input → `{data}` | Unary |
+| HTTP RPC | `POST /rpc` | `{method, input}` → `{data}` | Unary; server streams with `accept: text/event-stream` |
+| HTTP RPC, per procedure | `POST /rpc/{method}` | input → `{data}` | Unary; server streams with `accept: text/event-stream` |
 | REST | Explicit `RestMapping` path | Path/query/header/body → plain JSON result | Unary |
-| WebSocket | Opt-in `/rpc/ws`, subprotocol `dart-orpc.v1` | JSON text frames with call IDs | Unary and server streams |
+| WebSocket | Opt-in `/rpc/ws`, subprotocol `dart-orpc.v1` | JSON text frames with call IDs | Unary, and server, client and bidirectional streams |
 | SSE | Explicit `RestMapping.sse` GET path | `text/event-stream` | Server streams |
 
-The HTTP envelope is framework-specific, **not JSON-RPC 2.0**. Client streaming, bidirectional application streams, automatic reconnect/replay, and browser WebSocket transport are not implemented. Clients are generated for Dart and [TypeScript](/dart-orpc/handbook/client#typescript-clients). A bidirectional WebSocket connection does not imply bidirectional RPC streaming.
+The HTTP envelope is framework-specific, **not JSON-RPC 2.0**. Client and bidirectional streams travel over WebSocket only. The WebSocket client runs on the Dart VM and in browsers; with a reconnect policy it reconnects and [resumes streams](/dart-orpc/guides/websocket-streaming#reconnect-and-resume). Clients are generated for Dart and [TypeScript](/dart-orpc/handbook/client#typescript-clients).
 
 ## Request state is explicit
 

@@ -380,6 +380,9 @@ Reported as private security advisories and fixed together on 2026-12-31:
 - [x] **OBS-005 · P2 · Bug:** Logs of WebSocket calls had no client address or
   request id, and the upgrade had the route `/unmatched`. They have the
   address, the id of the upgrade and the real route now (#278).
+- [x] **DOC-002 · P2 · Docs:** Older pages said that client and bidirectional
+  streams, reconnecting and the browser WebSocket client did not exist. They
+  match the current features now (#287).
 
 ## Backlog
 

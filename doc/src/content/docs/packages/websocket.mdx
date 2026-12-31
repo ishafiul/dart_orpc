@@ -1,6 +1,6 @@
 ---
 title: dart_orpc_websocket
-description: VM WebSocket unary and server-stream transport using dart-orpc.v1.
+description: WebSocket transport for unary calls and server, client and bidirectional streams, using dart-orpc.v1.
 ---
 
 This package provides `RpcWebSocketServerOptions`, `RpcWebSocketUpgradeHandler`, `WebSocketRpcTransport`, protocol frame classes, and codec utilities.
@@ -9,6 +9,6 @@ Enable it through `buildRpcApp(webSocket: const RpcWebSocketServerOptions())`. D
 
 Create the client with `await WebSocketRpcTransport.connect(uri, headers: ...)`, or with `bearerTokenProvider` in a browser. Configure generated clients with `RpcClientTransports.duplex(socket)` or `.split(unary: http, streaming: socket)`.
 
-Supported calls are unary and server streams. Cancellation, ping/pong, bounded output, and graceful close are implemented. Browser transport, client streaming, bidirectional RPC streams, reconnection, and replay are not implemented.
+It carries unary calls and server, client and bidirectional streams, with cancellation, ping/pong, bounded output, flow-controlled inputs and graceful close. The client runs on the Dart VM and in browsers. Reconnecting and resuming streams are opt-in.
 
 See [WebSocket Guide](/dart-orpc/guides/websocket-streaming), [Protocol](/dart-orpc/architecture), and [Transport Reference](/dart-orpc/reference/transports) for complete setup/defaults.
