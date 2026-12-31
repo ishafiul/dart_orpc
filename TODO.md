@@ -364,6 +364,8 @@ Reported as private security advisories and fixed together on 2026-12-31:
 - [x] **HTTP-023 · P2 · Bug:** A static directory asked for without the last
   `/` broke the relative links of its page. It redirects to the path with it
   now (#275).
+- [x] **BUG-016 · P2 · Bug:** `EnvReader.duration` cut its fallback to whole
+  seconds, so 500 ms became zero. It returns the fallback as it is now (#285).
 
 ## Backlog
 
