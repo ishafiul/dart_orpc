@@ -87,7 +87,7 @@ CORS also accepts `allowedOrigins`, `allowOriginPredicate`, `allowMethods`, `all
 
 `RpcHttpApp.listen(int port, {String hostname = '0.0.0.0', bool shared = false})` binds a server and returns `RpcHttpServer` with `port` and `address`. Use port `0` for an OS-selected test port, and `hostname: '127.0.0.1'` to bind locally. `app.close` and `server.close` accept `gracePeriod` (30 seconds) and `force` (false). App close before listen releases owned providers.
 
-`RpcHttpIsolateServer.start` takes required `createApp`, `port`, `workers`; optional hostname (`0.0.0.0`), startupTimeout (30 seconds), and disposeApp. It exposes `workerCount`, `port`, `address`, `done`, and `close`. State is worker-local.
+`RpcHttpIsolateServer.start` takes required `createApp`, `port`, `workers`; optional hostname (`0.0.0.0`), startupTimeout (30 seconds), disposeApp, `restart` (`RpcHttpWorkerRestartOptions`: `maxRestarts` 5 per `window` of 1 minute, `drainPeriod` 30 seconds), and `onWorkerError`. It exposes `workerCount`, `port`, `address`, `done`, and `close`. State is worker-local.
 
 ## Lower-level HTTP extension points
 
