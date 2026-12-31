@@ -352,6 +352,8 @@ Reported as private security advisories and fixed together on 2026-12-31:
 - [x] **ERR-007 · P1 · Bug:** Logs and `onError` hid why an output did not
   encode, and `RpcLogger` never wrote an exception's `diagnostic`. Both have
   the cause now; clients still get the generic message (#270).
+- [x] **HTTP-010 · P2 · Bug:** With CORS on, every `OPTIONS` request got 204.
+  Only preflights do now; the others reach the endpoint (#271).
 
 ## Backlog
 
